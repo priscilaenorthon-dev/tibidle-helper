@@ -8031,3 +8031,23 @@ no lugar do Haste).
   Cavaleiro, recarga de 10 min). As versões com poção mais forte (Supreme/Great Mana, `pocaoDoMapa`) ficaram de fora: são palpite até medir.
 - Teste "padrão 2.28.2" aceita o Cavaleiro com Groundshaker nos 3 revisados (REVISADOS_ISSAVI). Os 6 montam a barra sem aviso nos
   níveis 185/245/252. Falta medir 5 min: Green Belt na 245/252 e Kilmaresh na 252 com o setup do FelipeS.
+
+## 2.68.0 (29/11) — setup de boss da comunidade: Beelzebub do Guiguinhas no lugar do padrão forte
+- Pedido do dono: "tá gastando muito para matar o Beelzebub, preciso gastar bem menos" → "coloca ele no nosso setup e dê a opção
+  para eu escolher na nossa automação". Histórico da u2tag: 180–215 mil por Beelzebub (26–27/11), 97 % poção de mana (287 Ultimate,
+  263 Great, 261 Strong em 4,5 min). Causa: o "aplicar sozinho ao entrar no boss" punha o PADRÃO FORTE (`BOSS_PADRAO`): a poção de mana
+  mais forte a 30–40 %, Magic Shield nos magos e os suportes, contra um boss que drena 300–450 de mana por golpe. O preset do jogo
+  ("BELZEBU ATÉ 20K", importado pelo dono) ficava com o nome; a barra que valia na luta era a do helper (update_battle_config).
+- Mural do jogo (`preset_post_list {kind:'elite'}`): 3 posts no alvo beelzebub — Guiguinhas 239 "BELZEBU ATÉ 20K" (este), Susel 316
+  (poções e suportes) e lhulhu 275 (a barra dele do Shadow Nexus no alvo errado). Beelzebub (/bosses/select): 180.000 de vida, gelo
+  −10 %, morte +50 %, fogo +30 % de resistência.
+- `SETUPS_BOSS` (bloco @@BOSS-PADRAO), formato dos setups do Discord (lido por `dcConfigDe`) + `formacao`. Guiguinhas: mana ≤0 em
+  Cavaleiro/Paladino/Feiticeiro, Strong Mana ≤5 no Druida, nenhum suporte (`suporte: []` limpa os da caçada), gelo + energia +
+  avalanche, flecha comum, formação D[-3,0] P[-2,1] F[-3,-1].
+- Aba Magia › Boss: com setup da comunidade para o boss escolhido, a caixa "Na luta contra <boss>, usar:" (padrão forte × setup),
+  com a barra dos 4 e a formação. Escolha COMUM às contas (`tb_helper_comum_boss_setup_<boss>`).
+- `bossAutoAplicar`: com setup escolhido → `bossAplicarComunidade` (barra inteira por update_battle_config, só na luta; formação pelos
+  passos de `bossFormacaoPassos`, que nunca manda para casa ocupada e desfaz ciclo por uma casa livre). `boss_foto.form` guarda a
+  formação de antes e o `bossRestaurar` a devolve na volta à caçada (só caçando: o jogo recusa set_formation fora da luta).
+- Testes: `testes/boss-comunidade.test.js` (+6, 818 no total). Tela conferida ao vivo (u2tag, aba com a 2.68.0 injetada). A luta
+  em si não foi testada: precisa de uma chave do Beelzebub — conferir no Histórico o gasto da próxima.

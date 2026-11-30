@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.67.9
+// @version      2.68.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.67.9';
+    const VERSAO = '2.68.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -4466,6 +4466,10 @@
             for (const v of VOCS) { const c = configAtiva(v); if (c) cfgs[v] = normalizarConfig(c); }
             guardar('boss_foto', { t: Date.now(), boss: nome, cfgs });
         }
+        /* 2.68.0 — setup da comunidade escolhido para ESTE boss (aba Magia › Boss): barra inteira do post + formação, no lugar do
+         * ataque do modelo e do padrão forte */
+        const sCom = bossSetupEscolhido(nome, lerComum(bossSetupChave(nome), null));
+        if (sCom) { await bossAplicarComunidade(nome, sCom); return; }
         _aplicando = true; renderizar();
         let n = 0; const partes = [], semDano = [];
         try {
@@ -4494,6 +4498,40 @@
         } catch (e) { falhou('boss (aplicar sozinho)', e); }
         finally { _aplicando = false; renderizar(); }
     }
+    /* 2.68.0 — a barra inteira do setup da comunidade nos 4 (update_battle_config, só nesta luta) e a formação dele. A foto da
+     * barra (boss_foto, tirada no bossAutoAplicar) e a formação de antes (boss_foto.form) voltam no bossRestaurar. */
+    async function bossAplicarComunidade(nome, s) {
+        _aplicando = true; renderizar();
+        let n = 0; const avisos = [];
+        try {
+            const ctx = dcCtx();
+            for (const voc of VOCS) {
+                const who = indiceDaVoc(voc), atual = configAtiva(voc);
+                if (who == null || !atual) continue;
+                const r = dcConfigDe(s, voc, normalizarConfig(atual), ctx);
+                r.avisos.forEach(a => avisos.push(`${VOC_CURTO[voc]}: ${a}`));
+                if (!r.cfg) continue;
+                enviarWS({ type: 'update_battle_config', data: payloadBattleConfig(r.cfg, who) });
+                n++; await dorme(150);
+            }
+            /* formação: espera a primeira foto das casas (RAZAO zera no hunt_started) e move só quem muda */
+            let form = '';
+            if (s.formacao) {
+                await esperarQue(() => RAZAO && RAZAO.posParty && Object.keys(RAZAO.posParty).length >= 3, 4000, 200);
+                const antes = Object.assign({}, (RAZAO && RAZAO.posParty) || {});
+                const passos = bossFormacaoPassos(antes, s.formacao);
+                if (passos.length) {
+                    const f = ler('boss_foto', null);
+                    if (f && !f.form && Object.keys(antes).length) guardar('boss_foto', Object.assign({}, f, { form: antes }));
+                    for (const [v, p] of passos) { enviarWS({ type: 'set_formation', data: { vocation: v, pos: [p[0], p[1]] } }); await dorme(300); }
+                    form = ' · formação ' + Object.entries(s.formacao).map(([v, p]) => (FM_INI[v] || v) + '[' + p.join(',') + ']').join(' ');
+                }
+            }
+            log(`boss ${nome}: setup "${s.titulo}" aplicado nos ${n} — só nesta luta; na volta à caçada a barra${form ? ' e a formação' : ''} de antes voltam${form}`, n ? 'ok' : 'erro');
+            avisos.forEach(a => log('  ' + a, 'erro'));
+        } catch (e) { falhou('boss (setup da comunidade)', e); }
+        finally { _aplicando = false; renderizar(); }
+    }
     /* devolve a barra de antes do boss: caçando, por update_battle_config; na cidade, só a cópia local (o preset nunca foi tocado) */
     async function bossRestaurar() {
         const f = ler('boss_foto', null);
@@ -4508,8 +4546,18 @@
             if (who != null) { enviarWS({ type: 'update_battle_config', data: payloadBattleConfig(c, who) }); await dorme(150); }
             else aplicarConfigLocal(voc, c);
         }
+        /* 2.68.0 — a formação de antes do setup da comunidade (só caçando: o jogo recusa set_formation fora da luta) */
+        let formVolta = false;
+        if (f.form && cacando) {
+            try {
+                await esperarQue(() => RAZAO && RAZAO.posParty && Object.keys(RAZAO.posParty).length >= 3, 4000, 200);
+                const alvo = {}; for (const [v, s] of Object.entries(f.form)) { const p = String(s).split(',').map(Number); if (p.length === 2 && p.every(Number.isFinite)) alvo[v] = p; }
+                for (const [v, p] of bossFormacaoPassos(Object.assign({}, (RAZAO && RAZAO.posParty) || {}), alvo)) { enviarWS({ type: 'set_formation', data: { vocation: v, pos: [p[0], p[1]] } }); await dorme(300); }
+                formVolta = true;
+            } catch (e) { falhou('boss (devolver a formação)', e); }
+        }
         guardar('boss_foto', null);
-        log(`boss ${f.boss || ''}: a barra de antes do boss voltou${preset ? ' (o preset gravado durante a luta também)' : cacando ? '' : ' (na cidade: só a cópia local; o preset do servidor nunca foi tocado)'}`, 'ok');
+        log(`boss ${f.boss || ''}: a barra${formVolta ? ' e a formação' : ''} de antes do boss voltou${preset ? ' (o preset gravado durante a luta também)' : cacando ? '' : ' (na cidade: só a cópia local; o preset do servidor nunca foi tocado)'}`, 'ok');
         return true;
     }
     async function desfazerTemporarios() { await bossRestaurar(); await manaVoltar(true); }
@@ -11497,6 +11545,53 @@
         while (supports.length < 2) supports.push(null);
         return { heals, manaPotion: pm ? { name: pm.n, percent: P.mana } : { percent: 0 }, supports };
     }
+    /* 2.68.0 — SETUP DE BOSS DA COMUNIDADE (dono, 29/11: "tá gastando muito para matar o Beelzebub, preciso gastar bem menos" →
+     * "coloca ele no nosso setup e dê a opção para eu escolher na nossa automação"). O padrão forte acima custou 180–215 mil por
+     * Beelzebub na u2tag (26–27/11, Histórico): 97 % poção de mana — Ultimate Mana a 40 % nos magos, Great a 35 % no Paladino,
+     * Strong a 30 % no Cavaleiro, Magic Shield e os suportes — contra um boss que DRENA 300–450 de mana por golpe (/bosses/select),
+     * então todo mundo bebia sem parar. O setup da comunidade entra no lugar do padrão forte E do ataque do modelo Boss, só naquela
+     * luta (mesmo caminho do aplicar sozinho; a barra de antes volta na caçada). Formato = o dos setups do Discord (chars, lido por
+     * dcConfigDe) + `formacao` da luta. `boss` = nome no catálogo de bosses. A escolha é por boss e comum às contas. */
+    const SETUPS_BOSS = [
+        { id: 'beelzebub-guiguinhas', boss: 'beelzebub', autor: 'Guiguinhas', nivel: 239, data: '29/11', titulo: 'BELZEBU ATÉ 20K (Guiguinhas, nível 239)',
+          fonte: 'mural "Presets da comunidade" do jogo (elite beelzebub)',
+          obs: 'Poção de mana desligada em 3 (≤0 %) e só o Druida com Strong Mana a 5 %; nenhum suporte, sem Magic Shield; magias de gelo (o ' +
+               'Beelzebub sofre +10 % de gelo, resiste 50 % a morte e 30 % a fogo: sudden death e burst arrow perdem); Paladino de flecha comum. ' +
+               'Formação de lado, ninguém na frente do boss. lucasdela confirmou a receita no Discord (29/11): "só exori frigo e avalanche, só não ' +
+               'pode ficar de frente, pot só no druida strong mana 4 %". A luta demora mais que com o padrão forte: sem poção os magos batem menos.',
+          formacao: { DRUID: [-3, 0], PALADIN: [-2, 1], SORCERER: [-3, -1] },
+          chars: {
+            KNIGHT: { vida: ['Supreme Health Potion', 20], mana: ['Strong Mana Potion', 0], ataque: [['Front Sweep', 1], ['Annihilation', 1], ['Brutal Strike', 1], ['Whirlwind Throw', 1]],
+                      defesa: [['Wound Cleansing', 60], ['Intense Wound Cleansing', 30]], suporte: [] },
+            PALADIN: { vida: ['Ultimate Spirit Potion', 30], mana: ['Mana Potion', 0], ataque: [['Divine Caldera', 1], ['Strong Ethereal Spear', 1], ['Divine Missile', 1], ['avalanche rune', 1]],
+                       defesa: [['Intense Healing', 50], ['Divine Healing', 55]], suporte: [], municao: 'arrow' },
+            SORCERER: { vida: ['Health Potion', 30], mana: ['Great Mana Potion', 0], ataque: [['Energy Beam', 1], ['Energy Wave', 1], ['Ice Strike', 1], ['avalanche rune', 1]],
+                        defesa: [['Intense Healing', 60]], suporte: [] },
+            DRUID: { vida: ['Health Potion', 35], mana: ['Strong Mana Potion', 5], ataque: [['Strong Ice Strike', 1], ['Ultimate Ice Strike', 1], ['Ice Strike', 1], ['avalanche rune', 1]],
+                     defesa: [['Ultimate Healing', 69], ['Mass Healing', 70], ['Heal Friend', 65]], suporte: [] } } }
+    ];
+    const bossNorm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const bossSetupChave = (nome) => 'boss_setup_' + bossNorm(nome);
+    function bossSetupsDe(nome, lista) { const n = bossNorm(nome); return n ? (lista || SETUPS_BOSS).filter(s => bossNorm(s.boss) === n) : []; }
+    /* o id guardado → o setup; vazio, ou um id que saiu da lista = null (padrão forte) */
+    function bossSetupEscolhido(nome, idGuardado, lista) { return idGuardado ? bossSetupsDe(nome, lista).find(s => s.id === idGuardado) || null : null; }
+    /* quem muda de casa e para onde, numa ordem que não manda ninguém para casa ainda ocupada (o servidor recusa "ocupada");
+     * atual {VOC: 'x,y'}, alvo {VOC: [x, y]} → [[VOC, [x, y]], …]. Num ciclo (A vai para a casa de B e B para a de A), um passa
+     * antes por uma casa livre das caixas da formação (x −4..−2 e 2..4, y −1..1) que não é destino de ninguém. */
+    function bossFormacaoPassos(atual, alvo) {
+        const k = (p) => p[0] + ',' + p[1], pos = Object.assign({}, atual || {}), passos = [];
+        const destinos = new Set(Object.values(alvo || {}).filter(Array.isArray).map(k));
+        const CEL = []; for (const x of [-4, -3, -2, 2, 3, 4]) { for (const y of [-1, 0, 1]) CEL.push([x, y]); }
+        const ocupadas = () => { const o = {}; for (const [v, s] of Object.entries(pos)) { if (s) o[s] = v; } return o; };
+        let falta = Object.keys(alvo || {}).filter(v => Array.isArray(alvo[v]) && pos[v] !== k(alvo[v]));
+        for (let g = 0; falta.length && g < 12; g++) {
+            const oc = ocupadas(), v = falta.find(x => !oc[k(alvo[x])]);
+            if (v) { passos.push([v, alvo[v].slice()]); pos[v] = k(alvo[v]); }
+            else { const livre = CEL.find(c => !oc[k(c)] && !destinos.has(k(c))); if (!livre) break; passos.push([falta[0], livre]); pos[falta[0]] = k(livre); }
+            falta = falta.filter(x => pos[x] !== k(alvo[x]));
+        }
+        return passos;
+    }
     /* @@BOSS-PADRAO-FIM */
 
     /* =========================================================================
@@ -14824,6 +14919,21 @@
             /* v2.37.0 — padrão forte (vida, mana, defesa, suporte) e aplicar sozinho ao entrar */
             corpo += `<div class="tb-linha" style="margin-top:4px"><label class="tb-l" title="a poção mais forte que cada um bebe no nível, curas da forte para a leve (até 3) e os dois suportes de luta; o ataque continua o do boss escolhido"><input type="checkbox" id="tb-boss-padrao" ${bossPadraoLigado() ? 'checked' : ''}> padrão forte (vida, mana, defesa, suporte)</label>` +
                 `<label class="tb-l" title="no início de qualquer luta de boss: ataque do boss + padrão só naquela luta (o preset não muda); na volta à caçada, a barra de antes volta"><input type="checkbox" id="tb-boss-auto" ${bossAutoLigado() ? 'checked' : ''}> aplicar sozinho ao entrar no boss</label></div>`;
+            /* 2.68.0 — setup da comunidade para este boss: escolha comum às contas, usada pelo "aplicar sozinho" */
+            const sbs = bn ? bossSetupsDe(bn) : [];
+            if (sbs.length) {
+                const esc = bossSetupEscolhido(bn, lerComum(bossSetupChave(bn), null));
+                corpo += `<div class="tb-cx" style="margin-top:6px"><label class="tb-l" for="tb-boss-setup"><b>Na luta contra ${escHtml(bn)}, usar:</b></label>` +
+                    `<select id="tb-boss-setup" data-boss="${escHtml(bn)}" aria-label="setup usado contra ${escHtml(bn)}" style="width:100%;margin-top:2px"><option value="">padrão forte do helper (poção mais forte, suportes, Magic Shield)</option>` +
+                    sbs.map(s => `<option value="${escHtml(s.id)}"${esc && esc.id === s.id ? ' selected' : ''}>${escHtml(s.titulo)}</option>`).join('') + `</select>`;
+                if (esc) {
+                    corpo += `<div class="tb-mut tb-eq-nota">${escHtml(esc.fonte)} · ${escHtml(esc.data)}. ${escHtml(esc.obs)}</div>` +
+                        VOCS.map(v => `<div class="tb-eq-nota"><b>${escHtml(DC_VOC_PT[v])}</b>: ${escHtml(dcResumo(esc, v))}${esc.chars[v] && esc.chars[v].suporte && !esc.chars[v].suporte.length ? ' | sem suporte' : ''}</div>`).join('') +
+                        (esc.formacao ? `<div class="tb-eq-nota"><b>Formação</b>: ${Object.entries(esc.formacao).map(([v, p]) => escHtml(DC_VOC_PT[v]) + ' [' + p.join(',') + ']').join(' · ')} (o Cavaleiro fica no centro)</div>` : '') +
+                        `<div class="tb-mut tb-eq-nota">${bossAutoLigado() ? 'Entra sozinho quando a luta começar (barra e formação, só nesta luta); na volta à caçada, a barra e a formação de antes voltam.' : '⚠ ligue "aplicar sozinho ao entrar no boss" para ele entrar na luta.'} Vale nas três contas.</div>`;
+                }
+                corpo += `</div>`;
+            }
         }
         if (!alvo) return corpo + `<div class="tb-mut" style="margin-top:6px">escolha a caçada para ver o plano</div>`;
         h = alvo;
@@ -14962,6 +15072,14 @@
         /* v2.37.0 — padrão de boss, aplicar sozinho, e o VOLTAR do modo Mana */
         const bp = $('#tb-boss-padrao'); if (bp) bp.onchange = () => { guardar('boss_padrao', bp.checked); renderizar(); };
         const ba = $('#tb-boss-auto'); if (ba) ba.onchange = () => { guardar('boss_auto', ba.checked); log('boss: aplicar sozinho ao entrar ' + (ba.checked ? 'LIGADO' : 'desligado'), 'info'); renderizar(); };
+        const bsu = $('#tb-boss-setup');
+        if (bsu) {
+            bsu.onchange = () => {
+                const nome = bsu.getAttribute('data-boss'), s = bossSetupEscolhido(nome, bsu.value);
+                guardarComum(bossSetupChave(nome), s ? s.id : null);
+                log(`boss ${nome}: na próxima luta entra ${s ? 'o setup "' + s.titulo + '"' : 'o padrão forte do helper'} (vale nas três contas)`, 'info'); renderizar();
+            };
+        }
         const mv = $('#tb-mana-voltar');
         if (mv && !mv.disabled) ligarDoisToques(mv, 'mana-voltar', 'CONFIRMAR: devolver a barra dos 4', async () => { if (_aplicando) return; _aplicando = true; renderizar(); try { await manaVoltar(false); } catch (e) { falhou('Mana (voltar)', e); } finally { _aplicando = false; renderizar(); } });
         const ap4 = $('#tb-aplicar-todos');
