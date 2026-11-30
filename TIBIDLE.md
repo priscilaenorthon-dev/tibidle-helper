@@ -8096,3 +8096,8 @@ no lugar do Haste).
 - Entraram `mural-222-gatter` (nível 241, 7h46: 917k raw, +454k/h) e `mural-222-padfoot` (260, 78 min: 997k raw, +665k/h), com a
   formação do post. Diferenças para o nosso: Mana Potion ligada a 30–70 % nos 4, Eternal Winter ≥7/8 e Rage of the Skies ≥8 no
   slot 1, avalanche rune, Mass Healing ≤79–90, Intense Recovery ≤100 no Cavaleiro e Paladino. Munição do post fica de fora.
+- Teste ao vivo (u2tag 258, Shadow Nexus Extremo, 29/11, APLICAR pela tela do Tampermonkey 2.69.1): GatteR em 6 min = 585k raw/h,
+  890 abates/h, loot 332k, gasto 516k, **−184k/h**, Druida a 22,8 % (rajada de 1.330 em 2 s), sem morte — contra 594k raw e +103k/h
+  do Amigo do Whatsapp 2 nos 8 min antes (e 597k/+101k em 9 h). Abates iguais: o xp da u2tag não é limitado pela barra; os 917k do
+  GatteR vêm de outra coisa (equipamento, skill, imbuement). Voltou pelo "voltar ao que eu tinha": formação e os 4 presets iguais ao
+  backup. Também conferido ao vivo: o APLICAR pela tela grava no preset ("salvo no preset Preset 1") e mostra a linha da formação.
