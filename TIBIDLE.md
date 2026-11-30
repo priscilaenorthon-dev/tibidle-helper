@@ -8136,3 +8136,12 @@ no lugar do Haste).
   - O APLICAR usa a formação do post COMO ESTÁ: saiu a troca do Druida de 4 para 3 casas (`formacaoDruidaPerto`, regra do Shadow
     Nexus; a função fica só para consulta). O aviso nos posts com Druida a 4 casas agora lembra que no Zao foi a 4 que ele sobreviveu.
 - Testes: 829 (presets: APLICAR sem formacaoDruidaPerto; escolher o setup aplica; trocar a caçada não).
+
+## 2.71.1 (30/11) — escolher o setup não trava mais em "APLICANDO…"
+- Dono: "quando eu troco o setup de ZAO OTHERWORLD para Hunt GT fica Aplicando… travado". O log mostrava cada troca TERMINANDO
+  (barra + formação no preset), mas a tela não repintava: depois de escolher na lista o foco fica nela; a aplicação leva ~2 s, mais que
+  a janela de 1,5 s da "mudança do dono" (`campoEmUso`), e o repinte final esperava o blur.
+- `repintarFimDeAcao()`: o fim de toda aplicação pedida pelo dono (APLICAR, escolher o setup, VOLTAR do Mana, boss) marca `_fimDeAcaoT`
+  e `campoEmUso` deixa repintar por 1,5 s mesmo com a lista focada (a casca devolve o foco à lista).
+- Teste (telas): caçando, sem eco do servidor, lista focada → APLICANDO… aparece e some no fim; sem a correção o teste falha igual ao
+  que o dono viu. Mundo de teste ganhou `atrasoFetch` (opcional). 830 testes.

@@ -133,6 +133,7 @@ function criarMundo(opts) {
     }
     const rotas = Object.assign({}, ROTAS, opts.rotas || {});
     const fetch = async (url) => {
+        if (opts.atrasoFetch) await new Promise(r => setTimeout_(r, opts.atrasoFetch)); // 2.71.1: aplicação que demora
         const caminho = String(url).includes('raw.githubusercontent') ? 'raw' : String(url).replace('https://play.tibidle.com', '').split('?')[0];
         const r = rotas[caminho];
         if (r === undefined) return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
@@ -440,6 +441,28 @@ t('Magia: o select da hunt mantém o foco — repinte de fundo espera o blur; a 
     assert(c.sets >= s0 + 2, 'a troca de hunt do dono não repintou');
     assert.strictEqual(W.lsGet('tb_helper_hunt_id'), 32);
     assert(/<option value="32" selected>/.test(W.html()), 'a hunt escolhida não ficou selecionada');
+});
+
+t('Magia 2.71.1: o fim de uma aplicação repinta na hora mesmo com a lista focada (o botão não fica em "APLICANDO…")', async () => {
+    const W = criarMundo({ ls: comAba('magia', { tb_helper_hunt_id: '34', tb_helper_modelo: '"equilibrado"' }) });
+    await W.avancar(0); await W.avancar(200);
+    const ws = new W.window.WebSocket('wss://jogo');
+    const perfil = { active: 0, list: [{ config: { heals: [], manaPotion: { percent: 0 }, skills: [null, null, null, null], supports: [null, null], minCreatures: {} } }] };
+    ws.emitir({ type: 'welcome', data: { profiles: { KNIGHT: perfil, PALADIN: perfil, SORCERER: perfil, DRUID: perfil } } });
+    ws.emitir({ type: 'hunt_started', data: { huntId: 34 } });   // caçando: cada barra espera o eco do servidor (que não vem)
+    ws.emitir(frame());
+    await W.avancar(0); await W.avancar(200);
+    const c = W.corpo();
+    const sel = W.el('tb-hunt'); sel.focus();                // escolheu na lista: o foco fica nela
+    c.disparar('change', { target: sel });                   // a mudança do dono (a casca marca)
+    W.el('tb-aplicar-todos').onclick();                      // = o onchange do setup (2.71.0): aplica em seguida
+    await W.avancar(50);                                     // o repinte sai num timer
+    const pintouAplicando = /APLICANDO…/.test(W.html());
+    W.el('tb-hunt').focus();                                 // no navegador a casca devolve o foco à lista depois do repinte
+    for (let k = 0; k < 120; k++) await W.avancar(250);      // a aplicação passa de 1,5 s e termina
+    assert(pintouAplicando, 'o APLICANDO… nem apareceu (o cenário não reproduz)');
+    assert(/aplicando Equilibrado/.test(logTxt(W)), 'a aplicação não começou');
+    assert(!/APLICANDO…/.test(W.html()), 'o botão ficou em APLICANDO… depois de terminar');
 });
 
 t('Magia 2.46.0: select esquecido com foco (iPhone) — passou de 20 s sem mexer, a hunt nova repinta', async () => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.71.0
+// @version      2.71.1
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.71.0';
+    const VERSAO = '2.71.1';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -3911,7 +3911,7 @@
          * real (22:14 de 27/09: duas rodadas intercaladas no Log). Uma por vez. */
         if (_aplicando) { log('já estou aplicando — espera terminar', 'info'); return; }
         _aplicando = true;
-        try { await _aplicarEmTodos(modelo, hunt, opcInt); } finally { _aplicando = false; renderizar(); }
+        try { await _aplicarEmTodos(modelo, hunt, opcInt); } finally { _aplicando = false; repintarFimDeAcao(); }
     }
     async function _aplicarEmTodos(modelo, hunt, opcInt) {
         if (modelo === 'mana') { await aplicarModoMana(); return; }
@@ -4588,7 +4588,7 @@
             }
             log(`boss ${nome}: ${bossPadraoLigado() ? 'ataque + padrão forte (vida, mana, defesa, suporte)' : 'ataque'} aplicado nos ${n} — só nesta luta; na volta à caçada a barra de antes volta · ` + partes.join(' · ') + (semDano.length ? ` · ${semDano.join(', ')}: o boss é imune ao que ele bate — ficou só o golpe mais barato` : ''), n ? 'ok' : 'erro');
         } catch (e) { falhou('boss (aplicar sozinho)', e); }
-        finally { _aplicando = false; renderizar(); }
+        finally { _aplicando = false; repintarFimDeAcao(); }
     }
     /* 2.68.0 — a barra inteira do setup da comunidade nos 4 (update_battle_config, só nesta luta) e a formação dele. A foto da
      * barra (boss_foto, tirada no bossAutoAplicar) e a formação de antes (boss_foto.form) voltam no bossRestaurar. */
@@ -4622,7 +4622,7 @@
             log(`boss ${nome}: setup "${s.titulo}" aplicado nos ${n} — só nesta luta; na volta à caçada a barra${form ? ' e a formação' : ''} de antes voltam${form}`, n ? 'ok' : 'erro');
             avisos.forEach(a => log('  ' + a, 'erro'));
         } catch (e) { falhou('boss (setup da comunidade)', e); }
-        finally { _aplicando = false; renderizar(); }
+        finally { _aplicando = false; repintarFimDeAcao(); }
     }
     /* devolve a barra de antes do boss: caçando, por update_battle_config; na cidade, só a cópia local (o preset nunca foi tocado) */
     async function bossRestaurar() {
@@ -16053,7 +16053,7 @@
         _aplicando = true; renderizar();
         try { await scanRestaurarPerfis({ profiles: foto.profiles }, 'Discord'); guardar('dc_foto', null); }
         catch (e) { falhou('Discord (voltar)', e); }
-        finally { _aplicando = false; renderizar(); }
+        finally { _aplicando = false; repintarFimDeAcao(); }
     }
     function telaMagia() {
         garantirCssTelas();
@@ -16255,7 +16255,7 @@
             };
         }
         const mv = $('#tb-mana-voltar');
-        if (mv && !mv.disabled) ligarDoisToques(mv, 'mana-voltar', 'CONFIRMAR: devolver a barra dos 4', async () => { if (_aplicando) return; _aplicando = true; renderizar(); try { await manaVoltar(false); } catch (e) { falhou('Mana (voltar)', e); } finally { _aplicando = false; renderizar(); } });
+        if (mv && !mv.disabled) ligarDoisToques(mv, 'mana-voltar', 'CONFIRMAR: devolver a barra dos 4', async () => { if (_aplicando) return; _aplicando = true; renderizar(); try { await manaVoltar(false); } catch (e) { falhou('Mana (voltar)', e); } finally { _aplicando = false; repintarFimDeAcao(); } });
         const ap4 = $('#tb-aplicar-todos');
         if (ap4) { ap4.onclick = () => {
             if (_aplicando || _aprendendo) return;
@@ -23716,12 +23716,17 @@
      *      e a casca devolve o foco ao mesmo controle;
      *   3. senão, troca o innerHTML, devolve "?" abertos e rolagem e liga os
      *      handlers da aba (uma linha por tela). */
-    let _htmlPintado = null, _repinteAdiado = null;
+    let _htmlPintado = null, _repinteAdiado = null, _fimDeAcaoT = 0;
     const REPINTE_DO_DONO_MS = 1500, SELECT_PARADO_MS = 20000;
+    /* 2.71.1 — fim de uma ação pedida pelo dono (APLICAR, escolher o setup): repinta na hora mesmo com o select focado. Escolher o setup
+     * na lista (2.71.0) aplica em ~2 s com o foco ainda na lista; o repinte final caía depois da janela de 1,5 s, ficava esperando o
+     * blur e o botão ficava em "APLICANDO…" (dono, 30/11: "quando eu troco o setup fica Aplicando… travado"). */
+    function repintarFimDeAcao() { _fimDeAcaoT = Date.now(); renderizar(); }
     function campoEmUso(c) {
         const f = document.activeElement;
         if (!f || f === c || typeof c.contains !== 'function' || !c.contains(f) || !/^(SELECT|TEXTAREA)$/.test(f.tagName || '')) return null;
         if (_acaoNaAba && Date.now() - _acaoNaAba.t < REPINTE_DO_DONO_MS) return null;
+        if (Date.now() - _fimDeAcaoT < REPINTE_DO_DONO_MS) return null;
         /* 2.46.0 — select focado há mais de 20 s sem mexer = foco esquecido (iPhone), não alguém escolhendo: repinta */
         if (f.tagName === 'SELECT' && Date.now() - Math.max(_focoNaAbaT, _acaoNaAba ? _acaoNaAba.t : 0) > SELECT_PARADO_MS) return null;
         return f;
