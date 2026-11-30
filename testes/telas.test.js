@@ -326,6 +326,33 @@ t('Magia 2.37.0: o Inteligente guardado (e as variantes) vira Em área; o Mana n
     semXss(h, 'Magia/Mana');
     assert(/data-modelo="mana" aria-pressed="true"/.test(h), 'Mana selecionado');
     assert(/Encher vida e mana/.test(h) && /id="tb-aplicar-todos"/.test(h) && !/escolha a caçada para ver o plano/.test(h), 'tela do Mana');
+    assert(/SÓ com poções/.test(h) && /Sem ataque, sem cura e sem suporte/.test(h), 'texto do Mana 2.70.0');
+});
+
+t('Mana 2.70.0: só as poções MAIS FORTES do nível a ≤100 % — ataque, curas e suportes vazios (dono, 30/11)', async () => {
+    const W = criarMundo({ ls: comAba('magia', { tb_helper_modelo: '"mana"' }) });
+    await W.avancar(0);
+    await W.avancar(200);
+    const H = W.window.__tbHelper, J = (x) => JSON.parse(JSON.stringify(x)); // objetos do vm têm outro protótipo
+    const barra = { heals: [{ name: 'Health Potion', percent: 50 }, { name: 'Ultimate Healing', percent: 60 }, { name: 'Mass Healing', percent: 70 }],
+        manaPotion: { name: 'Mana Potion', percent: 20 }, skills: ['Strong Ice Wave', 'avalanche rune', null, 'Energy Strike'],
+        minCreatures: { 'Strong Ice Wave': 1, 'avalanche rune': 2 }, supports: ['Heal Party', 'Magic Shield'] };
+    const dru = H.configMana('DRUID', barra, 261);
+    assert.strictEqual(dru.mana, 'Ultimate Mana Potion', 'Druida: a mana que mais enche no 261');
+    assert.strictEqual(dru.vida, 'Health Potion', 'Druida: a única de vida que ele bebe');
+    assert.deepStrictEqual(J(dru.cfg.heals), [{ name: 'Health Potion', percent: 100 }], 'curas fora, só a poção a 100');
+    assert.deepStrictEqual(J(dru.cfg.manaPotion), { name: 'Ultimate Mana Potion', percent: 100 });
+    assert.deepStrictEqual(J(dru.cfg.skills), [null, null, null, null], 'zero ataque');
+    assert.deepStrictEqual(J(dru.cfg.minCreatures), {});
+    assert.deepStrictEqual(J(dru.cfg.supports), [null, null], 'suporte também gasta mana');
+    const cav = H.configMana('KNIGHT', { heals: [{ name: 'Health Potion', percent: 40 }], manaPotion: { name: 'Mana Potion', percent: 8 }, skills: ['Berserk'], supports: ['Train Party'] }, 261);
+    assert.strictEqual(cav.vida, 'Supreme Health Potion', 'Cavaleiro: a sua poção fraca não fica mais');
+    assert.strictEqual(cav.mana, 'Strong Mana Potion');
+    const pal = H.configMana('PALADIN', { heals: [], skills: [] }, 261);
+    assert.strictEqual(pal.vida, 'Ultimate Spirit Potion');
+    assert.strictEqual(pal.mana, 'Great Mana Potion');
+    /* nível baixo: só o que a vocação alcança */
+    assert.strictEqual(H.configMana('SORCERER', {}, 40).mana, 'Mana Potion');
 });
 
 t('Magia 2.11.2: com ≥10 min no mapa o selo é o MEDIDO pelo jogo (Banshee: 143 estimado × 28,6 real)', async () => {

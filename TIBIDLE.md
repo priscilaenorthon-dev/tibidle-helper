@@ -8101,3 +8101,23 @@ no lugar do Haste).
   do Amigo do Whatsapp 2 nos 8 min antes (e 597k/+101k em 9 h). Abates iguais: o xp da u2tag não é limitado pela barra; os 917k do
   GatteR vêm de outra coisa (equipamento, skill, imbuement). Voltou pelo "voltar ao que eu tinha": formação e os 4 presets iguais ao
   backup. Também conferido ao vivo: o APLICAR pela tela grava no preset ("salvo no preset Preset 1") e mostra a linha da formação.
+
+## 2.70.0 (30/11) — modo Mana só com poções; mural com sessão real em todo mapa
+- **Otherworld Zao, u2tag 261 (30/11):** o dono entrou com o único setup que a Magia › Disc. mostrava (Atlas, nível 230) na **lure 4**
+  e o Druida morreu em 1 min 05 s (−2,29 M de exp, 7 bênçãos gastas): 2.718 de dano em 12 s, 73 % CONDITION_ENERGY e 27 % energia do
+  Reality Reaver (até 493 por golpe), Druida sem mana (Magic Shield comeu) só com Health Potion (+138–169). Ninguém da party tem
+  proteção a energia; o Mercado só tem spellweaver's robe (2.999), lightning legs (24k) e prismatic necklace (7.077) a preço normal.
+  Os monstros resistem 80–90 % a energia e são fracos a terra (−15 a 0): a barra do Shadow Nexus (Fei energia, Dru gelo) não serve.
+- **Por que os 2 posts do Zao não apareciam:** a varredura da 2.68.1 só pegou mapas que tinham APENAS o "Northon -". O Zao tinha o
+  Atlas (Discord) e ficou sem o Vokimzinho (257, 9,8 h, 355k raw, +473k/h) e o ArtoriasRex (238, 11,6 h, 308k raw, +310k/h). Na
+  mesma regra ficaram ~100 posts em mapas com setup do Discord. Nova varredura (176 posts, 152 de caçada): entram os posts com
+  **sessão real ≥ 1 h** em qualquer mapa acima do nível 50 e os sem sessão nos mapas só com Northon (Zugurosh Seal, Otherworld
+  Kazordoon → `comPost`). Fora: os da u2tag, autor que já tem setup no mapa (taina, Green Belt) e o Kangarkhox do Throne of Pumin
+  (Terra Wave num mapa imune a terra). **65 setups em 31 mapas**, marcados `lote: '2.70.0'`; total do mural 90 em 46 mapas.
+  Leitura: `preset_post_list {requestId, cursor?}` → `preset_posts {rows, cursor}`; `preset_post_read {requestId, id}` →
+  `preset_post_content {preset:{kits, formation}, result}`; o servidor responde `rate_limited` acima de ~1 leitura/2 s.
+- **Modo Mana (dono, 30/11: "não usar ataque nenhum nos bichos e colocar os melhores potions para encher mais rápido; zero ataque e
+  defesa"):** `configMana` agora põe a poção de vida e a de mana que MAIS enchem (`pocaoMaisForte`, maior cura média) a ≤100 % e
+  esvazia ataque, curas e suportes (suporte também gasta mana). No 261: Cav Supreme Health + Strong Mana, Pal Ultimate Spirit + Great
+  Mana, Fei/Dru Health Potion + Ultimate Mana. Foto e VOLTAR AO QUE EU TINHA iguais.
+- Testes: 828 (telas: Mana 2.70.0; discord: lote 2.70.0 — os testes antigos veem a lista sem o lote).

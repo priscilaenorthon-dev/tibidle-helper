@@ -5,6 +5,10 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8');
 const trecho = (a, b) => { const i = src.indexOf(a), f = src.indexOf(b); assert(i > 0 && f > i, 'marcador ausente: ' + a); return src.slice(i, f); };
 const M = new Function(trecho('/* @@DISCORD-INICIO', '/* @@DISCORD-FIM */') + '\nreturn { SETUPS_DISCORD, dcSetupsDaHunt, dcConfigDe, dcResumo, dcNomesUsados, dcCompleto };')();
+/* 2.70.0 — os posts do mural com sessão real entraram em 32 mapas (lote '2.70.0'). Os testes antigos conferem a lista EXATA de cada
+ * mapa como estava na varredura deles: veem a lista sem o lote; o lote tem o teste próprio no fim (DC_COMPLETO = a lista de verdade). */
+const DC_COMPLETO = M.dcSetupsDaHunt;
+M.dcSetupsDaHunt = (hunt, lista) => DC_COMPLETO(hunt, lista).filter(s => s.lote !== '2.70.0');
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 
@@ -673,5 +677,25 @@ t('2.56.0 varredura de 22/11 a 24/11: Matheustlm (Throne of Apocalypse e Tafarie
     assert.deepStrictEqual(z.chars.SORCERER.ataque[0], ["Hell's Core", 4]);
     assert.deepStrictEqual(z.chars.DRUID.ataque[0], ['Eternal Winter', 8]);
     assert(z.chars.DRUID.suporte.includes('Magic Shield') && !z.chars.SORCERER.suporte.includes('Magic Shield'));
+});
+t('2.70.0 mural com sessão real em todo mapa (dono, 30/11: "por que não apresentou os dois presets na nossa automação?"): o Otherworld Zao mostra o Atlas, o ArtoriasRex e o Vokimzinho; o lote só tem post com ≥ 1 h de sessão (ou mapa que só tinha o Northon)', () => {
+    assert.deepStrictEqual(DC_COMPLETO({ id: 233, title: 'Otherworld Zao' }).map(x => x.id), ['otherworldzao-atlas', 'mural-233-artoriasrex', 'mural-233-vokimzinhozinho']);
+    const lote = M.SETUPS_DISCORD.filter(s => s.lote === '2.70.0');
+    assert.strictEqual(lote.length, 65);
+    const v = lote.find(s => s.id === 'mural-233-vokimzinhozinho');
+    assert.deepStrictEqual(v.estatisticas, { xpH: '389k (355k raw)', lucroH: '+473k', nivel: 257 });
+    assert(v.chars.DRUID.suporte.includes('Magic Shield') && v.chars.SORCERER.suporte.includes('Magic Shield'), 'Magic Shield nos magos');
+    assert.deepStrictEqual(v.chars.DRUID.ataque.map(a => a[0]), ['Terra Wave', 'stone shower rune']);
+    assert(/Druida fica a 4 casas/.test(v.obs), 'aviso do Druida a 4 casas');
+    const soNorthon = new Set([208, 229]);
+    for (const s of lote) {
+        assert(/^mural-\d+-/.test(s.id) && s.fonte === 'mural do jogo' && !/u2tag/i.test(s.autor), s.id);
+        const min = Number((s.obs.match(/sessão real de (\d+) min/) || [])[1] || 0);
+        assert(min >= 60 || soNorthon.has(s.huntId), s.id + ': sem sessão de 1 h num mapa que já tinha setup');
+        assert(M.dcCompleto(s), s.id + ': post de jogador aplica a barra inteira');
+        assert(!M.SETUPS_DISCORD.some(x => x !== s && x.huntId === s.huntId && x.lote !== '2.70.0' && x.autor.toLowerCase() === s.autor.toLowerCase()), s.id + ': autor repetido no mapa');
+    }
+    assert(!lote.some(s => s.id === 'mural-204-kangarkhox'), 'Terra Wave no Throne of Pumin (imune a terra) ficou de fora');
+    for (const h of [208, 229]) assert(M.SETUPS_DISCORD.find(x => x.id === 'northon-' + h).comPost, 'northon-' + h + ' fica ao lado do post');
 });
 console.log(n + ' testes ok' + (process.exitCode ? ' (com falhas)' : ''));
