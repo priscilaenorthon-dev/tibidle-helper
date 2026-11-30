@@ -588,7 +588,8 @@ t('2.49.0 varredura de 10/11 a 15/11: Specter (Inquisition e Green Belt), lucasd
     const ctx = Object.assign({}, CTX_POT, { nivel: 170, magias: SPELLS });
     for (const h of novos) {
         const ls = M.dcSetupsDaHunt({ id: h, title: '' });
-        assert.deepStrictEqual(ls.map(x => x.id), ['northon-' + h], 'mapa ' + h);
+        assert.strictEqual(ls[0].id, 'northon-' + h, 'mapa ' + h);
+        assert(ls.slice(1).every(x => /^mural-/.test(x.id)), 'mapa ' + h + ': além do Northon só posts do mural (2.68.1)');
         for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(ls[0], voc, null, ctx).avisos, [], h + ' ' + voc);
     }
     for (const nome of ['issavi fragment', 'issavi token', 'marapur fragment', 'marapur token', 'spectral conch']) assert(src.includes(`'${nome}'`), 'nunca vender: ' + nome);
@@ -649,7 +650,8 @@ t('2.54.0 varredura de 18/11 a 22/11 e ilha Dream Courts: ayud e Palawar (Shadow
     const ctx = Object.assign({}, CTX_POT, { nivel: 170, magias: SPELLS });
     for (const h of [133, 252, 253, 254, 255, 258, 259]) {
         const ls = M.dcSetupsDaHunt({ id: h, title: '' });
-        assert.deepStrictEqual(ls.map(x => x.id), ['northon-' + h], 'mapa ' + h);
+        assert.strictEqual(ls[0].id, 'northon-' + h, 'mapa ' + h);
+        assert(ls.slice(1).every(x => /^mural-/.test(x.id)), 'mapa ' + h + ': além do Northon só posts do mural (2.68.1)');
         for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(ls[0], voc, null, ctx).avisos, [], h + ' ' + voc);
     }
     for (const nome of ['haunted sigil', 'dream courts fragment', 'dream courts token']) assert(src.includes(`'${nome}'`), 'nunca vender: ' + nome);

@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8');
 const trecho = (a, b) => { const i = src.indexOf(a), f = src.indexOf(b); assert(i > 0 && f > i, 'marcador ausente: ' + a); return src.slice(i, f); };
-const D = new Function(trecho('/* @@DISCORD-INICIO', '/* @@DISCORD-FIM */') + '\nreturn { dcConfigDe, dcResumo, dcNomesUsados };')();
+const D = new Function(trecho('/* @@DISCORD-INICIO', '/* @@DISCORD-FIM */') + '\nreturn { dcConfigDe, dcResumo, dcNomesUsados, SETUPS_DISCORD };')();
 const B = new Function(trecho('/* @@BOSS-PADRAO-INICIO', '/* @@BOSS-PADRAO-FIM */') + '\nreturn { SETUPS_BOSS, bossSetupsDe, bossSetupEscolhido, bossSetupChave, bossFormacaoPassos };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
@@ -58,16 +58,37 @@ t('o que faz gastar menos: mana desligada em 3, Druida Strong Mana ≤5, nenhum 
     assert.match(D.dcResumo(BZ, 'DRUID'), /Strong Mana Potion ≤5 %/);
 });
 
-t('escolha por boss: nome sem maiúsculas; vazio ou id que sumiu = padrão forte; chave comum por boss', () => {
+t('escolha por boss: nome sem maiúsculas; id que sumiu = padrão forte; chave comum por boss', () => {
     assert.deepStrictEqual(B.bossSetupsDe('Beelzebub').map(s => s.id), ['beelzebub-guiguinhas']);
     assert.deepStrictEqual(B.bossSetupsDe('  beelzebub ').map(s => s.id), ['beelzebub-guiguinhas']);
-    assert.deepStrictEqual(B.bossSetupsDe('Countess Sorrow'), []);
+    assert.deepStrictEqual(B.bossSetupsDe('Arquivo inexistente'), []);
     assert.deepStrictEqual(B.bossSetupsDe(null), []);
-    assert.strictEqual(B.bossSetupEscolhido('beelzebub', null), null);
     assert.strictEqual(B.bossSetupEscolhido('beelzebub', 'apagado-da-lista'), null);
     assert.strictEqual(B.bossSetupEscolhido('Dracola', 'beelzebub-guiguinhas'), null, 'o id de outro boss não vale');
     assert.strictEqual(B.bossSetupEscolhido('beelzebub', 'beelzebub-guiguinhas').autor, 'Guiguinhas');
     assert.strictEqual(B.bossSetupChave('Beelzebub'), 'boss_setup_beelzebub');
+});
+
+t('2.68.1 o Guiguinhas é AUTOMÁTICO no Beelzebub (nada guardado); "padrao" guardado = o dono escolheu o padrão forte; os outros bosses do mural nunca entram sozinhos', () => {
+    assert.strictEqual(B.bossSetupEscolhido('beelzebub', null).id, 'beelzebub-guiguinhas');
+    assert.strictEqual(B.bossSetupEscolhido('Beelzebub', undefined).id, 'beelzebub-guiguinhas');
+    assert.strictEqual(B.bossSetupEscolhido('beelzebub', 'padrao'), null);
+    assert.deepStrictEqual(B.SETUPS_BOSS.filter(s => s.padrao).map(s => s.id), ['beelzebub-guiguinhas'], 'só o testado é automático');
+    for (const nome of new Set(B.SETUPS_BOSS.map(s => s.boss))) if (nome !== 'beelzebub') assert.strictEqual(B.bossSetupEscolhido(nome, null), null, nome);
+    assert(B.bossSetupsDe('Countess Sorrow').length && B.bossSetupsDe('The Inquisitor').length === 2 && B.bossSetupsDe('Jaul').length === 2, 'elites e bosses do mural na lista');
+});
+
+t('2.68.1 mural: todo setup de boss monta a barra no nível do post sem slot pulado; formação nas caixas; ⚠ quando o Druida fica a 4 casas', () => {
+    const erros = [];
+    for (const s of B.SETUPS_BOSS) {
+        for (const voc of VOCS) { const r = D.dcConfigDe(s, voc, null, ctx(Math.max(s.nivel, 100))); if (r.cfg) r.avisos.filter(a => /pulado|não está no catálogo/.test(a)).forEach(a => erros.push(`${s.id} ${voc}: ${a}`)); }
+        if (s.formacao) {
+            for (const [v, p] of Object.entries(s.formacao)) if (!(Math.abs(p[0]) >= 2 && Math.abs(p[0]) <= 4 && Math.abs(p[1]) <= 1)) erros.push(`${s.id} ${v} fora das caixas ${p}`);
+            const d = s.formacao.DRUID, longe = d && Math.max(Math.abs(d[0]), Math.abs(d[1])) > 3;
+            if (longe !== /Druida fica a 4 casas/.test(s.obs || '')) erros.push(`${s.id}: aviso do Druida a 4 casas`);
+        }
+    }
+    assert.deepStrictEqual(erros, []);
 });
 
 t('formação: da caçada (P −2,0 · D −3,0 · F −4,0) para a do Guiguinhas move só Paladino e Feiticeiro, sem casa ocupada', () => {
@@ -90,6 +111,24 @@ t('formação: troca de casas (ciclo) passa por uma casa livre que não é desti
     }
     assert.deepStrictEqual(pos, { DRUID: '-4,0', SORCERER: '-3,0', PALADIN: '-2,0' });
     assert.strictEqual(passos.length, 3, 'um passa pela casa livre: ' + JSON.stringify(passos));
+});
+
+t('2.68.1 mural (caçadas): 23 posts em 16 mapas acima do nível 50; o Northon fica ao lado (comPost); barra sem slot pulado no nível do post; aviso do Druida a 4 casas', () => {
+    const mu = D.SETUPS_DISCORD.filter(s => /^mural-/.test(s.id));
+    assert.strictEqual(mu.length, 23);
+    assert.strictEqual(new Set(mu.map(s => s.huntId)).size, 16);
+    const erros = [];
+    for (const s of mu) {
+        assert(s.hunt && s.huntId && s.autor && s.titulo && s.obs, s.id);
+        assert(!/u2tag/i.test(s.autor), 'post da própria conta fica de fora');
+        const no = D.SETUPS_DISCORD.find(x => x.id === 'northon-' + s.huntId);
+        if (no && !no.comPost) erros.push(no.id + ' sem comPost');
+        for (const voc of VOCS) { const r = D.dcConfigDe(s, voc, null, ctx(Math.max(Number(s.nivel) || 0, 100))); if (r.cfg) r.avisos.filter(a => /pulado|não está no catálogo/.test(a)).forEach(a => erros.push(s.id + ' ' + voc + ': ' + a)); }
+        const d = s.formacao && s.formacao.DRUID, longe = !!d && Math.max(Math.abs(d[0]), Math.abs(d[1])) > 3;
+        if (longe !== /Druida fica a 4 casas/.test(s.obs)) erros.push(s.id + ': aviso do Druida');
+        for (const ch of Object.values(s.chars)) if (ch.municao) erros.push(s.id + ': munição do post entrou');
+    }
+    assert.deepStrictEqual(erros, []);
 });
 
 console.log(`\n${n} testes ok`);

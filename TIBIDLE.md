@@ -8051,3 +8051,20 @@ no lugar do Haste).
   formação de antes e o `bossRestaurar` a devolve na volta à caçada (só caçando: o jogo recusa set_formation fora da luta).
 - Testes: `testes/boss-comunidade.test.js` (+6, 818 no total). Tela conferida ao vivo (u2tag, aba com a 2.68.0 injetada). A luta
   em si não foi testada: precisa de uma chave do Beelzebub — conferir no Histórico o gasto da próxima.
+
+## 2.68.1 (29/11) — Beelzebub do Guiguinhas automático; 42 presets do mural do jogo
+- Teste da 2.68.0 com as 2 chaves do dono (u2tag, nível 258): vitória em 6,5 min, sem morte, **37.842 por luta** (antes 180–215 mil);
+  94 % = Strong Mana do Druida (330, fez toda a cura: 170 mil). A 2ª chave foi pela varredura do jogo (mesmo custo). Feiticeiro
+  chegou a 8,5 % de vida (sem mana não usa a cura dele; a Mass Healing do Druida segura). Caixas: exotic legs e 30 rarity fragment.
+- Dono: "quando eu entrar de novo no Beelzebub já fazer a build e a formação do Guiguinhas". `padrao: true` no setup: sem escolha
+  guardada, ele entra sozinho; escolher "padrão forte" grava 'padrao'. Só o testado é automático.
+- Varredura do mural ("Presets da comunidade", 161 posts, `preset_post_list`/`preset_post_read`): 19 elites/bosses novos entram em
+  SETUPS_BOSS como OPÇÃO (Azerus, Jaul ×2, The Inquisitor ×2, Balerion, Bonehead, Countess Sorrow, Dracola, Exotic Arachne, Giant
+  Wasp, Gravedigger, Obujos, Soulharvest Reaper, Goanna ×2, Tanjis, Bloodscaled, Viscous); 23 posts de caçada em 16 mapas acima do
+  nível 50 que só tinham o "Northon -" entram em SETUPS_DISCORD (`mural-<huntId>-<autor>`, `formacao` informativa, munição fora);
+  os Northon desses mapas ficam ao lado (`comPost`). Fora: mapas ≤ 50, os posts da u2tag e um "Salt Caves" postado na Desert Quest.
+- Posições: em 33 dos 161 posts o Druida fica a 4 casas do Cavaleiro (Mass Healing raio 3 não alcança); a obs do setup avisa (⚠).
+- Teste ao vivo num mapa fraco (Dragon Lair, `__tbHelper.bossTesteAplicar('beelzebub')` / `bossTesteVoltar()`, novos no debug):
+  formação P[-2,1] F[-3,-1] D[-3,0] e a barra do Guiguinhas confirmadas no quadro do servidor; a volta devolveu formação e barra
+  idênticas às de antes.
+- Testes: 821 (boss-comunidade +3; discord: os mapas novos aceitam posts do mural ao lado do Northon).
