@@ -8068,3 +8068,23 @@ no lugar do Haste).
   formação P[-2,1] F[-3,-1] D[-3,0] e a barra do Guiguinhas confirmadas no quadro do servidor; a volta devolveu formação e barra
   idênticas às de antes.
 - Testes: 821 (boss-comunidade +3; discord: os mapas novos aceitam posts do mural ao lado do Northon).
+
+## 2.69.0 (29/11) — APLICAR grava nos presets da conta, com a formação
+- Pedido do dono: "pode corrigir o APLICAR das caçadas com a formação". Desde 25/11 o jogo guarda a barra em PRESETS DA CONTA
+  ({active, list[{name, kits{VOC}, formation{PALADIN,SORCERER,DRUID}, links?}]}, até 10) e responde `feature_disabled` ao
+  `profiles_set`: todo APLICAR (Discord, modelos, Mana, Scan, "voltar ao que eu tinha", munição do Equip) valia só na caçada.
+- Bloco @@PRESETS-PURO (testes/presets.test.js, +5): `kitDoPreset`, `formacaoValida`, `formacaoDruidaPerto` (Druida que cura em área
+  a 4 casas vai a 3 na mesma linha; quem estava lá troca com ele) e `presetComMudanca` (só o preset ATIVO muda: as barras pedidas e
+  a formação; nome, vínculo e os outros presets vão como vieram — o `presets_set` substitui a lista inteira).
+- Lê `presets` do welcome/resume, do eco `presets` (com requestId) e do `presets_set` da própria tela; erro com o pedido pendente
+  devolve o estado de antes. `presetGravar` (espera o eco 4 s), `gravarKit` (uma vocação; sem presets cai no profiles_set antigo),
+  `formacaoAoVivo` (set_formation sem casa ocupada), `presetsRestaurar`. A foto leva `_presets`; foto sem ela (de antes de 25/11) é
+  velha: o APLICAR tira outra e, se só houver ela, as barras dela voltam pelo presets_set.
+- APLICAR do Discord: as 4 barras e a formação num presets_set só; caçando, a barra ao vivo (update_battle_config) e a formação ao
+  vivo. A tela mostra "Formação (entra no APLICAR e fica no preset)" quando o setup tem `formacao` (os do mural).
+- Visto ao vivo: `set_formation` na caçada já grava a formação no preset ativo (o servidor manda o eco `presets`).
+- Teste ao vivo (u2tag, Petrified Hollow, cópia injetada; backup dos presets antes): APLICAR do mural-184-neoravex → barra nos 4,
+  formação P[2,0] F[4,0] D[3,0] (o post tinha o Druida a 4) confirmada no quadro, presets_set aceito com eco, os outros 3 presets
+  intactos; VOLTAR → os 4 presets iguais ao backup (conteúdo) e a formação de antes. Achado no teste: uma foto velha do Discord
+  (de antes dos presets) voltava barras de dias atrás pelo profiles_set — corrigido acima.
+- Debug: `__tbHelper.presets`, `dcAplicarTeste(huntId, setupId)`, `dcVoltarTeste()`.

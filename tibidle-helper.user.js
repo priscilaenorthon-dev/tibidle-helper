@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.68.1
+// @version      2.69.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.68.1';
+    const VERSAO = '2.69.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -4242,8 +4242,11 @@
     /* v2.32.1 — foto dos perfis para devolver depois (Scan, bestiário, Discord). Vocação sem preset no servidor (conta nova) entra
      * como o esqueleto com a barra de agora (battleConfigs) no preset ativo — senão a restauração não tinha o que devolver. */
     function fotoPerfis() {
-        if (!ESTADO_WS.profiles) return null;
+        /* 2.69.0 — a foto leva também o preset da conta (`_presets`): é ele que o jogo usa desde 25/11 */
+        const fp = fotoPresets();
+        if (!ESTADO_WS.profiles) return fp ? { _presets: fp } : null;
         const f = clonar(ESTADO_WS.profiles);
+        if (fp) f._presets = fp;
         for (const v of VOCS) {
             if (f[v] && Array.isArray(f[v].list) || !perfilReal(v)) continue;
             const c = configAtiva(v); if (!c) continue;
@@ -4297,6 +4300,67 @@
         if (!ESTADO_WS.battleConfigs || typeof ESTADO_WS.battleConfigs !== 'object') ESTADO_WS.battleConfigs = {};
         ESTADO_WS.battleConfigs[voc] = nova;
     }
+    /* 2.69.0 — PRESETS DA CONTA (o modelo puro mora em @@PRESETS-PURO). Grava no preset ATIVO pelo presets_set e espera o eco
+     * `presets` do servidor (ou o erro com o mesmo requestId). Recusado = o estado local volta ao de antes. */
+    const temPresetsConta = () => !!(ESTADO_WS.presets && Array.isArray(ESTADO_WS.presets.list) && ESTADO_WS.presets.list.length);
+    async function presetGravar(kits, formacao) {
+        const nova = presetComMudanca(ESTADO_WS.presets, kits, formacao);
+        if (!nova) return { ok: false, erro: 'os presets da conta não chegaram (dê F5 com o helper instalado)' };
+        const rid = 'tb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), antes = ESTADO_WS.presets;
+        ESTADO_WS.presetsPendente = rid; ESTADO_WS.presetsErro = null;
+        enviarWS({ type: 'presets_set', data: { requestId: rid, active: nova.active, list: nova.list } });
+        const r = await esperarQue(() => (ESTADO_WS.presetsEco && ESTADO_WS.presetsEco.rid === rid) || (ESTADO_WS.presetsErro && ESTADO_WS.presetsErro.rid === rid), 4000, 120);
+        const erro = ESTADO_WS.presetsErro && ESTADO_WS.presetsErro.rid === rid ? ESTADO_WS.presetsErro : null;
+        ESTADO_WS.presetsPendente = null;
+        if (erro) { ESTADO_WS.presets = antes; return { ok: false, erro: erro.code || erro.key || 'recusado pelo servidor' }; }
+        return { ok: true, semEco: !r, nome: nova.list[nova.active] && nova.list[nova.active].name, i: nova.active };
+    }
+    /* a barra de UMA vocação no preset ativo; sem presets da conta (servidor antigo), o profiles_set de antes */
+    async function gravarKit(voc, cfg) {
+        if (temPresetsConta()) {
+            const g = await presetGravar({ [voc]: cfg }, null);
+            if (!g.ok) log(`  ${voc}: o preset não gravou — ${g.erro}`, 'erro');
+            return g.ok;
+        }
+        if (perfilReal(voc)) {
+            const perfil = perfilDaVoc(voc);
+            perfil.list[perfil.active] = Object.assign({}, perfil.list[perfil.active], { config: cfg });
+            enviarWS({ type: 'profiles_set', data: { vocation: voc, profiles: perfil } });
+            return true;
+        }
+        return false;
+    }
+    /* a formação da caçada AO VIVO (set_formation só vale na luta), movendo só quem muda e sem casa ocupada → nº de movimentos */
+    async function formacaoAoVivo(form) {
+        if (!emHunt() || !socketAberto() || !formacaoValida(form)) return 0;
+        await esperarQue(() => RAZAO && RAZAO.posParty && Object.keys(RAZAO.posParty).length >= 3, 3000, 200);
+        const passos = bossFormacaoPassos(Object.assign({}, (RAZAO && RAZAO.posParty) || {}), form);
+        for (const [v, p] of passos) { enviarWS({ type: 'set_formation', data: { vocation: v, pos: [p[0], p[1]] } }); await dorme(300); }
+        return passos.length;
+    }
+    /* foto do preset ativo junto da foto dos perfis (o "voltar ao que eu tinha" devolve barra e formação) */
+    const fotoPresets = () => (temPresetsConta() ? clonar(ESTADO_WS.presets) : null);
+    /* o preset ativo novo vira a barra local de cada um (configAtiva), como o eco do update_battle_config faz */
+    function presetsEspelharLocal() {
+        const P = ESTADO_WS.presets; const a = P && P.list && P.list[P.active >= 0 ? P.active : 0];
+        if (!a || !a.kits) return;
+        for (const v of VOCS) { if (a.kits[v]) aplicarConfigLocal(v, a.kits[v]); }
+    }
+    /* o preset ativo da foto de volta: as 4 barras e a formação; caçando, também a barra ao vivo e a formação na luta */
+    async function presetsRestaurar(fp, quem) {
+        const i = fp && fp.active >= 0 && Array.isArray(fp.list) && fp.active < fp.list.length ? fp.active : 0;
+        const p = fp && Array.isArray(fp.list) ? fp.list[i] : null;
+        if (!p || !p.kits) { log(quem + ': a foto do preset está vazia — nada devolvido', 'erro'); return; }
+        const atual = temPresetsConta() ? ESTADO_WS.presets.list[ESTADO_WS.presets.active >= 0 ? ESTADO_WS.presets.active : 0] : null;
+        const igual = atual && JSON.stringify(atual.kits) === JSON.stringify(p.kits) && JSON.stringify(atual.formation || null) === JSON.stringify(p.formation || null);
+        if (emHunt()) {
+            for (const v of VOCS) { const who = indiceDaVoc(v); if (who != null && p.kits[v]) { enviarWS({ type: 'update_battle_config', data: payloadBattleConfig(normalizarConfig(p.kits[v]), who) }); await dorme(150); } }
+            if (p.formation) await formacaoAoVivo(p.formation);
+        }
+        if (igual) { log(quem + ': o preset já estava como antes do ' + quem, 'ok'); return; }
+        const g = await presetGravar(p.kits, p.formation || null);
+        log(g.ok ? `${quem}: o preset "${g.nome || ''}" voltou como estava antes do ${quem} (barras dos 4${p.formation ? ' e formação' : ''})` : `${quem}: o preset não voltou — ${g.erro}`, g.ok ? 'ok' : 'erro');
+    }
 
     /* Aplica o plano de UMA vocação pelo socket: mantém poções, suportes e
      * munição como estão, troca só skills + minCreatures. Manda os mesmos
@@ -4321,36 +4385,30 @@
         }
         const cacando = emHunt();
         const who = cacando ? indiceDaVoc(voc) : null;
-        const real = perfilReal(voc);
-        if (!real && who == null) throw new Error(`o perfil de ${voc} não veio do servidor — profiles_set pulado para não apagar os presets e a cura dele (dê F5 com o helper instalado)`);
+        const real = perfilReal(voc) || temPresetsConta(); // 2.69.0 — os presets da conta também são "reais"
+        if (!real && who == null) throw new Error(`o perfil de ${voc} não veio do servidor — nada gravado para não apagar os presets e a cura dele (dê F5 com o helper instalado)`);
         const t0 = Date.now();
         if (cacando && who != null) enviarWS({ type: 'update_battle_config', data: payloadBattleConfig(nova, who) });
-        if (real) {
-            const perfil = perfilDaVoc(voc);
-            perfil.list[perfil.active] = Object.assign({}, perfil.list[perfil.active], { config: nova });
-            enviarWS({ type: 'profiles_set', data: { vocation: voc, profiles: perfil } });
-        } else log(`  ${voc}: perfil não veio do servidor — só update_battle_config (vale nesta caçada, não fica salvo no preset)`, 'erro');
+        const salvo = real ? await gravarKit(voc, nova) : false;
+        if (!real) log(`  ${voc}: perfil não veio do servidor — só update_battle_config (vale nesta caçada, não fica salvo no preset)`, 'erro');
         let eco = null;
         if (cacando && who != null) eco = await esperarQue(() => ESTADO_WS.eco[who] && ESTADO_WS.eco[who] > t0, 4000, 150);
-        return { n: resultado.plano.length, who, eco: !!eco, cacando, soCacada: !real };
+        return { n: resultado.plano.length, who, eco: !!eco, cacando, soCacada: !salvo };
     }
     /* v2.26.0 — a config INTEIRA de uma vocação pelo socket (modelo Discord): o mesmo caminho do aplicarPlanoSocket, com heals, poção,
      * skills, suportes e munição já prontos */
     async function aplicarConfigSocket(voc, nova) {
         const cacando = emHunt();
         const who = cacando ? indiceDaVoc(voc) : null;
-        const real = perfilReal(voc);
-        if (!real && who == null) throw new Error(`o perfil de ${voc} não veio do servidor — profiles_set pulado para não apagar os presets dele (dê F5 com o helper instalado)`);
+        const real = perfilReal(voc) || temPresetsConta(); // 2.69.0
+        if (!real && who == null) throw new Error(`o perfil de ${voc} não veio do servidor — nada gravado para não apagar os presets dele (dê F5 com o helper instalado)`);
         const t0 = Date.now();
         if (cacando && who != null) enviarWS({ type: 'update_battle_config', data: payloadBattleConfig(nova, who) });
-        if (real) {
-            const perfil = perfilDaVoc(voc);
-            perfil.list[perfil.active] = Object.assign({}, perfil.list[perfil.active], { config: nova });
-            enviarWS({ type: 'profiles_set', data: { vocation: voc, profiles: perfil } });
-        } else log(`  ${voc}: perfil não veio do servidor — só update_battle_config (vale nesta caçada, não fica salvo no preset)`, 'erro');
+        const salvo = real ? await gravarKit(voc, nova) : false;
+        if (!real) log(`  ${voc}: perfil não veio do servidor — só update_battle_config (vale nesta caçada, não fica salvo no preset)`, 'erro');
         let eco = null;
         if (cacando && who != null) eco = await esperarQue(() => ESTADO_WS.eco[who] && ESTADO_WS.eco[who] > t0, 4000, 150);
-        return { who, eco: !!eco, cacando, soCacada: !real };
+        return { who, eco: !!eco, cacando, soCacada: !salvo };
     }
     const dcCtx = () => { const pc = Array.isArray(CAT.pocoes) ? CAT.pocoes.flat() : (CAT.pocoes && typeof CAT.pocoes === 'object' ? Object.values(CAT.pocoes).flat() : []);
                           return { nivel: nivelAtual(), magias: CAT.magias || [], pocoes: pc.map(p => p && p.name).filter(Boolean), pocoesCat: pc.filter(Boolean) }; };
@@ -4362,29 +4420,50 @@
     async function aplicarDiscord(hunt) {
         const s = dcEscolhido(hunt);
         if (!s) { log(`Discord: nenhum setup da comunidade para ${hunt.title}`, 'erro'); return; }
-        if (!socketAberto() || !ESTADO_WS.perfisDoServidor) { log('Discord: preciso do socket do jogo e dos perfis do servidor — dê F5 com o helper instalado', 'erro'); return; }
+        if (!socketAberto() || !(ESTADO_WS.perfisDoServidor || temPresetsConta())) { log('Discord: preciso do socket do jogo e dos presets da conta — dê F5 com o helper instalado', 'erro'); return; }
         log(`aplicando o setup "${s.titulo}" nos 4 personagens em ${hunt.title} — pelo socket, sem abrir janela…`);
         /* foto do perfil dos 4 ANTES do Discord: o botão "voltar ao que eu tinha" devolve tudo (dono, 19/10: "depois volte para onde
          * parou com as magias que eu já tinha deixado"). Só a primeira aplicação de uma sequência tira a foto. */
         /* no Scan, quem guarda e devolve a foto é o próprio Scan (v2.28.3) */
-        if (!SCAN.ativo && !SCAN.ocupado && !ler('dc_foto', null) && ESTADO_WS.profiles) guardar('dc_foto', { t: Date.now(), hunt: hunt.title, setup: s.titulo, profiles: fotoPerfis() });
+        /* 2.69.0 — foto de antes dos presets da conta (sem `_presets`) é velha: devolvê-la pôs de volta barras de dias atrás (visto ao
+         * vivo em 29/11). Com os presets na mão, ela é trocada pela de agora. */
+        const fotoDc = ler('dc_foto', null), fotoVelha = !!(fotoDc && temPresetsConta() && !(fotoDc.profiles && fotoDc.profiles._presets));
+        if (!SCAN.ativo && !SCAN.ocupado && (!fotoDc || fotoVelha) && (ESTADO_WS.profiles || temPresetsConta())) guardar('dc_foto', { t: Date.now(), hunt: hunt.title, setup: s.titulo, profiles: fotoPerfis() });
         /* v2.38.3 — sem poção guardada (era da 2.29.7): o "Northon - <mapa>" fica com as poções que estão. Apaga a que sobrou das
          * versões antigas, que podia estar a ≤100 % e voltaria no próximo Northon. */
         if (ler('dc_pocao_dono', null)) guardar('dc_pocao_dono', null);
         const ctx = dcCtx(), completo = dcCompleto(s);
+        const cacando = emHunt(), kits = {}, linhas = [];
         let total = 0;
         for (const voc of VOCS) {
             const atual = configAtiva(voc);
             const r = dcConfigDe(s, voc, atual ? normalizarConfig(atual) : null, ctx);
             if (!r.cfg) { log(`  ${voc}: ${r.avisos.join('; ')} — não mexi`, 'erro'); continue; }
             r.avisos.forEach(a => log(`  ${voc}: ${a}`, 'erro'));
-            try {
-                const x = await aplicarConfigSocket(voc, r.cfg); total++;
-                log(`  ${voc}: ${dcResumo(s, voc)}` + (r.suas && r.suas.length ? ` (poção sua, fica: ${r.suas.join(' · ')})` : '') + (x.cacando ? (x.eco ? ' ✓ servidor confirmou' : ' (sem eco do servidor)') : ' (na cidade: vale na próxima caçada)'), 'ok');
-            } catch (e) { log(`  ${voc}: falhou pelo socket — ${e.message}`, 'erro'); }
-            await dorme(150);
+            kits[voc] = r.cfg; total++;
+            const who = cacando ? indiceDaVoc(voc) : null;
+            if (who != null) { enviarWS({ type: 'update_battle_config', data: payloadBattleConfig(r.cfg, who) }); await dorme(150); }
+            linhas.push(`  ${voc}: ${dcResumo(s, voc)}` + (r.suas && r.suas.length ? ` (poção sua, fica: ${r.suas.join(' · ')})` : ''));
         }
-        log(`Discord: ${total}/4 personagens configurados com "${s.titulo}"` + (s.lure ? ` · lure do post: ${s.lure} (o lure fica como está)` : ''), total ? 'ok' : 'erro');
+        /* 2.69.0 — FORMAÇÃO do post (dono, 29/11: "corrigir o APLICAR das caçadas com a formação"). Druida que cura em área e está a
+         * 4 casas passa para 3 (formacaoDruidaPerto). Caçando, os três mudam de casa agora; e a formação vai junto no preset. */
+        let form = null, formTxt = '';
+        if (s.formacao && formacaoValida(s.formacao)) {
+            const dk = kits.DRUID || configAtiva('DRUID');
+            const mass = !!(dk && (dk.heals || []).some(h => h && /^Mass Healing$/.test(h.name)));
+            const fd = formacaoDruidaPerto(s.formacao, mass); form = fd.form;
+            formTxt = ' · formação ' + ['PALADIN', 'SORCERER', 'DRUID'].map(v => FM_INI[v] + '[' + form[v].join(',') + ']').join(' ') + (fd.mudou ? ' (Druida a 3 casas: a Mass Healing do post não alcançava o Cavaleiro a 4)' : '');
+            if (cacando) { try { await formacaoAoVivo(form); } catch (e) { falhou('Discord (formação)', e); } }
+        }
+        let salvo = '';
+        if (temPresetsConta() && total) {
+            const g = await presetGravar(kits, form);
+            salvo = g.ok ? ` · salvo no preset "${g.nome || ''}"` : ` · ⚠ o preset NÃO gravou (${g.erro}) — ${cacando ? 'vale só nesta caçada' : 'nada mudou'}`;
+        } else if (total) {
+            for (const voc of Object.keys(kits)) { try { await gravarKit(voc, kits[voc]); } catch (e) { log(`  ${voc}: falhou pelo socket — ${e.message}`, 'erro'); } await dorme(150); }
+        }
+        linhas.forEach(l => log(l, 'ok'));
+        log(`Discord: ${total}/4 personagens configurados com "${s.titulo}"${formTxt}${salvo}${cacando ? '' : ' (na cidade: vale na próxima caçada)'}` + (s.lure ? ` · lure do post: ${s.lure} (o lure fica como está)` : ''), total && !/NÃO gravou/.test(salvo) ? 'ok' : 'erro');
         if (completo) log(`Discord: "${s.titulo}" aplicado como está no post (poções incluídas); um "Northon - <mapa>" depois mantém estas poções`, 'info');
         renderizar();
     }
@@ -4419,7 +4498,8 @@
     async function aplicarModoMana() {
         if (!socketAberto() || !ESTADO_WS.perfisDoServidor) { avisar('magia', 'Mana: preciso do socket do jogo e dos perfis do servidor — dê F5 com o helper instalado', 'erro'); return; }
         try { await bossRestaurar(); } catch (e) { falhou('boss (devolver antes do Mana)', e); }
-        if (!ler('mana_foto', null) && ESTADO_WS.profiles) guardar('mana_foto', { t: Date.now(), profiles: fotoPerfis() });
+        const fotoMn = ler('mana_foto', null), fotoMnVelha = !!(fotoMn && temPresetsConta() && !(fotoMn.profiles && fotoMn.profiles._presets)); // 2.69.0
+        if ((!fotoMn || fotoMnVelha) && (ESTADO_WS.profiles || temPresetsConta())) guardar('mana_foto', { t: Date.now(), profiles: fotoPerfis() });
         const lvl = nivelAtual();
         let n = 0;
         log('Mana: pondo a poção de vida e a de mana dos 4 a ≤100 % para encher…');
@@ -5286,6 +5366,12 @@
             try { if (ESTADO_WS.boss) { const bf = ler('boss_foto', null); if (bf && !bf.presetMexido) { bf.presetMexido = true; guardar('boss_foto', bf); } } } catch (e) { falhou('boss (marcar preset)', e); }
             return;
         }
+        /* 2.69.0 — presets da conta: a lista que vai (da tela do jogo ou do helper) passa a ser a nossa; recusada, o presetGravar devolve */
+        if (o.type === 'presets_set' && Array.isArray(d.list)) {
+            ESTADO_WS.presets = { active: d.active >= 0 ? d.active : ((ESTADO_WS.presets && ESTADO_WS.presets.active) || 0), list: clonar(d.list) };
+            try { if (ESTADO_WS.boss) { const bf = ler('boss_foto', null); if (bf && !bf.presetMexido) { bf.presetMexido = true; guardar('boss_foto', bf); } } } catch (e) { falhou('boss (marcar preset)', e); }
+            return;
+        }
         if (o.type === 'update_battle_config' && d.who != null) { aplicarConfigLocal(vocDoIndice(d.who), d); const v = vocDoIndice(d.who); if (v) trocarVitaisDeKit(v, kitHashConfig(d)); return; }
         /* v2.11 — analisador zerado (botão da janela ou o Scan): a sessão do
          * Analisador fecha aqui — as contas dela partiam do zero antigo. */
@@ -5317,6 +5403,16 @@
             try { fjGuardarEstoqueDep(d.entries); } catch (e) { falhou('forja (guardar estoque)', e); } // v2.67.6 — gemas/fragmentos do baú para a caçada
             if (ABA === 'equip') renderizar();
             return;
+        }
+        /* 2.69.0 — presets da conta: eco do presets_set (com o requestId), troca pelo vínculo da caçada (fromLink) ou pela tela */
+        if (o.type === 'presets' && Array.isArray(d.list)) {
+            ESTADO_WS.presets = { active: d.active >= 0 ? d.active : 0, list: clonar(d.list) };
+            if (d.requestId) ESTADO_WS.presetsEco = { rid: d.requestId, t: Date.now() };
+            if (!ESTADO_WS.boss) presetsEspelharLocal();
+            return;
+        }
+        if (o.type === 'error' && ESTADO_WS.presetsPendente && (!d.requestId || d.requestId === ESTADO_WS.presetsPendente)) {
+            ESTADO_WS.presetsErro = { rid: ESTADO_WS.presetsPendente, code: d.code, key: d.key };
         }
         if (o.type === 'frame') {
             const st = (d.state && typeof d.state === 'object') ? d.state : {};
@@ -5391,6 +5487,7 @@
                 ESTADO_WS.semPresetNoServidor = VOCS.filter(v => !(d.profiles[v] && typeof d.profiles[v] === 'object' && Array.isArray(d.profiles[v].list)));
             }
             if (d.battleConfigs && typeof d.battleConfigs === 'object') ESTADO_WS.battleConfigs = clonar(d.battleConfigs);
+            if (d.presets && typeof d.presets === 'object' && Array.isArray(d.presets.list)) ESTADO_WS.presets = { active: d.presets.active >= 0 ? d.presets.active : 0, list: clonar(d.presets.list) }; // 2.69.0
             if (Array.isArray(d.roster) && d.roster.length) ESTADO_WS.roster = vocsPorPosicao(d.roster);
             if (Array.isArray(d.roster) && d.roster.length && d.roster.some(r => r && r.equipment)) {
                 ESTADO_WS.rosterFull = clonar(d.roster); ESTADO_WS.rosterFull_t = Date.now();
@@ -6579,6 +6676,14 @@
     async function scanRestaurarPerfis(foto, quem) {
         quem = quem || 'Scan';
         if (!foto.profiles) return;
+        if (foto.profiles._presets && temPresetsConta()) { await presetsRestaurar(foto.profiles._presets, quem); return; } // 2.69.0
+        if (temPresetsConta()) { // 2.69.0 — foto antiga (só perfis): a barra ativa de cada um vira o kit do preset ativo
+            const kits = {};
+            for (const v of VOCS) { const p = foto.profiles[v]; const a = p && Array.isArray(p.list) && p.list[p.active >= 0 && p.active < p.list.length ? p.active : 0]; if (a && a.config) kits[v] = normalizarConfig(a.config); }
+            if (!Object.keys(kits).length) { log(quem + ': a foto não tem barra para devolver', 'erro'); return; }
+            await presetsRestaurar({ active: 0, list: [{ kits }] }, quem);
+            return;
+        }
         const cacando = emHunt();
         let n = 0;
         for (const voc of VOCS) {
@@ -11971,6 +12076,62 @@
         return passos;
     }
     /* @@BOSS-PADRAO-FIM */
+    /* @@PRESETS-PURO-INICIO — 2.69.0, PRESETS DA CONTA (o jogo trocou os perfis por vocação em 25/11: `profiles_set` responde
+     * feature_disabled e TODO APLICAR do helper deixou de ficar salvo). Preset = a party inteira: {name, kits: {VOC: barra},
+     * formation: {PALADIN, SORCERER, DRUID: [x, y]}, links?}; a conta tem {active, list} (até 10). `presets_set {requestId, active,
+     * list}` SUBSTITUI a lista inteira → aqui só se troca o preset ATIVO (as barras pedidas e a formação), o resto vai como veio.
+     * Dono, 29/11: "pode corrigir o APLICAR das caçadas com a formação". testes/presets.test.js roda este trecho no node. */
+    const PRESET_VOCS = ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID'];
+    const presetPct = (v) => Math.min(100, Math.max(0, Math.round(Number(v) || 0)));
+    /* a barra no formato do kit (o mesmo que o jogo guarda): curas sem buracos, 4 ataques, 2 suportes, mínimos só dos ataques que estão */
+    function kitDoPreset(c) {
+        c = c || {};
+        const heals = (c.heals || []).filter(h => h && h.name).slice(0, 5).map(h => ({ name: h.name, percent: presetPct(h.percent) }));
+        const skills = (c.skills || []).slice(0, 4).map(x => x || null); while (skills.length < 4) skills.push(null);
+        const supports = (c.supports || []).slice(0, 2).map(x => x || null); while (supports.length < 2) supports.push(null);
+        const mc = {}; for (const s of skills) { if (s && c.minCreatures && c.minCreatures[s] != null) mc[s] = Math.min(8, Math.max(1, Math.round(Number(c.minCreatures[s]) || 1))); else if (s) mc[s] = 1; }
+        const k = { heals, skills, minCreatures: mc, supports };
+        if (c.manaPotion) { k.manaPotion = { percent: presetPct(c.manaPotion.percent) }; if (c.manaPotion.name) k.manaPotion.name = c.manaPotion.name; }
+        if (typeof c.ammo === 'string' && c.ammo) k.ammo = c.ammo;
+        return k;
+    }
+    /* formação válida: casas das caixas (x −4..−2 e 2..4, y −1..1), uma por personagem, sem repetir */
+    function formacaoValida(f) {
+        if (!f || typeof f !== 'object') return false;
+        const vistas = new Set();
+        for (const v of ['PALADIN', 'SORCERER', 'DRUID']) {
+            const p = f[v]; if (!Array.isArray(p) || p.length !== 2) return false;
+            const [x, y] = p.map(Number); if (!(Math.abs(x) >= 2 && Math.abs(x) <= 4 && Math.abs(y) <= 1)) return false;
+            const k = x + ',' + y; if (vistas.has(k)) return false; vistas.add(k);
+        }
+        return true;
+    }
+    /* o Druida a até 3 casas do Cavaleiro quando ele cura em área: a Mass Healing é um círculo de raio 3 (medido no Shadow Nexus,
+     * 15/11 e 29/11 — a 4 casas a cura nunca pegava o Cavaleiro). Druida a 4 → a casa de 3 na mesma linha; quem estiver lá troca com
+     * ele. → {form, mudou} */
+    function formacaoDruidaPerto(f, temMassHealing) {
+        const form = {}; for (const v of ['PALADIN', 'SORCERER', 'DRUID']) { if (Array.isArray(f && f[v])) form[v] = f[v].slice(); }
+        const d = form.DRUID;
+        if (!temMassHealing || !d || Math.abs(d[0]) !== 4) return { form, mudou: false };
+        const alvo = [Math.sign(d[0]) * 3, d[1]];
+        const ocupante = Object.keys(form).find(v => v !== 'DRUID' && form[v][0] === alvo[0] && form[v][1] === alvo[1]);
+        if (ocupante) form[ocupante] = d.slice();
+        form.DRUID = alvo;
+        return { form, mudou: true };
+    }
+    /* a lista nova para o presets_set: o preset ativo com as barras de `kits` ({VOC: config}) e a `formacao`; null se não há lista */
+    function presetComMudanca(presets, kits, formacao) {
+        if (!presets || !Array.isArray(presets.list) || !presets.list.length) return null;
+        const list = JSON.parse(JSON.stringify(presets.list));
+        const i = presets.active >= 0 && presets.active < list.length ? presets.active : 0;
+        const atual = list[i] && typeof list[i] === 'object' ? list[i] : { name: 'Preset ' + (i + 1) };
+        const novo = Object.assign({}, atual, { kits: Object.assign({}, atual.kits || {}) });
+        for (const v of PRESET_VOCS) { if (kits && kits[v]) novo.kits[v] = kitDoPreset(kits[v]); }
+        if (formacao && formacaoValida(formacao)) novo.formation = { PALADIN: formacao.PALADIN.slice(), SORCERER: formacao.SORCERER.slice(), DRUID: formacao.DRUID.slice() };
+        list[i] = novo;
+        return { active: i, list };
+    }
+    /* @@PRESETS-PURO-FIM */
 
     /* =========================================================================
      *  TELAS
@@ -15248,7 +15409,13 @@
         if (ls.length > 1) c += `<select id="tb-dc-setup" aria-label="setup da comunidade" style="margin-top:4px">` + ls.map(x => `<option value="${escHtml(x.id)}"${x.id === s.id ? ' selected' : ''}>${escHtml(x.titulo)}</option>`).join('') + `</select>`;
         c += `<div class="tb-cx" style="margin-top:6px"><b>${escHtml(s.titulo)}</b><div class="tb-mut tb-eq-nota">${escHtml([s.autor ? 'por ' + s.autor + (s.data ? ' (' + s.data + ')' : '') : '', s.lure ? 'lure ' + s.lure : '', s.skills ? 'skills do autor: ' + s.skills : '', s.nivel ? 'nível ' + s.nivel : '', s.nota ? 'nota ' + s.nota : ''].filter(Boolean).join(' · '))}</div>` +
             (s.estatisticas ? `<div class="tb-mut tb-eq-nota">no post: ${escHtml([s.estatisticas.xpH ? s.estatisticas.xpH + ' xp/h' : '', s.estatisticas.lucroH ? 'lucro ' + s.estatisticas.lucroH + '/h' : '', s.estatisticas.nivel ? 'nível ' + s.estatisticas.nivel : ''].filter(Boolean).join(' · '))}</div>` : '') +
-            (s.obs ? `<div class="tb-mut tb-eq-nota">${escHtml(s.obs)}</div>` : '') + (s.posicoes ? `<div class="tb-mut tb-eq-nota">posição no mapa (não dá para aplicar daqui): ${escHtml(s.posicoes)}</div>` : '');
+            (s.obs ? `<div class="tb-mut tb-eq-nota">${escHtml(s.obs)}</div>` : '') + (s.posicoes ? `<div class="tb-mut tb-eq-nota">posição no mapa (não dá para aplicar daqui): ${escHtml(s.posicoes)}</div>` : '') +
+            (() => { /* 2.69.0 — a formação que o APLICAR usa (a do post, com o Druida a até 3 casas quando cura em área) */
+                if (!s.formacao || !formacaoValida(s.formacao)) return '';
+                const ch = s.chars && s.chars.DRUID, mass = !!(ch && (ch.defesa || []).some(d => d && d[0] === 'Mass Healing'));
+                const fd = formacaoDruidaPerto(s.formacao, mass), pt = { PALADIN: 'Paladino', SORCERER: 'Feiticeiro', DRUID: 'Druida' };
+                return `<div class="tb-eq-nota"><b>Formação</b> (entra no APLICAR e fica no preset): ${['DRUID', 'PALADIN', 'SORCERER'].map(v => pt[v] + ' [' + fd.form[v].join(',') + ']').join(' · ')}${fd.mudou ? ' — o post tinha o Druida a 4 casas; vai a 3 para a Mass Healing alcançar o Cavaleiro' : ''}</div>`;
+            })();
         for (const voc of VOCS) {
             const atual = configAtiva(voc);
             const r = dcConfigDe(s, voc, atual ? normalizarConfig(atual) : null, dcCtx());
@@ -15870,13 +16037,11 @@
         /* v2.11 — mesmo cuidado de aplicarPlanoSocket: profiles_set só em cima
          * do perfil REAL e da config atual (senão apaga presets e cura) */
         const cfg = configAtiva('PALADIN');
-        if (!perfilReal('PALADIN') || !cfg) { log('equip: munição do Paladino não ajustada — o perfil dele não veio do servidor (dê F5 com o helper instalado)', 'erro'); return; }
+        if (!(perfilReal('PALADIN') || temPresetsConta()) || !cfg) { log('equip: munição do Paladino não ajustada — o perfil dele não veio do servidor (dê F5 com o helper instalado)', 'erro'); return; }
         const atual = normalizarConfig(cfg);
         if (atual.ammo && MUNICAO[tipo].some(a => a.n === atual.ammo)) return;
         const nova = Object.assign({}, atual, { ammo: MUNICAO[tipo][0].n });
-        const perfil = perfilDaVoc('PALADIN');
-        perfil.list[perfil.active] = Object.assign({}, perfil.list[perfil.active], { config: nova });
-        enviarWS({ type: 'profiles_set', data: { vocation: 'PALADIN', profiles: perfil } });
+        gravarKit('PALADIN', nova).catch(e => falhou('equip (munição no preset)', e)); // 2.69.0 — no preset ativo da conta
         log(`equip: Paladino agora usa ${arma.name} — munição trocada de ${atual.ammo || 'nenhuma'} para ${nova.ammo} (vale na próxima caçada)`, 'ok');
     }
     /* v2.36.6 — opc.naMochila (aba Aguentar, dono 30/10: "o que ele remover tem que ficar na mochila, não no depósito, para eu ver"): não guarda a mochila no depósito no fim */
@@ -23115,7 +23280,13 @@
             if (!ler('boss_foto', null)) { const cfgs = {}; for (const v of VOCS) { const c = configAtiva(v); if (c) cfgs[v] = normalizarConfig(c); } guardar('boss_foto', { t: Date.now(), boss: nome + ' (teste)', cfgs }); }
             await bossAplicarComunidade(nome, s); return 'aplicado: ' + s.titulo;
         },
-        async bossTesteVoltar() { return bossRestaurar(); }
+        async bossTesteVoltar() { return bossRestaurar(); },
+        // 2.69.0 — presets da conta (só leitura aqui; gravar é pelo APLICAR)
+        get presets() { return ESTADO_WS.presets ? clonar(ESTADO_WS.presets) : null; },
+        kitDoPreset, presetComMudanca, formacaoDruidaPerto, formacaoValida,
+        // o mesmo APLICAR / VOLTAR do modelo Discord, para conferir ao vivo sem a tela (o botão da tela chama os mesmos)
+        async dcAplicarTeste(huntId, setupId) { const h = (CAT.hunts || []).find(x => x.id === Number(huntId)); if (!h) return 'caçada fora do catálogo'; if (setupId) guardar('dc_setup_' + h.id, setupId); await aplicarDiscord(h); return 'ok'; },
+        async dcVoltarTeste() { await dcVoltar(); return 'ok'; }
     }; }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
