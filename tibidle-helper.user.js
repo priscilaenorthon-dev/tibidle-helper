@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.70.0
+// @version      2.71.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.70.0';
+    const VERSAO = '2.71.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -4445,14 +4445,14 @@
             if (who != null) { enviarWS({ type: 'update_battle_config', data: payloadBattleConfig(r.cfg, who) }); await dorme(150); }
             linhas.push(`  ${voc}: ${dcResumo(s, voc)}` + (r.suas && r.suas.length ? ` (poção sua, fica: ${r.suas.join(' · ')})` : ''));
         }
-        /* 2.69.0 — FORMAÇÃO do post (dono, 29/11: "corrigir o APLICAR das caçadas com a formação"). Druida que cura em área e está a
-         * 4 casas passa para 3 (formacaoDruidaPerto). Caçando, os três mudam de casa agora; e a formação vai junto no preset. */
+        /* 2.69.0 — FORMAÇÃO do post (dono, 29/11: "corrigir o APLICAR das caçadas com a formação"). Caçando, os três mudam de casa agora;
+         * e a formação vai junto no preset. 2.71.0 — EXATAMENTE a do post (dono, 30/11: "tanto o setup quanto a formação"): a troca do
+         * Druida de 4 para 3 casas (formacaoDruidaPerto, regra do Shadow Nexus) matou o Druida no Otherworld Zao duas vezes — lá os
+         * ataques do Reality Reaver pegam a 2–3 casas e com a formação do post (todos a 4) 5 min no Extremo saíram sem morte. */
         let form = null, formTxt = '';
         if (s.formacao && formacaoValida(s.formacao)) {
-            const dk = kits.DRUID || configAtiva('DRUID');
-            const mass = !!(dk && (dk.heals || []).some(h => h && /^Mass Healing$/.test(h.name)));
-            const fd = formacaoDruidaPerto(s.formacao, mass); form = fd.form;
-            formTxt = ' · formação ' + ['PALADIN', 'SORCERER', 'DRUID'].map(v => FM_INI[v] + '[' + form[v].join(',') + ']').join(' ') + (fd.mudou ? ' (Druida a 3 casas: a Mass Healing do post não alcançava o Cavaleiro a 4)' : '');
+            form = {}; for (const v of ['PALADIN', 'SORCERER', 'DRUID']) form[v] = s.formacao[v].slice();
+            formTxt = ' · formação ' + ['PALADIN', 'SORCERER', 'DRUID'].map(v => FM_INI[v] + '[' + form[v].join(',') + ']').join(' ');
             if (cacando) { try { await formacaoAoVivo(form); } catch (e) { falhou('Discord (formação)', e); } }
         }
         let salvo = '';
@@ -11468,7 +11468,7 @@
         /* 2.68.1 — mural "Presets da comunidade" do jogo (preset_post_list kind hunt, 29/11): mapas acima do nível 50 que só tinham o
          * "Northon -". `formacao` = a do post (informativa); ⚠ na obs quando o Druida fica a 4 casas (Mass Healing não alcança o Cavaleiro). */
         { id: 'mural-255-atlas', hunt: 'Dream Talisman', huntId: 255, autor: 'Atlas', data: '28/11', titulo: 'Dream Atlas (Atlas, nível 436, mural)',
-          fonte: 'mural do jogo', nivel: '436', obs: 'Mural "Presets da comunidade" do jogo (28/11), "Dream Atlas" de Atlas (nível 436), sessão real de 186 min no nível 432: 1,8M xp/h, −117k/h. Formação do post: D[4,0] P[4,1] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', nivel: '436', obs: 'Mural "Presets da comunidade" do jogo (28/11), "Dream Atlas" de Atlas (nível 436), sessão real de 186 min no nível 432: 1,8M xp/h, −117k/h. Formação do post: D[4,0] P[4,1] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '1,8M', lucroH: '−117k', nivel: 432 },
           formacao: { DRUID: [4, 0], PALADIN: [4, 1], SORCERER: [-4, 0] },
           chars: {
@@ -11477,7 +11477,7 @@
             SORCERER: { defesa: [['Health Potion', 40], ['Ultimate Healing', 75], ['Intense Healing', 85]], mana: ['Mana Potion', 60], ataque: [['Energy Wave', 1], ['Rage of the Skies', 5], ['stone shower rune', 2], ['sudden death rune', 1]], suporte: ['Magic Shield', 'Enchant Party'] },
             DRUID: { defesa: [['Health Potion', 40], ['Heal Friend', 85], ['Ultimate Healing', 55], ['Intense Healing', 85]], mana: ['Mana Potion', 80], ataque: [['Terra Wave', 1], ['Wrath of Nature', 5], ['stone shower rune', 2], ['Ultimate Terra Strike', 1]], suporte: ['Magic Shield', 'Heal Party'] } } },
         { id: 'mural-255-lucas-knight-de-leve', hunt: 'Dream Talisman', huntId: 255, autor: 'Lucas Knight de Leve', data: '26/11', titulo: 'Preset 3 (Lucas Knight de Leve, nível 290, mural)',
-          fonte: 'mural do jogo', nivel: '290', obs: 'Mural "Presets da comunidade" do jogo (26/11), "Preset 3" de Lucas Knight de Leve (nível 290), sessão real de 336 min no nível 289: 997k xp/h, −285k/h. Formação do post: D[4,0] P[3,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', nivel: '290', obs: 'Mural "Presets da comunidade" do jogo (26/11), "Preset 3" de Lucas Knight de Leve (nível 290), sessão real de 336 min no nível 289: 997k xp/h, −285k/h. Formação do post: D[4,0] P[3,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '997k', lucroH: '−285k', nivel: 289 },
           formacao: { DRUID: [4, 0], PALADIN: [3, 0], SORCERER: [-4, 0] },
           chars: {
@@ -11512,7 +11512,7 @@
             SORCERER: { defesa: [['Health Potion', 60], ['Intense Healing', 60]], mana: ['Mana Potion', 10], ataque: [['Energy Wave', 3], ['avalanche rune', 2], ['Ice Strike', 1]], suporte: ['Enchant Party'] },
             DRUID: { defesa: [['Health Potion', 60], ['Heal Friend', 70], ['Mass Healing', 60], ['Intense Healing', 70]], mana: ['Mana Potion', 10], ataque: [['Strong Ice Wave', 2], ['avalanche rune', 2], ['Ice Strike', 1]], suporte: [] } } },
         { id: 'mural-257-guinunes15', hunt: 'Haunted Nexus Tomb', huntId: 257, autor: 'Guinunes15', data: '30/11', titulo: 'Preset 1 (Guinunes15, nível 153, mural)',
-          fonte: 'mural do jogo', nivel: '153', obs: 'Mural "Presets da comunidade" do jogo (30/11), "Preset 1" de Guinunes15 (nível 153), sem sessão registrada no post. Formação do post: D[4,0] P[2,1] S[-3,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', nivel: '153', obs: 'Mural "Presets da comunidade" do jogo (30/11), "Preset 1" de Guinunes15 (nível 153), sem sessão registrada no post. Formação do post: D[4,0] P[2,1] S[-3,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           formacao: { DRUID: [4, 0], PALADIN: [2, 1], SORCERER: [-3, 0] },
           chars: {
             KNIGHT: { defesa: [['Strong Health Potion', 50], ['Wound Cleansing', 70]], mana: ['Mana Potion', 0], ataque: [['Fierce Berserk', 2], ['Berserk', 2], ['Groundshaker', 2], ['Lesser Front Sweep', 1]], suporte: ['Protector', 'Train Party'] },
@@ -11520,7 +11520,7 @@
             SORCERER: { defesa: [['Health Potion', 70], ['Intense Healing', 70]], mana: ['Mana Potion', 5], ataque: [['Hell\'s Core', 2], ['Great Fire Wave', 2], ['great fireball rune', 2], ['Flame Strike', 1]], suporte: ['Enchant Party'] },
             DRUID: { defesa: [['Health Potion', 70], ['Intense Healing', 70], ['Heal Friend', 70]], mana: ['Mana Potion', 10], ataque: [['Wrath of Nature', 2], ['Terra Wave', 2], ['great fireball rune', 2], ['Flame Strike', 1]], suporte: ['Heal Party'] } } },
         { id: 'mural-257-ricms', hunt: 'Haunted Nexus Tomb', huntId: 257, autor: 'ricms', data: '27/11', titulo: 'Nexus Temple (ricms, nível 206, mural)',
-          fonte: 'mural do jogo', nivel: '206', obs: 'Mural "Presets da comunidade" do jogo (27/11), "Nexus Temple" de ricms (nível 206), sessão real de 67 min no nível 206: 221k xp/h, +53k/h. Formação do post: D[-4,0] P[2,0] S[4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', nivel: '206', obs: 'Mural "Presets da comunidade" do jogo (27/11), "Nexus Temple" de ricms (nível 206), sessão real de 67 min no nível 206: 221k xp/h, +53k/h. Formação do post: D[-4,0] P[2,0] S[4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '221k', lucroH: '+53k', nivel: 206 },
           formacao: { DRUID: [-4, 0], PALADIN: [2, 0], SORCERER: [4, 0] },
           chars: {
@@ -11556,7 +11556,7 @@
             SORCERER: { defesa: [['Health Potion', 75], ['Ultimate Healing', 75], ['Intense Healing', 60], ['Light Healing', 70], ['Magic Patch', 85]], mana: ['Mana Potion', 50], ataque: [['Energy Wave', 3], ['avalanche rune', 2], ['Ultimate Energy Strike', 1], ['Ice Strike', 1]], suporte: ['Enchant Party'] },
             DRUID: { defesa: [['Health Potion', 75], ['Heal Friend', 70], ['Mass Healing', 40], ['Ultimate Healing', 75], ['Intense Healing', 70]], mana: ['Mana Potion', 50], ataque: [['Strong Ice Wave', 3], ['avalanche rune', 2], ['Ultimate Ice Strike', 1], ['Ice Strike', 1]], suporte: ['Heal Party'] } } },
         { id: 'mural-220-guilhermerigobr', hunt: 'Inquisition Warlocks', huntId: 220, autor: 'GuilhermeRigoBR', data: '30/11', titulo: 'Preset 4 (GuilhermeRigoBR, nível 151, mural)',
-          fonte: 'mural do jogo', nivel: '151', obs: 'Mural "Presets da comunidade" do jogo (30/11), "Preset 4" de GuilhermeRigoBR (nível 151), sem sessão registrada no post. Formação do post: D[4,0] P[2,0] S[3,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', nivel: '151', obs: 'Mural "Presets da comunidade" do jogo (30/11), "Preset 4" de GuilhermeRigoBR (nível 151), sem sessão registrada no post. Formação do post: D[4,0] P[2,0] S[3,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           formacao: { DRUID: [4, 0], PALADIN: [2, 0], SORCERER: [3, 0] },
           chars: {
             KNIGHT: { defesa: [['Great Health Potion', 45], ['Wound Cleansing', 70]], mana: ['Mana Potion', 0], ataque: [['Fierce Berserk', 3], ['Berserk', 2], ['Annihilation', 1]], suporte: ['Train Party', 'Protector'] },
@@ -11581,7 +11581,7 @@
             SORCERER: { defesa: [['Health Potion', 60], ['Light Healing', 60], ['Intense Healing', 60], ['Magic Patch', 60], ['Ultimate Healing', 60]], mana: ['Mana Potion', 0], ataque: [['Scorch', 1], ['Energy Beam', 3], ['Death Strike', 3], ['Hell\'s Core', 3]], suporte: ['Enchant Party', 'Magic Shield'] },
             DRUID: { defesa: [['Health Potion', 60], ['Heal Friend', 81], ['Magic Patch', 80], ['Light Healing', 81]], mana: ['Mana Potion', 0], ataque: [['Mud Attack', 1], ['Apprentice\'s Strike', 1], ['Chill Out', 1], ['Eternal Winter', 1]], suporte: ['Heal Party', 'Magic Shield'] } } },
         { id: 'mural-184-neoravex', hunt: 'Petrified Hollow', huntId: 184, autor: 'Neoravex', data: '27/11', titulo: 'Preset 1 (Neoravex, nível 115, mural)',
-          fonte: 'mural do jogo', nivel: '115', obs: 'Mural "Presets da comunidade" do jogo (27/11), "Preset 1" de Neoravex (nível 115), sessão real de 674 min no nível 114: 70k xp/h, +92k/h. Formação do post: D[4,0] P[2,0] S[3,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', nivel: '115', obs: 'Mural "Presets da comunidade" do jogo (27/11), "Preset 1" de Neoravex (nível 115), sessão real de 674 min no nível 114: 70k xp/h, +92k/h. Formação do post: D[4,0] P[2,0] S[3,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '70k', lucroH: '+92k', nivel: 114 },
           formacao: { DRUID: [4, 0], PALADIN: [2, 0], SORCERER: [3, 0] },
           chars: {
@@ -11624,7 +11624,7 @@
             SORCERER: { defesa: [['Health Potion', 50], ['Intense Healing', 70], ['Ultimate Healing', 60], ['Light Healing', 85]], mana: ['Strong Mana Potion', 20], ataque: [['Energy Wave', 1], ['great fireball rune', 1], ['Fire Wave', 1]], suporte: ['Enchant Party'] },
             DRUID: { defesa: [['Health Potion', 50], ['Heal Friend', 75], ['Light Healing', 85], ['Ultimate Healing', 53]], mana: ['Strong Mana Potion', 30], ataque: [['great fireball rune', 1], ['Flame Strike', 1], ['Energy Strike', 1]], suporte: ['Heal Party'] } } },
         { id: 'mural-156-ilikeponeis', hunt: 'Souleater\'s Canyon', huntId: 156, autor: 'ilikeponeis', data: '27/11', titulo: 'Soul Eater Camp (ilikeponeis, nível 158, mural)',
-          fonte: 'mural do jogo', nivel: '158', obs: 'Mural "Presets da comunidade" do jogo (27/11), "Soul Eater Camp" de ilikeponeis (nível 158), sem sessão registrada no post. Formação do post: D[4,0] P[2,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', nivel: '158', obs: 'Mural "Presets da comunidade" do jogo (27/11), "Soul Eater Camp" de ilikeponeis (nível 158), sem sessão registrada no post. Formação do post: D[4,0] P[2,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           formacao: { DRUID: [4, 0], PALADIN: [2, 0], SORCERER: [-4, 0] },
           chars: {
             KNIGHT: { defesa: [['Health Potion', 50], ['Intense Wound Cleansing', 35], ['Intense Recovery', 50], ['Recovery', 70], ['Wound Cleansing', 80]], mana: ['Mana Potion', 0], ataque: [['Lesser Front Sweep', 1]], suporte: ['Train Party'] },
@@ -11806,7 +11806,7 @@
             SORCERER: { defesa: [['Health Potion', 50], ['Intense Healing', 85], ['Ultimate Healing', 50]], mana: ['Great Mana Potion', 30], ataque: [['Energy Wave', 2], ['avalanche rune', 2], ['Ultimate Energy Strike', 1]], suporte: ['Enchant Party'] },
             DRUID: { defesa: [['Health Potion', 50], ['Heal Friend', 70], ['Mass Healing', 85], ['Ultimate Healing', 62]], mana: ['Great Mana Potion', 30], ataque: [['Strong Ice Wave', 2], ['avalanche rune', 2], ['Ultimate Ice Strike', 1]], suporte: ['Heal Party'] } } },
         { id: 'mural-192-sapobolha', hunt: 'Draken Walls', huntId: 192, autor: 'Sapobolha', data: '26/11', titulo: 'Preset 3 (Sapobolha, nível 221, mural)',
-          fonte: 'mural do jogo', lote: '2.70.0', nivel: '221', obs: 'Mural "Presets da comunidade" do jogo (26/11), "Preset 3" de Sapobolha (nível 221), sessão real de 149 min no nível 221: 374k xp/h (288k raw), +370k/h. Formação do post: D[4,0] P[2,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', lote: '2.70.0', nivel: '221', obs: 'Mural "Presets da comunidade" do jogo (26/11), "Preset 3" de Sapobolha (nível 221), sessão real de 149 min no nível 221: 374k xp/h (288k raw), +370k/h. Formação do post: D[4,0] P[2,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '374k (288k raw)', lucroH: '+370k', nivel: 221 },
           formacao: { DRUID: [4, 0], PALADIN: [2, 0], SORCERER: [-4, 0] },
           chars: {
@@ -11833,7 +11833,7 @@
             SORCERER: { defesa: [['Health Potion', 60], ['Intense Healing', 30]], mana: ['Strong Mana Potion', 50], ataque: [['stone shower rune', 1], ['Terra Strike', 1]] },
             DRUID: { defesa: [['Health Potion', 60], ['Mass Healing', 70], ['Heal Friend', 30], ['Intense Healing', 30]], mana: ['Great Mana Potion', 50], ataque: [['stone shower rune', 1], ['Terra Strike', 1]] } } },
         { id: 'mural-193-ricms', hunt: 'Fiehonja Stairway', huntId: 193, autor: 'ricms', data: '28/11', titulo: 'Fiehonja Stairwa (ricms, nível 210, mural)',
-          fonte: 'mural do jogo', lote: '2.70.0', nivel: '210', obs: 'Mural "Presets da comunidade" do jogo (28/11), "Fiehonja Stairwa" de ricms (nível 210), sessão real de 188 min no nível 210: 99k xp/h (90k raw), +141k/h. Formação do post: D[4,0] P[2,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', lote: '2.70.0', nivel: '210', obs: 'Mural "Presets da comunidade" do jogo (28/11), "Fiehonja Stairwa" de ricms (nível 210), sessão real de 188 min no nível 210: 99k xp/h (90k raw), +141k/h. Formação do post: D[4,0] P[2,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '99k (90k raw)', lucroH: '+141k', nivel: 210 },
           formacao: { DRUID: [4, 0], PALADIN: [2, 0], SORCERER: [-4, 0] },
           chars: {
@@ -11842,7 +11842,7 @@
             SORCERER: { defesa: [['Health Potion', 0], ['Intense Healing', 80]], mana: ['Mana Potion', 5], ataque: [['Energy Wave', 2], ['thunderstorm rune', 2], ['Strong Energy Strike', 1]], suporte: ['Enchant Party'] },
             DRUID: { defesa: [['Intense Healing', 80], ['Heal Friend', 62], ['Mass Healing', 40], ['Health Potion', 50]], mana: ['Mana Potion', 10], ataque: [['Terra Wave', 8], ['stone shower rune', 2], ['Strong Terra Strike', 1]], suporte: ['Heal Party'] } } },
         { id: 'mural-196-ricms', hunt: 'Deepling Library', huntId: 196, autor: 'ricms', data: '30/11', titulo: 'Deep lib (ricms, nível 213, mural)',
-          fonte: 'mural do jogo', lote: '2.70.0', nivel: '213', obs: 'Mural "Presets da comunidade" do jogo (30/11), "Deep lib" de ricms (nível 213), sessão real de 423 min no nível 213: 126k xp/h (116k raw), +204k/h. Formação do post: D[-4,0] P[2,0] S[4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', lote: '2.70.0', nivel: '213', obs: 'Mural "Presets da comunidade" do jogo (30/11), "Deep lib" de ricms (nível 213), sessão real de 423 min no nível 213: 126k xp/h (116k raw), +204k/h. Formação do post: D[-4,0] P[2,0] S[4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '126k (116k raw)', lucroH: '+204k', nivel: 213 },
           formacao: { DRUID: [-4, 0], PALADIN: [2, 0], SORCERER: [4, 0] },
           chars: {
@@ -11851,7 +11851,7 @@
             SORCERER: { defesa: [['Ultimate Healing', 50], ['Intense Healing', 70], ['Health Potion', 60]], mana: ['Mana Potion', 40], ataque: [['Energy Wave', 2], ['thunderstorm rune', 2], ['Strong Energy Strike', 1]], suporte: ['Enchant Party'] },
             DRUID: { defesa: [['Heal Friend', 55], ['Ultimate Healing', 70], ['Mass Healing', 40], ['Health Potion', 30]], mana: ['Mana Potion', 50], ataque: [['Terra Wave', 4], ['stone shower rune', 2], ['Strong Terra Strike', 1]], suporte: ['Heal Party'] } } },
         { id: 'mural-196-brunogafa', hunt: 'Deepling Library', huntId: 196, autor: 'BrunoGafa', data: '25/11', titulo: 'Deepling Library (BrunoGafa, nível 143, mural)',
-          fonte: 'mural do jogo', lote: '2.70.0', nivel: '143', obs: 'Mural "Presets da comunidade" do jogo (25/11), "Deepling Library" de BrunoGafa (nível 143), sessão real de 80 min no nível 143: 113k xp/h (104k raw), +151k/h. Formação do post: D[4,0] P[2,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', lote: '2.70.0', nivel: '143', obs: 'Mural "Presets da comunidade" do jogo (25/11), "Deepling Library" de BrunoGafa (nível 143), sessão real de 80 min no nível 143: 113k xp/h (104k raw), +151k/h. Formação do post: D[4,0] P[2,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '113k (104k raw)', lucroH: '+151k', nivel: 143 },
           formacao: { DRUID: [4, 0], PALADIN: [2, 0], SORCERER: [-4, 0] },
           chars: {
@@ -11860,7 +11860,7 @@
             SORCERER: { defesa: [['Health Potion', 60], ['Ultimate Healing', 50], ['Intense Healing', 70], ['Light Healing', 85], ['Magic Patch', 70]], mana: ['Mana Potion', 30], ataque: [['Energy Wave', 2], ['thunderstorm rune', 2], ['Ultimate Energy Strike', 1], ['Strong Energy Strike', 1]], suporte: ['Enchant Party'] },
             DRUID: { defesa: [['Health Potion', 75], ['Mass Healing', 40], ['Ultimate Healing', 75], ['Intense Healing', 70], ['Heal Friend', 70]], mana: ['Mana Potion', 30], ataque: [['Terra Wave', 2], ['stone shower rune', 2], ['Ultimate Terra Strike', 1]], suporte: ['Heal Party'] } } },
         { id: 'mural-197-vysache', hunt: 'Bottom of the Ocean', huntId: 197, autor: 'Vysache', data: '28/11', titulo: 'Bottom (Vysache, nível 158, mural)',
-          fonte: 'mural do jogo', lote: '2.70.0', nivel: '158', obs: 'Mural "Presets da comunidade" do jogo (28/11), "Bottom" de Vysache (nível 158), sessão real de 61 min no nível 157: 225k xp/h (184k raw), +209k/h. Formação do post: D[-4,0] P[2,0] S[4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', lote: '2.70.0', nivel: '158', obs: 'Mural "Presets da comunidade" do jogo (28/11), "Bottom" de Vysache (nível 158), sessão real de 61 min no nível 157: 225k xp/h (184k raw), +209k/h. Formação do post: D[-4,0] P[2,0] S[4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '225k (184k raw)', lucroH: '+209k', nivel: 157 },
           formacao: { DRUID: [-4, 0], PALADIN: [2, 0], SORCERER: [4, 0] },
           chars: {
@@ -12129,7 +12129,7 @@
             SORCERER: { defesa: [['Health Potion', 75], ['Ultimate Healing', 75], ['Intense Healing', 60], ['Light Healing', 70], ['Magic Patch', 85]], mana: ['Mana Potion', 50], ataque: [['Energy Wave', 3], ['thunderstorm rune', 2], ['Ultimate Energy Strike', 1], ['Energy Strike', 1]], suporte: ['Enchant Party'] },
             DRUID: { defesa: [['Health Potion', 75], ['Heal Friend', 70], ['Mass Healing', 40], ['Ultimate Healing', 75], ['Intense Healing', 70]], mana: ['Mana Potion', 50], ataque: [['Strong Ice Wave', 3], ['thunderstorm rune', 2], ['Ultimate Ice Strike', 1], ['Energy Strike', 1]], suporte: ['Heal Party'] } } },
         { id: 'mural-229-ricms', hunt: 'Otherworld Kazordoon', huntId: 229, autor: 'ricms', data: '30/11', titulo: 'Otherworld (ricms, nível 213, mural)',
-          fonte: 'mural do jogo', lote: '2.70.0', nivel: '213', obs: 'Mural "Presets da comunidade" do jogo (30/11), "Otherworld" de ricms (nível 213), sem sessão registrada no post. Formação do post: D[4,0] P[2,0] S[3,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', lote: '2.70.0', nivel: '213', obs: 'Mural "Presets da comunidade" do jogo (30/11), "Otherworld" de ricms (nível 213), sem sessão registrada no post. Formação do post: D[4,0] P[2,0] S[3,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           formacao: { DRUID: [4, 0], PALADIN: [2, 0], SORCERER: [3, 0] },
           chars: {
             KNIGHT: { defesa: [['Intense Wound Cleansing', 30], ['Wound Cleansing', 70], ['Intense Recovery', 90], ['Supreme Health Potion', 30]], mana: ['Mana Potion', 30], ataque: [['Fierce Berserk', 4], ['Berserk', 2], ['Lesser Front Sweep', 1], ['Brutal Strike', 1]], suporte: ['Train Party'] },
@@ -12137,7 +12137,7 @@
             SORCERER: { defesa: [['Intense Healing', 85], ['Ultimate Healing', 70]], mana: ['Mana Potion', 30], ataque: [['stone shower rune', 2], ['Terra Strike', 1]], suporte: ['Enchant Party'] },
             DRUID: { defesa: [['Ultimate Healing', 70], ['Intense Healing', 85], ['Heal Friend', 75], ['Health Potion', 97]], mana: ['Mana Potion', 85], ataque: [['Terra Wave', 1], ['stone shower rune', 1]], suporte: ['Heal Party'] } } },
         { id: 'mural-233-artoriasrex', hunt: 'Otherworld Zao', huntId: 233, autor: 'ArtoriasRex', data: '29/11', titulo: 'Hunt GT (ArtoriasRex, nível 244, mural)',
-          fonte: 'mural do jogo', lote: '2.70.0', nivel: '244', obs: 'Mural "Presets da comunidade" do jogo (29/11), "Hunt GT" de ArtoriasRex (nível 244), sessão real de 695 min no nível 238: 338k xp/h (308k raw), +310k/h. Formação do post: D[-4,0] P[-4,-1] S[4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', lote: '2.70.0', nivel: '244', obs: 'Mural "Presets da comunidade" do jogo (29/11), "Hunt GT" de ArtoriasRex (nível 244), sessão real de 695 min no nível 238: 338k xp/h (308k raw), +310k/h. Formação do post: D[-4,0] P[-4,-1] S[4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '338k (308k raw)', lucroH: '+310k', nivel: 238 },
           formacao: { DRUID: [-4, 0], PALADIN: [-4, -1], SORCERER: [4, 0] },
           chars: {
@@ -12146,7 +12146,7 @@
             SORCERER: { defesa: [['Ultimate Healing', 45], ['Intense Healing', 85], ['Light Healing', 94], ['Health Potion', 50]], mana: ['Mana Potion', 30], ataque: [['Fire Wave', 1], ['Great Fire Wave', 2], ['stone shower rune', 2], ['Terra Strike', 1]] },
             DRUID: { defesa: [['Heal Friend', 75], ['Intense Healing', 85], ['Ultimate Healing', 40], ['Health Potion', 50]], mana: ['Mana Potion', 50], ataque: [['Terra Wave', 2], ['stone shower rune', 2], ['Strong Terra Strike', 1]], suporte: ['Heal Party', 'Magic Shield'] } } },
         { id: 'mural-233-vokimzinhozinho', hunt: 'Otherworld Zao', huntId: 233, autor: 'Vokimzinhozinho', data: '27/11', titulo: 'ZAO OTHERWORLD (Vokimzinhozinho, nível 260, mural)',
-          fonte: 'mural do jogo', lote: '2.70.0', nivel: '260', obs: 'Mural "Presets da comunidade" do jogo (27/11), "ZAO OTHERWORLD" de Vokimzinhozinho (nível 260), sessão real de 589 min no nível 257: 389k xp/h (355k raw), +473k/h. Formação do post: D[4,0] P[-4,1] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', lote: '2.70.0', nivel: '260', obs: 'Mural "Presets da comunidade" do jogo (27/11), "ZAO OTHERWORLD" de Vokimzinhozinho (nível 260), sessão real de 589 min no nível 257: 389k xp/h (355k raw), +473k/h. Formação do post: D[4,0] P[-4,1] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '389k (355k raw)', lucroH: '+473k', nivel: 257 },
           formacao: { DRUID: [4, 0], PALADIN: [-4, 1], SORCERER: [-4, 0] },
           chars: {
@@ -12227,7 +12227,7 @@
             SORCERER: { defesa: [['Health Potion', 40], ['Ultimate Healing', 30], ['Intense Healing', 60]], mana: ['Mana Potion', 30], ataque: [['Energy Wave', 3], ['thunderstorm rune', 2], ['Energy Strike', 1]], suporte: ['Enchant Party'] },
             DRUID: { defesa: [['Health Potion', 40], ['Heal Friend', 65], ['Mass Healing', 40], ['Ultimate Healing', 30], ['Intense Healing', 65]], mana: ['Mana Potion', 50], ataque: [['Strong Ice Wave', 3], ['thunderstorm rune', 2], ['Energy Strike', 1]] } } },
         { id: 'mural-256-deus', hunt: 'Grim Reapers Yalahar', huntId: 256, autor: 'Deus', data: '26/11', titulo: 'Grim (Deus, nível 148, mural)',
-          fonte: 'mural do jogo', lote: '2.70.0', nivel: '148', obs: 'Mural "Presets da comunidade" do jogo (26/11), "Grim" de Deus (nível 148), sessão real de 567 min no nível 146: 212k xp/h (193k raw), +114k/h. Formação do post: D[4,0] P[2,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11). Munição fica a sua.',
+          fonte: 'mural do jogo', lote: '2.70.0', nivel: '148', obs: 'Mural "Presets da comunidade" do jogo (26/11), "Grim" de Deus (nível 148), sessão real de 567 min no nível 146: 212k xp/h (193k raw), +114k/h. Formação do post: D[4,0] P[2,0] S[-4,0]. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está. Munição fica a sua.',
           estatisticas: { xpH: '212k (193k raw)', lucroH: '+114k', nivel: 146 },
           formacao: { DRUID: [4, 0], PALADIN: [2, 0], SORCERER: [-4, 0] },
           chars: {
@@ -12495,7 +12495,7 @@
         /* 2.68.1 — os outros elites e bosses do mural (29/11): só OPÇÃO na caixa do boss, nunca automáticos (ninguém testou) */
         { id: 'azerus-kewffty', boss: 'Azerus', autor: 'KEWFFTY', nivel: 221, data: '28/11', titulo: 'AZERUS BOSS (KEWFFTY, nível 221)',
           fonte: 'mural "Presets da comunidade" do jogo (boss Azerus)',
-          obs: '"AZERUS BOSS" de KEWFFTY (nível 221), mural do jogo, 28/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11).',
+          obs: '"AZERUS BOSS" de KEWFFTY (nível 221), mural do jogo, 28/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está.',
           formacao: { DRUID: [4, -1], PALADIN: [4, 1], SORCERER: [4, 0] },
           chars: {
             KNIGHT: { defesa: [['Supreme Health Potion', 30], ['Intense Recovery', 85], ['Intense Wound Cleansing', 30], ['Wound Cleansing', 70]], mana: ['Mana Potion', 30], suporte: ['Protector'] },
@@ -12522,7 +12522,7 @@
             DRUID: { defesa: [['Health Potion', 70], ['Heal Friend', 70], ['Mass Healing', 60], ['Ultimate Healing', 70]], mana: ['Strong Mana Potion', 70], ataque: [['sudden death rune', 1]], suporte: ['Magic Shield', 'Heal Party'] } } },
         { id: 'the-inquisitor-susel', boss: 'The Inquisitor', autor: 'Susel', nivel: 331, data: '29/11', titulo: 'TV de INQUISITOR (Susel, nível 331)',
           fonte: 'mural "Presets da comunidade" do jogo (boss The Inquisitor)',
-          obs: '"TV de INQUISITOR" de Susel (nível 331), mural do jogo, 29/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11).',
+          obs: '"TV de INQUISITOR" de Susel (nível 331), mural do jogo, 29/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está.',
           formacao: { DRUID: [-4, -1], PALADIN: [-4, 1], SORCERER: [-4, 0] },
           chars: {
             KNIGHT: { defesa: [['Supreme Health Potion', 25], ['Ultimate Health Potion', 30], ['Great Health Potion', 41], ['Intense Wound Cleansing', 21]], mana: ['Mana Potion', 11], ataque: [['Annihilation', 1], ['Berserk', 1], ['Brutal Strike', 1], ['Whirlwind Throw', 1]], suporte: ['Train Party'] },
@@ -12531,7 +12531,7 @@
             DRUID: { defesa: [['Health Potion', 40], ['Mass Healing', 85], ['Heal Friend', 70], ['Ultimate Healing', 50]], mana: ['Great Mana Potion', 70], ataque: [['sudden death rune', 1], ['Ultimate Terra Strike', 1], ['Terra Wave', 1], ['Strong Terra Strike', 1]], suporte: ['Magic Shield'] } } },
         { id: 'the-inquisitor-maguiz', boss: 'The Inquisitor', autor: 'Maguiz', nivel: 352, data: '27/11', titulo: 'Boss Inquisitor (Maguiz, nível 352)',
           fonte: 'mural "Presets da comunidade" do jogo (boss The Inquisitor)',
-          obs: '"Boss Inquisitor" de Maguiz (nível 352), mural do jogo, 27/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11).',
+          obs: '"Boss Inquisitor" de Maguiz (nível 352), mural do jogo, 27/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está.',
           formacao: { DRUID: [-4, -1], PALADIN: [-2, 1], SORCERER: [-4, 0] },
           chars: {
             KNIGHT: { defesa: [['Supreme Health Potion', 40], ['Intense Wound Cleansing', 30], ['Wound Cleansing', 50], ['Intense Recovery', 100]], mana: ['Mana Potion', 30], ataque: [['Fierce Berserk', 1], ['Berserk', 1], ['Groundshaker', 1], ['Lesser Front Sweep', 1]], suporte: ['Train Party', 'Protector'] },
@@ -12540,7 +12540,7 @@
             DRUID: { defesa: [['Heal Friend', 85], ['Mass Healing', 80], ['Ultimate Healing', 50]], mana: ['Great Mana Potion', 85], ataque: [['Terra Wave', 1], ['Strong Terra Strike', 1], ['sudden death rune', 1]], suporte: ['Magic Shield', 'Heal Party'] } } },
         { id: 'balerion-deus', boss: 'Balerion', autor: 'Deus', nivel: 159, data: '29/11', titulo: 'Deus Balerion (Deus, nível 159)',
           fonte: 'mural "Presets da comunidade" do jogo (elite Balerion)',
-          obs: '"Deus Balerion" de Deus (nível 159), mural do jogo, 29/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11).',
+          obs: '"Deus Balerion" de Deus (nível 159), mural do jogo, 29/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está.',
           formacao: { DRUID: [4, 0], PALADIN: [4, 1], SORCERER: [4, -1] },
           chars: {
             KNIGHT: { defesa: [['Ultimate Health Potion', 20], ['Intense Wound Cleansing', 30], ['Intense Recovery', 85], ['Wound Cleansing', 60]], mana: ['Mana Potion', 40], ataque: [['Annihilation', 1], ['Brutal Strike', 1]], suporte: ['Blood Rage', 'Train Party'] },
@@ -12585,7 +12585,7 @@
             DRUID: { defesa: [['Health Potion', 50], ['Heal Friend', 70], ['Intense Healing', 75], ['Mass Healing', 50], ['Ultimate Healing', 50]], mana: ['Strong Mana Potion', 6], ataque: [['Strong Ice Wave', 1], ['Ultimate Ice Strike', 1], ['Strong Ice Strike', 1], ['sudden death rune', 1]], suporte: ['Heal Party'] } } },
         { id: 'giant-wasp-drufoox', boss: 'Giant Wasp', autor: 'Drufoox', nivel: 193, data: '26/11', titulo: 'Preset 1 (Drufoox, nível 193)',
           fonte: 'mural "Presets da comunidade" do jogo (elite Giant Wasp)',
-          obs: '"Preset 1" de Drufoox (nível 193), mural do jogo, 26/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11).',
+          obs: '"Preset 1" de Drufoox (nível 193), mural do jogo, 26/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está.',
           formacao: { DRUID: [4, 0], PALADIN: [-2, 1], SORCERER: [3, 0] },
           chars: {
             KNIGHT: { defesa: [['Strong Health Potion', 70]], mana: ['Mana Potion', 30], ataque: [['Fierce Berserk', 8], ['Berserk', 4], ['Annihilation', 1], ['Front Sweep', 1]], suporte: [] },
@@ -12612,7 +12612,7 @@
             DRUID: { defesa: [['Health Potion', 50], ['Heal Friend', 70], ['Intense Healing', 75], ['Mass Healing', 50], ['Ultimate Healing', 50]], mana: ['Strong Mana Potion', 6], ataque: [['Terra Wave', 1], ['Ultimate Terra Strike', 1], ['Strong Terra Strike', 1], ['sudden death rune', 1]], suporte: ['Heal Party'] } } },
         { id: 'soulharvest-reaper-deus', boss: 'Soulharvest Reaper', autor: 'Deus', nivel: 153, data: '27/11', titulo: 'Grim Boss (Deus, nível 153)',
           fonte: 'mural "Presets da comunidade" do jogo (elite Soulharvest Reaper)',
-          obs: '"Grim Boss" de Deus (nível 153), mural do jogo, 27/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele — prefira o Druida a 3 casas (medido no Shadow Nexus, 15/11 e 29/11).',
+          obs: '"Grim Boss" de Deus (nível 153), mural do jogo, 27/11. Ainda não testado por nós: confira o gasto no Histórico depois da primeira luta. ⚠ No post o Druida fica a 4 casas do Cavaleiro: a Mass Healing (raio 3) não alcança ele (no Otherworld Zao, ao contrário, foi a 4 casas que ele parou de morrer, 30/11). A formação do post entra como está.',
           formacao: { DRUID: [4, 0], PALADIN: [4, 1], SORCERER: [4, -1] },
           chars: {
             KNIGHT: { defesa: [['Ultimate Health Potion', 20], ['Intense Wound Cleansing', 30], ['Intense Recovery', 85]], mana: ['Mana Potion', 18], ataque: [['Annihilation', 1], ['Brutal Strike', 1]], suporte: ['Train Party'] },
@@ -12724,7 +12724,8 @@
         }
         return true;
     }
-    /* o Druida a até 3 casas do Cavaleiro quando ele cura em área: a Mass Healing é um círculo de raio 3 (medido no Shadow Nexus,
+    /* 2.71.0 — FORA DO APLICAR (a formação do post entra como está; no Otherworld Zao o Druida a 3 casas morria). Fica para consulta.
+     * o Druida a até 3 casas do Cavaleiro quando ele cura em área: a Mass Healing é um círculo de raio 3 (medido no Shadow Nexus,
      * 15/11 e 29/11 — a 4 casas a cura nunca pegava o Cavaleiro). Druida a 4 → a casa de 3 na mesma linha; quem estiver lá troca com
      * ele. → {form, mudou} */
     function formacaoDruidaPerto(f, temMassHealing) {
@@ -16028,11 +16029,10 @@
         c += `<div class="tb-cx" style="margin-top:6px"><b>${escHtml(s.titulo)}</b><div class="tb-mut tb-eq-nota">${escHtml([s.autor ? 'por ' + s.autor + (s.data ? ' (' + s.data + ')' : '') : '', s.lure ? 'lure ' + s.lure : '', s.skills ? 'skills do autor: ' + s.skills : '', s.nivel ? 'nível ' + s.nivel : '', s.nota ? 'nota ' + s.nota : ''].filter(Boolean).join(' · '))}</div>` +
             (s.estatisticas ? `<div class="tb-mut tb-eq-nota">no post: ${escHtml([s.estatisticas.xpH ? s.estatisticas.xpH + ' xp/h' : '', s.estatisticas.lucroH ? 'lucro ' + s.estatisticas.lucroH + '/h' : '', s.estatisticas.nivel ? 'nível ' + s.estatisticas.nivel : ''].filter(Boolean).join(' · '))}</div>` : '') +
             (s.obs ? `<div class="tb-mut tb-eq-nota">${escHtml(s.obs)}</div>` : '') + (s.posicoes ? `<div class="tb-mut tb-eq-nota">posição no mapa (não dá para aplicar daqui): ${escHtml(s.posicoes)}</div>` : '') +
-            (() => { /* 2.69.0 — a formação que o APLICAR usa (a do post, com o Druida a até 3 casas quando cura em área) */
+            (() => { /* 2.69.0 — a formação que o APLICAR usa; 2.71.0 — a do post, como está */
                 if (!s.formacao || !formacaoValida(s.formacao)) return '';
-                const ch = s.chars && s.chars.DRUID, mass = !!(ch && (ch.defesa || []).some(d => d && d[0] === 'Mass Healing'));
-                const fd = formacaoDruidaPerto(s.formacao, mass), pt = { PALADIN: 'Paladino', SORCERER: 'Feiticeiro', DRUID: 'Druida' };
-                return `<div class="tb-eq-nota"><b>Formação</b> (entra no APLICAR e fica no preset): ${['DRUID', 'PALADIN', 'SORCERER'].map(v => pt[v] + ' [' + fd.form[v].join(',') + ']').join(' · ')}${fd.mudou ? ' — o post tinha o Druida a 4 casas; vai a 3 para a Mass Healing alcançar o Cavaleiro' : ''}</div>`;
+                const pt = { PALADIN: 'Paladino', SORCERER: 'Feiticeiro', DRUID: 'Druida' };
+                return `<div class="tb-eq-nota"><b>Formação do post</b> (entra junto com a barra e fica no preset): ${['DRUID', 'PALADIN', 'SORCERER'].map(v => pt[v] + ' [' + s.formacao[v].join(',') + ']').join(' · ')}</div>`;
             })();
         for (const voc of VOCS) {
             const atual = configAtiva(voc);
@@ -16229,7 +16229,18 @@
         const fmb = $('#tb-fm-aplicar'); // 2.31.0 — formação por boss, 2 toques
         if (fmb && !fmb.disabled) ligarDoisToques(fmb, 'fm-aplicar', 'CONFIRMAR: mover para as casas sugeridas', () => fmAplicar(alvoDoModelo()));
         const selDc = $('#tb-dc-setup');
-        if (selDc) selDc.onchange = () => { const h = alvoDoModelo(); if (h) guardar('dc_setup_' + h.id, selDc.value || null); renderizar(); };
+        /* 2.71.0 — ESCOLHER O SETUP JÁ APLICA barra + formação (dono, 30/11: "se o mesmo mapa tiver vários setups, quando eu selecionar
+         * um que tenha formação ele já automaticamente se ajusta"). É a escolha do dono na lista (não dispara sozinho); trocar a CAÇADA
+         * não aplica nada. O botão APLICAR continua para aplicar de novo o mesmo setup. */
+        if (selDc) {
+            selDc.onchange = () => {
+                const h = alvoDoModelo(); if (!h) return;
+                guardar('dc_setup_' + h.id, selDc.value || null);
+                if (selDc.value && !_aplicando && !_aprendendo && socketAberto()) aplicarEmTodos('discord', h);
+                else if (selDc.value && !socketAberto()) avisar('magia', 'setup escolhido — sem o socket do jogo não deu para aplicar; dê F5 e toque em APLICAR', 'erro');
+                renderizar();
+            };
+        }
         const dcv = $('#tb-dc-voltar');
         if (dcv && !dcv.disabled) ligarDoisToques(dcv, 'dc-voltar', 'CONFIRMAR: devolver o perfil dos 4', () => dcVoltar());
         /* v2.37.0 — padrão de boss, aplicar sozinho, e o VOLTAR do modo Mana */

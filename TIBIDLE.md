@@ -8121,3 +8121,18 @@ no lugar do Haste).
   esvazia ataque, curas e suportes (suporte também gasta mana). No 261: Cav Supreme Health + Strong Mana, Pal Ultimate Spirit + Great
   Mana, Fei/Dru Health Potion + Ultimate Mana. Foto e VOLTAR AO QUE EU TINHA iguais.
 - Testes: 828 (telas: Mana 2.70.0; discord: lote 2.70.0 — os testes antigos veem a lista sem o lote).
+
+## 2.71.0 (30/11) — escolher o setup aplica barra + formação do post, como está
+- **Teste ao vivo (u2tag 260, Otherworld Zao, Extremo/lure 4, 5 min, setup do Vokimzinho):** com a formação DO POST (P[−4,1]
+  S[−4,0] D[4,0]) nenhuma morte; Feiticeiro e Druida 100 % de vida o tempo todo (Magic Shield; mana mínima 62 % e 71 %),
+  Cavaleiro mín. 39 %, Paladino 79 %; 308k xp/h (281k raw), 1.467 abates/h, loot 474k/h, gasto 397k/h, **+77k/h**. Antes, com o
+  Druida a 3 casas e o Paladino a 2 (a nossa formação), o Druida morreu 2× (lure 4 em 1 min; lure 3 em 5 min) por CONDITION_ENERGY
+  do Reality Reaver (486–547 por golpe) e o Paladino tomava 36k em 5 min; o Feiticeiro, a 4 casas, só 8k. Os dois posts com lucro no
+  Zao (Vokimzinho e ArtoriasRex) põem os 3 a 4 casas.
+- **Dono:** "quando eu entrar no mapa e clicar em um setup já vai ajustar tudo? Tanto o setup quanto a formação. Se o mesmo mapa tiver
+  vários setups, quando eu selecionar um que tenha formação ele já automaticamente se ajusta."
+  - Escolher o setup na lista da Magia › Discord = guardar a escolha + `aplicarEmTodos('discord')` (barra + formação; caçando, os três
+    mudam de casa na hora; na cidade, a formação vai no preset e vale ao entrar). Trocar a caçada não aplica. Sem socket: aviso.
+  - O APLICAR usa a formação do post COMO ESTÁ: saiu a troca do Druida de 4 para 3 casas (`formacaoDruidaPerto`, regra do Shadow
+    Nexus; a função fica só para consulta). O aviso nos posts com Druida a 4 casas agora lembra que no Zao foi a 4 que ele sobreviveu.
+- Testes: 829 (presets: APLICAR sem formacaoDruidaPerto; escolher o setup aplica; trocar a caçada não).

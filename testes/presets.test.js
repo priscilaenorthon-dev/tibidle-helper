@@ -76,4 +76,19 @@ t('formacaoDruidaPerto: Druida de Mass Healing a 4 casas vai para 3 na mesma lin
     for (const r of [a, b, c]) assert(P.formacaoValida(r.form), JSON.stringify(r.form));
 });
 
+t('2.71.0 (dono, 30/11): o APLICAR usa a formação do post COMO ESTÁ e escolher o setup na lista já aplica barra + formação', () => {
+    const ini = src.indexOf('async function aplicarDiscord('), fim = src.indexOf('/* @@PERFIS-FIM */', ini);
+    const corpo = src.slice(ini, fim).replace(/\/\*[\s\S]*?\*\//g, '');
+    assert(ini > 0 && fim > ini, 'aplicarDiscord');
+    assert(!/formacaoDruidaPerto\(/.test(corpo), 'o APLICAR não troca mais o Druida de 4 para 3 casas');
+    assert(/form\[v\] = s\.formacao\[v\]\.slice\(\)/.test(corpo), 'formação copiada do post');
+    const m = src.match(/selDc\.onchange = \(\) => \{([\s\S]*?)\n            \};/);
+    assert(m, 'onchange do select de setup');
+    assert(/guardar\('dc_setup_' \+ h\.id/.test(m[1]) && /aplicarEmTodos\('discord', h\)/.test(m[1]), 'escolher = guardar e aplicar');
+    assert(/socketAberto\(\)/.test(m[1]) && /!_aplicando/.test(m[1]), 'sem socket ou aplicando, não manda nada');
+    /* trocar a CAÇADA não aplica */
+    const mh = src.match(/if \(selHunt\) selHunt\.onchange = \(\) => \{([^\n]*)\};/);
+    assert(mh && !/aplicar/i.test(mh[1]), 'trocar a caçada só escolhe');
+});
+
 console.log(`\n${n} testes ok`);
