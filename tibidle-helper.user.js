@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.69.0
+// @version      2.69.1
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.69.0';
+    const VERSAO = '2.69.1';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -11653,6 +11653,25 @@
             PALADIN: { defesa: [['Great Spirit Potion', 50], ['Recovery', 40], ['Divine Healing', 50], ['Intense Healing', 70], ['Light Healing', 85]], mana: ['Strong Mana Potion', 0], ataque: [['Divine Caldera', 2], ['avalanche rune', 2], ['Strong Ethereal Spear', 1], ['Divine Missile', 1]], suporte: ['Protect Party'] },
             SORCERER: { defesa: [['Health Potion', 75], ['Ultimate Healing', 75], ['Intense Healing', 60], ['Light Healing', 70], ['Magic Patch', 85]], mana: ['Mana Potion', 50], ataque: [['avalanche rune', 2], ['sudden death rune', 1]], suporte: ['Enchant Party', 'Magic Shield'] },
             DRUID: { defesa: [['Health Potion', 75], ['Heal Friend', 70], ['Mass Healing', 40], ['Ultimate Healing', 75], ['Intense Healing', 70]], mana: ['Mana Potion', 50], ataque: [['Strong Ice Wave', 2], ['avalanche rune', 2], ['Ultimate Ice Strike', 1], ['Strong Ice Strike', 1]], suporte: ['Heal Party', 'Magic Shield'] } } },
+        /* 2.69.1 — Shadow Nexus: os dois melhores do mural perto do nível das contas (dono, 29/11: "testa o do GatteR na u2tag") */
+        { id: 'mural-222-padfoot', hunt: 'Shadow Nexus', huntId: 222, autor: 'Padfoot', data: '28/11', titulo: 'Shadow nexus (Padfoot, nível 260, mural)',
+          fonte: 'mural do jogo', nivel: '260', obs: 'Mural "Presets da comunidade" do jogo (28/11), "Shadow nexus" de Padfoot (nível 260), sessão real de 78 min no nível 260: 1,1M xp/h (997k raw), +665k/h. Formação do post: D[-3,0] P[-2,0] S[-4,0]. Munição fica a sua.',
+          estatisticas: { xpH: '1,1M (997k raw)', lucroH: '+665k', nivel: 260 },
+          formacao: { DRUID: [-3, 0], PALADIN: [-2, 0], SORCERER: [-4, 0] },
+          chars: {
+            KNIGHT: { defesa: [['Great Health Potion', 50], ['Intense Recovery', 100], ['Wound Cleansing', 50]], mana: ['Mana Potion', 70], ataque: [['Fierce Berserk', 2], ['Berserk', 2], ['Groundshaker', 2], ['Whirlwind Throw', 1]], suporte: ['Train Party'] },
+            PALADIN: { defesa: [['Great Spirit Potion', 55], ['Intense Recovery', 100], ['Divine Healing', 70], ['Salvation', 50]], mana: ['Mana Potion', 70], ataque: [['Divine Caldera', 2], ['avalanche rune', 2], ['Strong Ethereal Spear', 1], ['Divine Missile', 1]], suporte: ['Protect Party', 'Sharpshooter'] },
+            SORCERER: { defesa: [['Health Potion', 59], ['Ultimate Healing', 70]], mana: ['Mana Potion', 70], ataque: [['Rage of the Skies', 8], ['Energy Wave', 2], ['thunderstorm rune', 2], ['Energy Strike', 1]], suporte: ['Enchant Party'] },
+            DRUID: { defesa: [['Health Potion', 62], ['Mass Healing', 79], ['Ultimate Healing', 70], ['Heal Friend', 64]], mana: ['Strong Mana Potion', 70], ataque: [['Eternal Winter', 8], ['Strong Ice Wave', 2], ['avalanche rune', 2], ['Ice Strike', 1]], suporte: ['Heal Party'] } } },
+        { id: 'mural-222-gatter', hunt: 'Shadow Nexus', huntId: 222, autor: 'GatteR', data: '27/11', titulo: 'Shadow (GatteR, nível 245, mural)',
+          fonte: 'mural do jogo', nivel: '245', obs: 'Mural "Presets da comunidade" do jogo (27/11), "Shadow" de GatteR (nível 245), sessão real de 466 min no nível 241: 1,1M xp/h (917k raw), +454k/h — o melhor do Shadow Nexus perto do nível das contas do dono (29/11: a u2tag fazia ~597k raw e +100k/h com o Amigo do Whatsapp 2). Formação do post: D[3,0] P[2,0] S[4,0]. Munição fica a sua.',
+          estatisticas: { xpH: '1,1M (917k raw)', lucroH: '+454k', nivel: 241 },
+          formacao: { DRUID: [3, 0], PALADIN: [2, 0], SORCERER: [4, 0] },
+          chars: {
+            KNIGHT: { defesa: [['Supreme Health Potion', 50], ['Intense Recovery', 100], ['Intense Wound Cleansing', 40], ['Wound Cleansing', 87]], mana: ['Mana Potion', 30], ataque: [['Fierce Berserk', 2], ['Berserk', 2], ['Groundshaker', 2], ['Front Sweep', 1]], suporte: ['Train Party', 'Blood Rage'] },
+            PALADIN: { defesa: [['Ultimate Spirit Potion', 60], ['Intense Recovery', 100], ['Divine Healing', 85], ['Salvation', 70]], mana: ['Mana Potion', 30], ataque: [['Divine Caldera', 2], ['avalanche rune', 2], ['Strong Ethereal Spear', 1], ['Ethereal Spear', 1]], suporte: ['Protect Party', 'Sharpshooter'] },
+            SORCERER: { defesa: [['Health Potion', 50], ['Ultimate Healing', 50], ['Intense Healing', 85]], mana: ['Mana Potion', 30], ataque: [['Rage of the Skies', 8], ['Energy Wave', 2], ['avalanche rune', 2], ['Energy Strike', 1]], suporte: ['Enchant Party'] },
+            DRUID: { defesa: [['Health Potion', 50], ['Mass Healing', 90], ['Heal Friend', 75], ['Ultimate Healing', 70]], mana: ['Mana Potion', 50], ataque: [['Eternal Winter', 7], ['Strong Ice Wave', 2], ['avalanche rune', 2], ['Energy Strike', 1]], suporte: ['Heal Party'] } } },
     ];
     /* v2.36.9 — post de jogador (todo setup que não é "Northon - <mapa>") aplica a barra inteira, poções incluídas; os gerados
      * pelo helper só com `pocaoDoMapa` (Draken Walls, Shadow Nexus) */

@@ -8088,3 +8088,11 @@ no lugar do Haste).
   intactos; VOLTAR → os 4 presets iguais ao backup (conteúdo) e a formação de antes. Achado no teste: uma foto velha do Discord
   (de antes dos presets) voltava barras de dias atrás pelo profiles_set — corrigido acima.
 - Debug: `__tbHelper.presets`, `dcAplicarTeste(huntId, setupId)`, `dcVoltarTeste()`.
+
+## 2.69.1 (29/11) — Shadow Nexus: GatteR e Padfoot do mural
+- Dono: "qual o melhor lugar agora com mapas novos 250+?" Pelos posts com sessão real: continua o Shadow Nexus (os novos — Dream
+  Talisman 350, Emerald Gardens 340, Ruins of Nuur 330 — são de conta 330+ e dão prejuízo ou ~0); lucro puro: Otherworld Zao
+  (Vokimzinho 257, +473k/h, 355k raw). No Shadow Nexus a comunidade faz 720k–1M raw e +310–665k/h; a u2tag ~597k raw e +100k/h.
+- Entraram `mural-222-gatter` (nível 241, 7h46: 917k raw, +454k/h) e `mural-222-padfoot` (260, 78 min: 997k raw, +665k/h), com a
+  formação do post. Diferenças para o nosso: Mana Potion ligada a 30–70 % nos 4, Eternal Winter ≥7/8 e Rage of the Skies ≥8 no
+  slot 1, avalanche rune, Mass Healing ≤79–90, Intense Recovery ≤100 no Cavaleiro e Paladino. Munição do post fica de fora.

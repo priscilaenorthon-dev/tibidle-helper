@@ -113,10 +113,10 @@ t('formação: troca de casas (ciclo) passa por uma casa livre que não é desti
     assert.strictEqual(passos.length, 3, 'um passa pela casa livre: ' + JSON.stringify(passos));
 });
 
-t('2.68.1 mural (caçadas): 23 posts em 16 mapas acima do nível 50; o Northon fica ao lado (comPost); barra sem slot pulado no nível do post; aviso do Druida a 4 casas', () => {
+t('2.68.1 mural (caçadas): 23 posts em 16 mapas (+2 no Shadow Nexus na 2.69.1) acima do nível 50; o Northon fica ao lado (comPost); barra sem slot pulado no nível do post; aviso do Druida a 4 casas', () => {
     const mu = D.SETUPS_DISCORD.filter(s => /^mural-/.test(s.id));
-    assert.strictEqual(mu.length, 23);
-    assert.strictEqual(new Set(mu.map(s => s.huntId)).size, 16);
+    assert.strictEqual(mu.length, 25); // 2.69.1: + GatteR e Padfoot no Shadow Nexus
+    assert.strictEqual(new Set(mu.map(s => s.huntId)).size, 17);
     const erros = [];
     for (const s of mu) {
         assert(s.hunt && s.huntId && s.autor && s.titulo && s.obs, s.id);
