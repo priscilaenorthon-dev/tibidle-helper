@@ -8164,3 +8164,19 @@ Dono, 30/11: "agora só é premiado os 100 primeiros; coloca agentes para deixar
   COMPARAR (a chave `inv_auto` não é mais lida; a nova é `inv_top100`).
 - Estimativa do agente de análise: com Slow + Dano + morte + físico + crystalline + Cavaleiro em 9,7 ≈ 65–73 mil/janela — no corte,
   sem folga. A folga viria de nível mágico/Ice Strike forte no Druida (a SD do 1º bate 1.770).
+
+## 2.73.0 — todos os setups do mural + Bestiário com o melhor setup do Discord (01/12)
+Dono, 01/12: "lança uma versão nova com todos os setups do Preset, junto com sua formação" e, em paralelo, "o bestiário, quando eu escolher os
+mapas e colocar o Kit Discord, pegar os melhores ou o mais atualizado para ir fazendo os bestiários e trocando de mapa".
+- Mural "Presets da comunidade" lido ao vivo em 01/12: 184 posts (159 caçada, 20 elite, 5 boss). 110 já estavam no helper (2.68–2.70);
+  entraram os 74 que faltavam — 69 de caçada no SETUPS_DISCORD e 5 de elite no SETUPS_BOSS, lote '2.73.0', COM e SEM sessão real
+  (só 11 têm sessão: esses levam `estatisticas`), cada um com a formação do post. Fora do slot: 3 ataques num elemento a que o mapa
+  inteiro é imune (Terra Wave do maffia/105 e do Kangarkhox/204, Fire Wave do yooon/151). Elites novas nunca entram sozinhas (o
+  Guiguinhas segue o automático do Beelzebub). Gerador: `.playwright-mcp/mural-gerar-2-73.py` (entradas mural-01-12.json e
+  conteudo-01-12.json, fora do git). Conferido: 296 barras no catálogo real, 2 slots pulados (Cavaleiro de um post de nível 72).
+- Bestiário (agente em paralelo, commit 6076dda): `@@BEST-DISCORD-PURO` — `bdMelhorSetup(huntId, nível, lista, escolhido)`: a escolha
+  do dono para o mapa (`dc_setup_<id>`) > maior xp/h real entre os de nível ≤ conta + 15 > o mais recente (data, lote). `bestAplicarKit`
+  aplica barra + formação do setup do mapa a cada troca (caminho da 2.71.0); mapa sem setup → Em área com aviso no Log. O cartão mostra
+  "Discord: autor · data · xp/h" por mapa escolhido. Sem teste ao vivo.
+- Testes: `discord.test.js` e `boss-comunidade.test.js` rodam sem o lote 2.73.0 (travam listas de varreduras antigas); o lote novo em
+  `testes/mural-2-73.test.js`; o Bestiário em `testes/best-discord.test.js`.

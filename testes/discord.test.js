@@ -2,7 +2,10 @@
 // Modelo "Discord" (2.26.0): extrai o bloco @@DISCORD do userscript — os setups da comunidade por hunt e a conversão
 // deles para o battle config do jogo (heals com a poção de vida e as curas, manaPotion, skills + minCreatures, supports, ammo).
 const fs = require('fs'), path = require('path'), assert = require('assert');
-const src = fs.readFileSync(path.join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8');
+/* 2.73.0 — os testes deste arquivo travam a lista de cada varredura antiga: rodam SEM o lote do mural de 01/12 (o lote novo é conferido em
+ * testes/mural-2-73.test.js) */
+const src = fs.readFileSync(path.join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8')
+    .replace(/,?\n {8}\/\* 2\.73\.0 — TODOS OS SETUPS DO MURAL[\s\S]*?(?=\n {4}\];)/, '').replace(/,?\n {8}\/\* 2\.73\.0 — elites do mural[\s\S]*?(?=\n {4}\];)/, '');
 const trecho = (a, b) => { const i = src.indexOf(a), f = src.indexOf(b); assert(i > 0 && f > i, 'marcador ausente: ' + a); return src.slice(i, f); };
 const M = new Function(trecho('/* @@DISCORD-INICIO', '/* @@DISCORD-FIM */') + '\nreturn { SETUPS_DISCORD, dcSetupsDaHunt, dcConfigDe, dcResumo, dcNomesUsados, dcCompleto };')();
 /* 2.70.0 — os posts do mural com sessão real entraram em 32 mapas (lote '2.70.0'). Os testes antigos conferem a lista EXATA de cada
@@ -353,7 +356,7 @@ t('2.33.5 varredura de 27/10 (Psyger-0 Hive Tower e Bog, lucasdela Shadow Nexus;
         assert(s && s.huntId === huntId && s.estatisticas && s.estatisticas.nivel === nivel, id);
         for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(s, voc, null, ctx(nivel)).avisos, [], id + ' ' + voc);
     }
-    assert.deepStrictEqual(M.dcSetupsDaHunt({ id: 222, title: 'Shadow Nexus' }).map(x => x.id), ['shadownexus-lucasdela', 'shadownexus-amigo-whatsapp', 'shadownexus-amigo-whatsapp-2', 'northon-222', 'shadownexus-specter', 'shadownexus-ayud', 'shadownexus-palawar', 'shadownexus-xxzenos', 'mural-222-padfoot', 'mural-222-gatter']); // 2.69.1: GatteR e Padfoot (mural do jogo) // 2.49.0: Specter (Inquisition); 2.54.0: ayud e Palawar; 2.56.0: xXZeNoS
+    assert.deepStrictEqual(M.dcSetupsDaHunt({ id: 222, title: 'Shadow Nexus' }).filter(x => x.lote !== '2.73.0').map(x => x.id), ['shadownexus-lucasdela', 'shadownexus-amigo-whatsapp', 'shadownexus-amigo-whatsapp-2', 'northon-222', 'shadownexus-specter', 'shadownexus-ayud', 'shadownexus-palawar', 'shadownexus-xxzenos', 'mural-222-padfoot', 'mural-222-gatter']); // 2.69.1: GatteR e Padfoot (mural do jogo) // 2.49.0: Specter (Inquisition); 2.54.0: ayud e Palawar; 2.56.0: xXZeNoS
     assert.deepStrictEqual(M.dcSetupsDaHunt({ id: 198, title: 'Hive Tower' }).map(x => x.autor), ['Specter', 'Psyger-0', 'Xibara', 'Heron']); // 2.49.0: site do Xibara e limware
 });
 t('2.35.5 varredura de 29/10: Theus (Throne of Bazir e Verminor) tira os "Northon -" dos dois tronos; lucasdela troca a barra do Shadow Nexus; sem aviso no nível 170', () => {
@@ -362,7 +365,7 @@ t('2.35.5 varredura de 29/10: Theus (Throne of Bazir e Verminor) tira os "Northo
         const s = M.SETUPS_DISCORD.find(x => x.id === id);
         assert(s && s.huntId === huntId && s.autor === 'Theus', id);
         for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(s, voc, null, ctx).avisos, [], id + ' ' + voc);
-        assert.deepStrictEqual(M.dcSetupsDaHunt({ id: huntId, title: s.hunt }).map(x => x.id).filter(x => x !== 'bazir-xibara' && x !== 'verminor-biggie'), [id], 'o Northon do trono saiu'); // 2.50.0: o Bazir ganhou o do Xibara; 2.54.0: o Verminor ganhou o do Biggie Smalls
+        assert.deepStrictEqual(M.dcSetupsDaHunt({ id: huntId, title: s.hunt }).filter(x => x.lote !== '2.73.0').map(x => x.id).filter(x => x !== 'bazir-xibara' && x !== 'verminor-biggie'), [id], 'o Northon do trono saiu'); // 2.50.0: o Bazir ganhou o do Xibara; 2.54.0: o Verminor ganhou o do Biggie Smalls
     }
     assert.deepStrictEqual(M.SETUPS_DISCORD.find(x => x.id === 'bazir-theus').chars.KNIGHT.ataque, [], 'Bazir: Cavaleiro não ataca (Phantasm imune a físico)');
     const sn = M.SETUPS_DISCORD.find(x => x.id === 'shadownexus-lucasdela');
@@ -381,7 +384,7 @@ t('2.47.0 varredura de 05/11 a 10/11: 12 do Xibara e 1 do NaneRz (site), Fire Po
         for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(s, voc, null, ctx).avisos, [], id + ' ' + voc);
         assert(!M.dcSetupsDaHunt({ id: huntId, title: s.hunt }).some(x => /^northon-(baixo-)?\d+$/.test(x.id) && !x.comPost), id + ': o "Northon -" do mapa saiu');
     }
-    assert.deepStrictEqual(M.dcSetupsDaHunt({ id: 226, title: 'Fire Portal' }).map(x => x.id), ['fire-lucasdela', 'fire-arquemerz', 'fire-specter']); // 2.51.0: + o do Specter (19/10)
+    assert.deepStrictEqual(M.dcSetupsDaHunt({ id: 226, title: 'Fire Portal' }).filter(x => x.lote !== '2.73.0').map(x => x.id), ['fire-lucasdela', 'fire-arquemerz', 'fire-specter']); // 2.51.0: + o do Specter (19/10)
     const fp = M.SETUPS_DISCORD.find(x => x.id === 'fire-arquemerz');
     assert.deepStrictEqual(fp.chars.SORCERER.ataque[0], ['Great Fire Wave', 2], 'Gran Flam Hur em primeiro');
     assert.deepStrictEqual(fp.chars.DRUID.ataque.map(a => a[0]), ['Strong Ice Wave', 'avalanche rune', 'Flame Strike']);
@@ -399,7 +402,7 @@ t('2.39.0 varredura de 02/11 (tela Histórico): Specter, FelipeS, Theus, Eduardo
         for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(s, voc, null, ctx).avisos, [], id + ' ' + voc);
         assert(!M.dcSetupsDaHunt({ id: huntId, title: s.hunt }).some(x => /^northon-\d+$/.test(x.id)), id + ': o "Northon -" do mapa saiu');
     }
-    assert.deepStrictEqual(M.dcSetupsDaHunt({ id: 197, title: 'Bottom of the Ocean' }).map(x => x.id), ['bottom-specter', 'bottom-psyger', 'bottom-theus', 'bottom-eduardo', 'bottom-xibara']); // 2.49.0: Xibara no site
+    assert.deepStrictEqual(M.dcSetupsDaHunt({ id: 197, title: 'Bottom of the Ocean' }).filter(x => x.lote !== '2.73.0').map(x => x.id), ['bottom-specter', 'bottom-psyger', 'bottom-theus', 'bottom-eduardo', 'bottom-xibara']); // 2.49.0: Xibara no site
     assert.deepStrictEqual(M.dcSetupsDaHunt({ id: 201, title: 'Throne of Infernatil' }).map(x => x.id), ['infernatil-specter', 'infernatil-felipes', 'infernatil-nanerz']); // 2.47.0: NaneRz no site
     const fe = M.SETUPS_DISCORD.find(x => x.id === 'infernatil-felipes');
     assert.deepStrictEqual(fe.chars.SORCERER.ataque[0], ['Rage of the Skies', 6]);

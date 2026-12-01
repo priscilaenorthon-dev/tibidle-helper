@@ -2,7 +2,10 @@
 // 2.68.0 — setup de boss da comunidade (SETUPS_BOSS, bloco @@BOSS-PADRAO) convertido pelo dcConfigDe do @@DISCORD: o
 // Beelzebub do Guiguinhas ("BELZEBU ATÉ 20K", mural do jogo, 29/11) entra no lugar do padrão forte quando o dono escolhe.
 const fs = require('fs'), path = require('path'), assert = require('assert');
-const src = fs.readFileSync(path.join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8');
+/* 2.73.0 — os testes deste arquivo travam a lista de cada varredura antiga: rodam SEM o lote do mural de 01/12 (o lote novo é conferido em
+ * testes/mural-2-73.test.js) */
+const src = fs.readFileSync(path.join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8')
+    .replace(/,?\n {8}\/\* 2\.73\.0 — TODOS OS SETUPS DO MURAL[\s\S]*?(?=\n {4}\];)/, '').replace(/,?\n {8}\/\* 2\.73\.0 — elites do mural[\s\S]*?(?=\n {4}\];)/, '');
 const trecho = (a, b) => { const i = src.indexOf(a), f = src.indexOf(b); assert(i > 0 && f > i, 'marcador ausente: ' + a); return src.slice(i, f); };
 const D = new Function(trecho('/* @@DISCORD-INICIO', '/* @@DISCORD-FIM */') + '\nreturn { dcConfigDe, dcResumo, dcNomesUsados, SETUPS_DISCORD };')();
 const B = new Function(trecho('/* @@BOSS-PADRAO-INICIO', '/* @@BOSS-PADRAO-FIM */') + '\nreturn { SETUPS_BOSS, bossSetupsDe, bossSetupEscolhido, bossSetupChave, bossFormacaoPassos };')();
