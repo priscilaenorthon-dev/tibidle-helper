@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.71.1
+// @version      2.72.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.71.1';
+    const VERSAO = '2.72.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -7033,7 +7033,7 @@
         if (BEST.ativo) bestPasso().catch(e => falhou('bestiário (completar)', e));
         /* v2.1.0: assim que houver token + catálogo, lê o dano real de tudo (só leitura, sem janela) */
         lerDanosPendentes();
-        try { if (CAT.magias && !_aprendendo && ler('inv_auto', false)) { invPedirHoje(false); if (INV.hoje && Date.now() - (INV.aprendeuT || 0) > 10 * 60000) { INV.aprendeuT = Date.now(); invAprenderAuto().catch(e => falhou('invasão (aprender)', e)); } } } catch (e) { falhou('invasão (pedir hoje)', e); } // v2.17.0/2.17.4 — só com "automático" ligado: pede a invasão do dia a cada 15 min e aprende com o 1º depois de cada janela
+        try { if (invLigado()) invAgente().catch(e => falhou('invasão (top 100)', e)); } catch (e) { falhou('invasão (top 100)', e); } // v2.72.0 — o botão TOP 100 (a cada minuto; o agente se limita)
         const dentro = emHunt();
         if (!dentro) { _estavaEmHunt = false; _ultimosAbates = null; if (SESSAO) fecharSessao('saiu da caçada'); return; }
 
@@ -17626,14 +17626,14 @@
             const ataques = (Array.isArray(p.ataques) ? p.ataques : (Array.isArray(m.ataques) ? m.ataques : [])).filter(a => a && a.skill).slice(0, 4).map(a => a.minCreatures != null ? { skill: a.skill, minCreatures: Math.max(1, Math.round(a.minCreatures)) } : { skill: a.skill });
             return { vocation: v, pinos, ataques, suporte: p.suporte !== undefined ? p.suporte : (m.suporte || null), pocao: p.pocao !== undefined ? p.pocao : (m.pocao || null),
                      pocaoLimiar: p.pocaoLimiar != null ? p.pocaoLimiar : (m.pocaoLimiar != null ? m.pocaoLimiar : INV_POCAO_LIMIAR),
-                     pos: p.pos && Number.isFinite(p.pos.x) ? { x: p.pos.x, y: p.pos.y } : (m.pos || null), ammo: m.ammo != null ? m.ammo : null };
+                     pos: p.pos && Number.isFinite(p.pos.x) ? { x: p.pos.x, y: p.pos.y } : (m.pos || null), ammo: p.ammo ? p.ammo : (m.ammo != null ? m.ammo : null) }; // v2.72.0 — munição do plano (alvo único)
         });
         return { invasionId: atual && atual.invasionId ? atual.invasionId : null, membros };
     }
     /* resumo de um replay (invasion_watch_data): dano no boss e lançamentos por personagem e por magia, posições, janela do boss */
     function invResumoReplay(d) {
         const ev = (d && Array.isArray(d.eventos)) ? d.eventos : [];
-        const r = { jogador: d && d.jogador, dur: d && d.duracaoMs, pos: {}, casts: {}, boss: {}, mob: {}, porSkill: {}, bossIni: null, bossFim: null, msBoss: null, pocoes: {}, totalBoss: 0 };
+        const r = { jogador: d && d.jogador, dur: d && d.duracaoMs, pos: {}, casts: {}, boss: {}, mob: {}, porSkill: {}, bossIni: null, bossFim: null, msBoss: null, pocoes: {}, totalBoss: 0, porElem: {} };
         for (const e of ((d && Array.isArray(d.elenco)) ? d.elenco : [])) if (e && e.vocation && e.pos) r.pos[e.vocation] = { x: e.pos.x, y: e.pos.y };
         const ult = {};
         for (const e of ev) {
@@ -17643,7 +17643,7 @@
             else if (e.kind === 'boss') { if (Number(e.msPorCelula) > 0) r.msBoss = Number(e.msPorCelula); if (r.bossIni == null) r.bossIni = e.t; }
             else if (e.kind === 'dano' && e.ator) {
                 const v = Number(e.valor) || 0;
-                if (e.noBoss) { r.boss[e.ator] = (r.boss[e.ator] || 0) + v; r.totalBoss += v; r.bossFim = e.t; const k = e.ator + '|' + (ult[e.ator] || 'Ataque'); r.porSkill[k] = (r.porSkill[k] || 0) + v; }
+                if (e.noBoss) { r.boss[e.ator] = (r.boss[e.ator] || 0) + v; r.totalBoss += v; r.bossFim = e.t; { const el = (e.elemento || 'COMBAT_PHYSICALDAMAGE'); r.porElem[el] = (r.porElem[el] || 0) + v; } const k = e.ator + '|' + (ult[e.ator] || 'Ataque'); r.porSkill[k] = (r.porSkill[k] || 0) + v; }
                 else r.mob[e.ator] = (r.mob[e.ator] || 0) + v;
             }
         }
@@ -17705,6 +17705,79 @@
         const b = def && def.boss;
         if (b && b.name && !lista.some(x => x.name === b.name)) lista.push({ name: b.name, health: 1, experience: 0, weight: 1, elements: Array.isArray(b.elements) ? b.elements : [] });
         return { id: 'inv:generico', title: 'Invasão (todos os bosses)', boss: true, levelMin: 1, lureTiers: [{ min: 1, max: 1 }], maxLure: 1, monsters: lista };
+    }
+    /* v2.72.0 — TOP 100 (dono, 30/11: "agora só é premiado os 100 primeiros; coloca agentes para deixar a gente sempre entre os 100
+     * primeiros e deixe somente 1 botão"; compra de buff automática autorizada pelo dono no mesmo dia).
+     * Lido ao vivo em 30/11 (Edward Teach, 2.216 participantes; nós 339º com 30 mil por janela, o 100º com 71 mil):
+     *  - os 12 lidos do 1º ao 200º compram o SLOW: boss a 741 ms/célula = 44 s ao alcance (o nosso, sem ele, 556 ms = 31,5 s);
+     *  - o sudden death deles bate ~900 contra ~640 o nosso = × 1,1 × 1,25 (Dano +10 % e morte +25 %);
+     *  - o Paladino deles atira munição de ALVO ÚNICO (~1.000/tiro); o nosso, com ammo null no preset, usava a burst arrow da caçada
+     *    (área, ~310/tiro). O preset aceita `ammo: '<nome>'` (relido e confirmado em 30/11).
+     * Regras do cliente (lidas no bundle em 30/11): o buff vale SÓ na próxima janela (buffsPorJanela[proximaIdx]); compra exige
+     * inscrição e ouro ≥ preço e só fica liberada fora de janela rodando/preparando (a função T2 do cliente, portada abaixo). */
+    const INV_TOP = 100, INV_PARTE_ELEM = 0.2, INV_MAX_ELEM = 2;
+    /* munição de alvo único por tipo, a de mais ataque que o nível libera (a de área espalha o tiro e perde ~70 % no boss) */
+    const INV_MUNICAO_ALVO = {
+        arrow: [{ n: 'crystalline arrow', atk: 65, lvl: 90 }, { n: 'onyx arrow', atk: 38, lvl: 50 }, { n: 'tarsal arrow', atk: 33, lvl: 40 }, { n: 'sniper arrow', atk: 28, lvl: 25 }, { n: 'arrow', atk: 25, lvl: 0 }],
+        bolt: [{ n: 'infernal bolt', atk: 72, lvl: 110 }, { n: 'prismatic bolt', atk: 66, lvl: 90 }, { n: 'drill bolt', atk: 56, lvl: 70 }, { n: 'power bolt', atk: 40, lvl: 55 }, { n: 'piercing bolt', atk: 33, lvl: 30 }, { n: 'bolt', atk: 30, lvl: 0 }]
+    };
+    function invMunicaoAlvo(arma, lvl) {
+        const a = String(arma || '').toLowerCase();
+        const tipo = /crossbow|arbalest|bolter|ballista/.test(a) ? 'bolt' : /\bbow\b/.test(a) ? 'arrow' : null;
+        if (!tipo) return null; // sem arco/besta reconhecível: deixa a munição do preset como está
+        const l = INV_MUNICAO_ALVO[tipo].filter(x => x.lvl <= (Number(lvl) || 0)).sort((x, y) => y.atk - x.atk)[0];
+        return l ? l.n : null;
+    }
+    /* 'COMBAT_DEATHDAMAGE' → 'death'; sem elemento (tiro, golpe) = físico */
+    const invElemCurto = (t) => String(t || '').replace(/^COMBAT_/i, '').replace(/DAMAGE$/i, '').toLowerCase() || 'physical';
+    /* a próxima janela pelos horários (revisão 2.72.0): o proximaIdx do meta.invasao só se atualiza no welcome/resume/meta_result/
+     * invasion_update; se ficou velho, o buff iria para a janela errada. A próxima = a 1ª não cancelada que ainda não começou. */
+    function invProximaIdx(m, agora) {
+        if (!m || !Array.isArray(m.janelas)) return null;
+        const f = m.janelas.filter(j => j && !j.cancelada && Number(j.startAtMs) > agora).sort((a, b) => a.startAtMs - b.startAtMs)[0];
+        return f ? f.idx : null;
+    }
+    /* estado da invasão do dia (meta.invasao), igual à T2 do cliente: sem_invasao | rodando | preparando | encerrada | inscrito | abertas */
+    function invEstadoJanelas(m, agora) {
+        if (!m || !Array.isArray(m.janelas) || !m.janelas.length) return 'sem_invasao';
+        const rodando = (j) => { if (!j || j.cancelada || j.battleAtMs == null) return false; const fim = j.revealAtMs != null ? j.revealAtMs : j.battleAtMs + (j.durNominalMs || 0); return j.battleAtMs <= agora && agora < fim; };
+        if (m.janelas.some(j => j && j.estado !== 'preparando' && rodando(j))) return 'rodando';
+        if (m.janelas.some(j => j && !j.cancelada && (j.estado === 'preparando' || (j.battleAtMs == null && j.startAtMs <= agora && agora < j.startAtMs + (j.durNominalMs || 0))))) return 'preparando';
+        if (m.encerrada || invProximaIdx(m, agora) == null) return 'encerrada';
+        return m.inscrito ? 'inscrito' : 'abertas';
+    }
+    /* os buffs que faltam para a próxima janela, por ganho por ouro: Slow (+40 % de tempo ao alcance), o elemento principal do nosso
+     * dano (+25 % na maior parte), Dano +10 % (tudo), o 2º elemento. Elemento entra só com ≥ 20 % do nosso dano no boss e se o boss não
+     * for imune. Nunca deixa o ouro abaixo da reserva; ouro desconhecido = não compra.
+     * o = { buffs, comprados, porElem {elem: dano}, bossElems [{type, percent}], ouro, reserva, padrao [[elem, parte]] } */
+    function invBuffsParaComprar(o) {
+        o = o || {};
+        const buffs = Array.isArray(o.buffs) ? o.buffs.filter(b => b && b.id) : [], ja = new Set(Array.isArray(o.comprados) ? o.comprados : []);
+        let ouro = Number(o.ouro); if (o.ouro == null || !Number.isFinite(ouro)) return [];
+        const reserva = Number(o.reserva) || 0;
+        const imune = new Set((Array.isArray(o.bossElems) ? o.bossElems : []).filter(e => e && Number(e.percent) >= 100).map(e => invElemCurto(e.type)));
+        const parte = {}; let tot = 0;
+        for (const [k, v] of Object.entries(o.porElem || {})) { const n = Number(v) || 0; if (n <= 0) continue; const e = invElemCurto(k === 'undefined' ? '' : k); parte[e] = (parte[e] || 0) + n; tot += n; }
+        const elems = tot > 0 ? Object.entries(parte).map(([e, v]) => [e, v / tot]) : (o.padrao || [['death', 0.55], ['physical', 0.35]]);
+        const elemBuffs = elems.filter(([e, p]) => p >= INV_PARTE_ELEM && !imune.has(e)).sort((a, b) => b[1] - a[1])
+            .map(([e]) => buffs.find(b => b.tipo === 'dano_elemental' && String(b.elemento || '').toLowerCase() === e)).filter(Boolean).slice(0, INV_MAX_ELEM);
+        const ordem = [buffs.find(b => b.tipo === 'slow'), elemBuffs[0], buffs.find(b => b.tipo === 'dano'), elemBuffs[1]].filter(Boolean);
+        const out = [];
+        for (const b of ordem) {
+            if (ja.has(b.id) || out.includes(b.id)) continue;
+            const p = Number(b.precoGold);
+            if (!(p > 0) || ouro - p < reserva) continue;
+            out.push(b.id); ouro -= p;
+        }
+        return out;
+    }
+    /* a nossa situação no ranking do dia (invasion_ranking_data): posição, dano, o corte (dano do 100º) e a margem */
+    function invCorte(rk, top) {
+        const n = top || INV_TOP, lin = rk && Array.isArray(rk.linhas) ? rk.linhas : [], m = rk && rk.minha;
+        const ult = lin.length >= n ? lin[n - 1] : null;
+        const corte = ult ? Number(ult.bossDamage) || 0 : 0;
+        const dano = m ? Number(m.bossDamage) || 0 : 0, pos = m && Number(m.pos) > 0 ? Number(m.pos) : null;
+        return { pos, dano, corte, margem: dano - corte, dentro: pos != null && pos <= n, participantes: Number(rk && rk.participantes) || lin.length, janelas: m ? Number(m.janelas) || 0 : 0, fechado: !!(rk && rk.fechado) };
     }
     /* @@INVASAO-FIM */
     /* v2.11 — estado da aba Progresso, alimentado SÓ por observarProgresso()
@@ -18277,18 +18350,24 @@
         if (ass && ler('prog_lemb_prey', null) !== ass) { guardar('prog_lemb_prey', ass); log('prey: ' + ap.texto, ap.nivel === 'aviso' ? 'erro' : 'ok'); }
     }
     /* ---- Invasão (2.17.0): estado, socket, plano, salvar e tela — só o SALVAR (botão ou a chave "automático") envia algo ---- */
-    const INV = { hoje: null, t: 0, pedidoT: 0, salvando: false, salvoEm: 0, lendo: false, erro: null, aviso: null, topo: null, meu: null, conf: 0, esperas: [] };
+    const INV = { hoje: null, t: 0, pedidoT: 0, salvando: false, salvoEm: 0, lendo: false, erro: null, aviso: null, topo: null, meu: null, conf: 0, esperas: [],
+                  meta: null, metaT: 0, corte: null, agindo: false, agenteT: 0, joinT: 0, buffTent: {}, ultRuns: null, ultProx: null, passos: {} };
+    /* v2.72.0 — o botão único TOP 100: ligado = os 4 agentes (inscrição, preset, buffs, vigia do corte) rodam sozinhos */
+    const invLigado = () => ler('inv_top100', false) === true;
     const INV_PEDIR_MS = 15 * 60000;
     /* uma linha em observarRecebido: guarda a invasão do dia e atende quem espera resposta (ranking, janelas, replay) */
     function invObservar(o) {
         if (!o || typeof o.type !== 'string') return;
         const d = o.data && typeof o.data === 'object' ? o.data : null;
         if (INV.esperas.length) { const fica = []; for (const e of INV.esperas) { if (o.type === e.tipo && d && (!e.casa || e.casa(d))) e.res(d); else fica.push(e); } INV.esperas = fica; }
+        /* v2.72.0 — a invasão do dia como o cliente vê (inscrito, janelas, proximaIdx): welcome/resume/meta_result trazem meta.invasao, o
+         * invasion_update traz data.invasao */
+        if (d) { const mi = d.meta && typeof d.meta === 'object' && d.meta.invasao && typeof d.meta.invasao === 'object' ? d.meta.invasao : (o.type === 'invasion_update' && d.invasao && typeof d.invasao === 'object' ? d.invasao : null); if (mi) { INV.meta = clonar(mi); INV.metaT = Date.now(); } }
         if (o.type !== 'invasion_today_data' || !d) return;
         INV.hoje = clonar(d); INV.t = Date.now();
         const id = d.preset && d.preset.invasionId;
         /* "automático" (chave do dono): invasão nova (id diferente do último salvo) → calcula e salva uma vez */
-        if (id && ler('inv_auto', false) && ler('inv_salvo_id', null) !== id && !INV.salvando && CAT.magias) setTimeout(() => invSalvarPreset('automático').catch(e => falhou('invasão (auto)', e)), 1500);
+        if (id && invLigado() && ler('inv_salvo_id', null) !== id && !INV.salvando && CAT.magias) setTimeout(() => invSalvarPreset('automático').catch(e => falhou('invasão (auto)', e)), 1500);
         if (ABA === 'progresso') renderizar();
     }
     function invPedirHoje(forcar) {
@@ -18311,7 +18390,7 @@
     const invModeloDeHoje = () => { const id = INV.hoje && INV.hoje.preset && INV.hoje.preset.invasionId; return id ? invModelos()[id] || null : null; };
     function invGuardarModelo(id, tpl, janelas) {
         if (!id || !tpl) return;
-        const m = invModelos(); m[id] = Object.assign({}, tpl, { t: Date.now(), janelas: janelas || 0 });
+        const m = invModelos(); m[id] = Object.assign({}, tpl, { t: Date.now(), janelas: janelas || 0, date: (INV.hoje && INV.hoje.date) || null }); // v2.72.0 — date: o boss volta toda semana com o mesmo id
         const ks = Object.keys(m); if (ks.length > 30) for (const k of ks.sort((a, b) => (m[a].t || 0) - (m[b].t || 0)).slice(0, ks.length - 30)) delete m[k];
         guardar('inv_modelos', m);
     }
@@ -18364,18 +18443,24 @@
         const podeUsar = (v, n) => !!porNome[v][n] || temMagia(n, v, lvl);
         const infoSkill = (v, n) => { const m = porNome[v][n]; if (!m) return null; const x = danosConhecidos(v)[n]; return { cd: (m.cooldownMs || 2000) / 1000, casas: casasDaMagia(m), porLanc: x ? (x.min + x.max) / 2 : 0 }; };
         const planoFinal = tpl ? invAplicarTemplate(plano, tpl, podeUsar, infoSkill) : plano;
+        /* v2.72.0 — munição de alvo único no Paladino (o preset com ammo null usava a de área da caçada: ~310 por tiro × ~1.000) */
+        { const mp = ((d.preset && d.preset.membros) || []).find(x => x && x.vocation === 'PALADIN'); const arma = mp && mp.equipamento && mp.equipamento.weapon && (mp.equipamento.weapon.name || mp.equipamento.weapon.nome);
+          const am = invMunicaoAlvo(arma, lvl); if (am && planoFinal.PALADIN) planoFinal.PALADIN = Object.assign({}, planoFinal.PALADIN, { ammo: am }); }
         return { hunt, info, plano: planoFinal, ms, generico, modelo: tpl ? { de: tpl.de, t: tpl.t, total: tpl.total, janelas: tpl.janelas } : null };
     }
     /* v2.17.4 — APRENDER COM O 1º, sozinho (chave automático): a cada janela fechada do dia (runs do próprio dono crescem), lê o
      * replay do 1º do ranking; se o modelo desta invasão mudou (outro jogador ou janela nova), guarda e salva o preset de novo.
      * Nunca durante uma janela em curso (as batalhas começam em startAtMs; o replay só existe depois). */
     async function invAprenderAuto() {
-        if (INV.lendo || INV.salvando || !socketAberto() || !INV.hoje || !ler('inv_auto', false)) return;
+        if (INV.lendo || INV.salvando || !socketAberto() || !INV.hoje || !invLigado()) return;
         const id = INV.hoje.preset && INV.hoje.preset.invasionId; if (!id) return;
         const nRuns = (INV.hoje.runs || []).filter(r => r && Number(r.bossDamage) >= 0).length;
         const m = invModelos()[id];
-        if (m && (m.janelas || 0) >= nRuns && m.de) return; // já aprendido para este número de janelas
-        if (!nRuns && m) return; // sem janela nova hoje e já há modelo: nada a fazer
+        /* v2.72.0 — o modelo vale só para o DIA em que foi lido: o mesmo boss (invasionId) volta a cada 7 dias e o de 13/10 (SDNunoh,
+         * Cavaleiro em 19,7) seguia em uso em 30/11, quando o 1º (Vokim) já põe o Cavaleiro em 9,7 */
+        const doDia = m && m.date === INV.hoje.date;
+        if (doDia && (m.janelas || 0) >= nRuns && m.de) return; // já aprendido para este número de janelas
+        if (!nRuns) return; // nenhuma janela hoje ainda: o ranking do dia está vazio (fica o modelo da semana passada)
         const chave = id + '|' + nRuns;
         if (INV.aprendeuChave === chave) return;
         INV.aprendeuChave = chave;
@@ -18389,6 +18474,7 @@
     async function invSalvarPreset(origem) {
         if (INV.salvando) return;
         if (!socketAberto()) { INV.aviso = 'o socket do jogo não foi capturado — F5 com o helper instalado'; renderizar(); return; }
+        { const e = invEstadoJanelas(INV.meta, Date.now()); if (e === 'rodando' || e === 'preparando') { INV.aviso = 'janela da invasão em curso — o preset sai quando ela acabar'; return; } } // revisão 2.72.0
         const P = invPlanoHoje();
         if (!P || !INV.hoje || !INV.hoje.preset) { INV.aviso = 'sem a invasão de hoje ainda — abra a janela Invasão do jogo uma vez (ou espere o helper pedir)'; renderizar(); return; }
         INV.salvando = true; INV.erro = null; INV.aviso = null; renderizar();
@@ -18420,6 +18506,7 @@
             const top = rk && Array.isArray(rk.linhas) ? rk.linhas[0] : null;
             if (!top) throw new Error('ranking de hoje vazio');
             INV.rankTopo = { nome: top.name, dano: Number(top.bossDamage) || 0, participantes: rk.linhas.length };
+            INV.corte = Object.assign(invCorte(rk), { t: Date.now(), date }); // v2.72.0 — vigia do corte (100º)
             const lerUm = async (accountId, nome) => {
                 const w = await invPedirResposta('invasion_windows', { accountId, date }, 'invasion_windows_data', 8000, x => x.accountId === accountId);
                 const j = w && Array.isArray(w.janelas) ? w.janelas.filter(x => x && x.rodou && x.windowId).sort((a, b) => (Number(b.bossDamage) || 0) - (Number(a.bossDamage) || 0))[0] : null;
@@ -18428,7 +18515,9 @@
                 return r ? Object.assign(invResumoReplay(r), { nome, janela: j.idx, bossDamageJanela: Number(j.bossDamage) || 0 }) : null;
             };
             INV.topo = await lerUm(top.accountId, top.name);
-            INV.meu = CONTA && CONTA.id ? await lerUm(CONTA.id, CONTA.nome) : null;
+            const minhaId = (rk.minha && rk.minha.accountId) || (CONTA && CONTA.id) || null; // v2.72.0 — o ranking diz quem sou eu
+            INV.meu = minhaId ? await lerUm(minhaId, (rk.minha && rk.minha.name) || (CONTA && CONTA.nome)) : null;
+            if (INV.meu && INV.meu.porElem && Object.keys(INV.meu.porElem).length) guardar('inv_por_elem', INV.meu.porElem); // elementos dos buffs
             if (!INV.topo) throw new Error('não consegui ler o replay do 1º (' + top.name + ')');
             log(`invasão: replay do 1º (${top.name}) lido — ${pgInt(INV.topo.totalBoss)} no boss na melhor janela; ${INV.meu ? 'o seu: ' + pgInt(INV.meu.totalBoss) : 'o seu replay não veio'}`, 'ok');
             /* v2.17.4 — o replay lido vira o modelo desta invasão (posições e magias do 1º), guardado para quando o boss voltar */
@@ -18436,56 +18525,157 @@
         } catch (e) { if (!silencioso) INV.erro = e.message; falhou('invasão (replays)', e); }
         finally { INV.lendo = false; renderizar(); }
     }
+    /* ---- v2.72.0 — TOP 100: os 4 agentes, a cada minuto com o botão ligado (chamados pelo amostrar) ----
+     *  1 INSCRIÇÃO  invasion_join (grátis) quando as inscrições do dia estão abertas e a conta não está inscrita.
+     *  2 PRESET     invasão nova ou preset do jogo diferente do plano → salva (modelo do 1º + kit + munição de alvo único).
+     *  3 BUFFS      antes de cada janela: Slow, elemento principal, Dano +10 %, 2º elemento (invBuffsParaComprar), com reserva de ouro.
+     *  4 CORTE      depois de cada janela: ranking do dia → posição, dano do 100º e margem (Log + tela); relê o 1º (modelo). */
+    const INV_RESERVA_OURO = 300000;
+    const invPasso = (k, txt, nivel) => { INV.passos[k] = { txt, nivel: nivel || 'ok', t: Date.now() }; };
+    function invPresetIgual(quer, tem) {
+        return INV_VOCS.every(v => {
+            const a = (quer.membros || []).find(x => x && x.vocation === v) || {}, b = (tem || []).find(x => x && x.vocation === v) || {};
+            const sk = (l) => (l || []).filter(x => x && x.skill).map(x => x.skill).join();
+            const ps = (q) => q && Number.isFinite(q.x) ? q.x + ',' + q.y : '';
+            const am = (x) => String(x || '').trim().toLowerCase();
+            return sk(a.ataques) === sk(b.ataques) && am(a.ammo) === am(b.ammo) && ps(a.pos) === ps(b.pos);
+        });
+    }
+    async function invAgente() {
+        if (!invLigado() || INV.agindo || !socketAberto() || !CAT.magias || _aprendendo) return;
+        const agora = Date.now();
+        if (agora - INV.agenteT < 60000) return;
+        INV.agenteT = agora; INV.agindo = true;
+        try {
+            const m = INV.meta, est = invEstadoJanelas(m, agora);
+            /* 1 — inscrição */
+            if (est === 'abertas') {
+                if (agora - INV.joinT > 5 * 60000) {
+                    INV.joinT = agora;
+                    enviarWS({ type: 'invasion_join', data: { requestId: mkRid() } });
+                    await esperarQue(() => INV.meta && INV.meta.inscrito, 6000, 200);
+                    const ok = !!(INV.meta && INV.meta.inscrito);
+                    invPasso('inscricao', ok ? 'inscrito agora' : 'inscrição enviada sem confirmação — tento de novo em 5 min', ok ? 'ok' : 'erro');
+                    log('invasão (top 100): ' + (ok ? 'inscrito na invasão de hoje' : 'inscrição enviada sem confirmação'), ok ? 'ok' : 'erro');
+                }
+            } else if (m) invPasso('inscricao', m.inscrito && est !== 'encerrada' ? 'inscrito' : est === 'encerrada' ? 'a de hoje acabou — inscrevo quando reabrir' : est, 'ok');
+            else invPasso('inscricao', 'esperando o estado da invasão (vem no login/F5)', 'info');
+            /* a invasão do dia (preset, buffs comprados): a cada 15 min e sempre que a próxima janela muda */
+            const prox = invProximaIdx(m, agora);
+            if (prox !== INV.ultProx) { INV.ultProx = prox; const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); } else invPedirHoje(false);
+            const h = INV.hoje;
+            if (!h || !h.preset) return;
+            /* 4 — corte: depois de cada janela que rodou (ou na 1ª passada do dia) relê o ranking e o 1º (aprende o modelo) */
+            const nRuns = (h.runs || []).length;
+            if (INV.ultRuns !== nRuns || ((!INV.corte || INV.corte.date !== h.date) && Date.now() - (INV.corteTentT || 0) > 5 * 60000)) {
+                INV.ultRuns = nRuns;
+                await invAprenderAuto();
+                if ((!INV.corte || INV.corte.date !== h.date || Date.now() - (INV.corte.t || 0) > 5 * 60000) && Date.now() - (INV.corteTentT || 0) > 5 * 60000) { INV.corteTentT = Date.now(); await invLerReplays(true); }
+                const c = INV.corte;
+                if (c && c.date === h.date && c.janelas) log(`invasão (top 100): ${c.pos ? c.pos + 'º' : 'sem posição'} de ${pgInt(c.participantes)} com ${pgInt(c.dano)} · corte (${INV_TOP}º) ${pgInt(c.corte)} · ${c.margem >= 0 ? 'folga de ' + pgInt(c.margem) : 'faltam ' + pgInt(-c.margem)}`, c.dentro ? 'ok' : 'erro');
+            }
+            if (INV.corte && INV.corte.date === h.date) { const c = INV.corte; invPasso('corte', c.janelas ? `${c.pos ? c.pos + 'º' : '—'} · corte ${pgInt(c.corte)} · ${c.margem >= 0 ? 'folga ' + pgInt(c.margem) : 'faltam ' + pgInt(-c.margem)}` : 'nenhuma janela nossa ainda hoje · corte ' + pgInt(c.corte), c.dentro || !c.janelas ? 'ok' : 'erro'); }
+            /* 2 — preset: igual ao plano? (ataques, posição, munição). Nunca com janela rodando/preparando. */
+            const P = invPlanoHoje();
+            if (P && !INV.salvando) {
+                const quer = invMontarPreset(h.preset, P.plano), igual = invPresetIgual(quer, h.preset.membros);
+                const pal = (quer.membros.find(x => x.vocation === 'PALADIN') || {}).ammo;
+                const travado = INV.salvoRuim === h.date + '|' + JSON.stringify(quer.membros.map(x => [x.ataques, x.pos, x.ammo])); // releitura não bateu: não repete
+                if ((!igual || ler('inv_salvo_id', null) !== h.preset.invasionId) && !travado && est !== 'rodando' && est !== 'preparando' && Date.now() - (INV.salvoEm || 0) > 10 * 60000) {
+                    await invSalvarPreset('top 100');
+                    const ok2 = invPresetIgual(quer, (INV.hoje && INV.hoje.preset && INV.hoje.preset.membros) || []);
+                    if (!ok2) INV.salvoRuim = h.date + '|' + JSON.stringify(quer.membros.map(x => [x.ataques, x.pos, x.ammo]));
+                    invPasso('preset', (ok2 ? 'salvo agora' : 'salvo, mas a releitura não bateu — não repito hoje; confira na janela Invasão do jogo') + (pal ? ' · Paladino com ' + pal : ''), ok2 ? 'ok' : 'erro');
+                } else invPasso('preset', (igual ? 'no jogo = plano' : 'diferente do plano — salvo fora de janela') + (pal ? ' · Paladino com ' + pal : ''), igual ? 'ok' : 'info');
+            }
+            /* 3 — buffs da próxima janela */
+            if (est === 'inscrito' && prox != null && m && (!m.date || m.date === h.date)) await invComprarBuffs(m, h);
+            else if (est === 'rodando' || est === 'preparando') invPasso('buffs', 'janela em curso — compro os da próxima quando ela acabar', 'info');
+        } catch (e) { falhou('invasão (top 100)', e); }
+        finally { INV.agindo = false; if (ABA === 'progresso') renderizar(); }
+    }
+    async function invComprarBuffs(m, h) {
+        const idx = String(m.proximaIdx), chave = h.date + '|' + idx, jan = 'janela ' + (Number(idx) + 1);
+        const comprados = () => ((INV.hoje && INV.hoje.buffsPorJanela && INV.hoje.buffsPorJanela[idx]) || []);
+        const nomes = (lst) => lst.map(id => ((h.buffs || []).find(b => b.id === id) || { nome: id }).nome).join(', ');
+        const porElem = (INV.meu && INV.meu.porElem && Object.keys(INV.meu.porElem).length) ? INV.meu.porElem : ler('inv_por_elem', null);
+        const ouro = ouroAtual();
+        const ids = invBuffsParaComprar({ buffs: h.buffs, comprados: comprados(), porElem, bossElems: h.def && h.def.boss && h.def.boss.elements, ouro: ouro > 0 ? ouro : null, reserva: INV_RESERVA_OURO });
+        if (!ids.length) { invPasso('buffs', comprados().length ? jan + ': ' + nomes(comprados()) : jan + ': nada comprado (ouro ' + pgInt(ouro) + ', reserva ' + pgInt(INV_RESERVA_OURO) + ')', comprados().length ? 'ok' : 'erro'); return; }
+        const tent = ler('inv_buff_tent', {}) || {};
+        if ((tent[chave] || 0) >= 2) { invPasso('buffs', jan + ': o jogo não confirmou ' + nomes(ids) + ' (2 tentativas) — não tento mais nesta janela', 'erro'); return; }
+        for (const k of Object.keys(tent)) if (!k.startsWith(h.date + '|')) delete tent[k];
+        tent[chave] = (tent[chave] || 0) + 1; guardar('inv_buff_tent', tent);
+        for (const id of ids) { enviarWS({ type: 'invasion_buff_buy', data: { buffId: id, requestId: mkRid() } }); await dorme(900); }
+        const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150);
+        /* conferido na próxima janela e nas seguintes: se o servidor pôs noutra, não compro de novo (conta como comprado) */
+        const emAlguma = (id) => Object.entries((INV.hoje && INV.hoje.buffsPorJanela) || {}).some(([k, l]) => Number(k) >= Number(idx) && Array.isArray(l) && l.includes(id));
+        const ja = comprados(), ok = ids.filter(i => emAlguma(i)), falta = ids.filter(i => !emAlguma(i));
+        if (ok.length && falta.length === 0) { const t2 = ler('inv_buff_tent', {}) || {}; t2[chave] = 2; guardar('inv_buff_tent', t2); } // confirmado: nada de 2ª rodada
+        const gasto = ok.reduce((a, id) => a + (Number(((h.buffs || []).find(b => b.id === id) || {}).precoGold) || 0), 0);
+        log(`invasão (top 100): ${jan} — comprei ${ok.length ? nomes(ok) + ' (' + pgInt(gasto) + ' de ouro)' : 'nada'}${falta.length ? ' · sem confirmação: ' + nomes(falta) : ''}`, falta.length ? 'erro' : 'ok');
+        invPasso('buffs', jan + ': ' + (nomes(ja) || '—') + (falta.length ? ' · faltou ' + nomes(falta) : ''), falta.length ? 'erro' : 'ok');
+    }
+    /* v2.72.0 — UM BOTÃO SÓ (dono, 30/11): TOP 100 ligado/desligado. Ligar pede 2 toques (gasta ouro com buffs); desligar, 1.
+     * O resto da tela é só leitura: o que cada agente fez, a situação no ranking e o plano por personagem. */
     function pgTelaInvasao() {
-        const d = INV.hoje;
-        const ajuda = `<details class="pg-aj" data-k="pg-inv-aj"><summary>? como funciona</summary><div>O que pontua é o dano NO BOSS: ele entra quando as 3 waves acabam (no máximo aos 5 min) e atravessa o caminho em ~35–40 s. Poção de mana e runa não gastam ouro aqui, então o kit é o de mais dano por segundo em alvo único (o simulador do modelo Boss da Magia, com o elemento do boss). Posições: o Cavaleiro no tile com mais caminho ao lado; os outros três onde o caminho passa mais vezes a 7 tiles (alcance da runa). O preset é por invasão e o jogo só mostra o do dia — por isso SALVAR a cada dia (ou a chave automático, que salva sozinha quando o dia muda, com a página aberta). Buffs comprados por janela (Slow 25 %: o boss fica mais tempo no alcance; Dano +10 %; elemento +25 %) são decisão sua, no jogo.</div></details>`;
-        if (!d) { invPedirHoje(false); return `<div class="pg-cx pg-mut">Pedindo a invasão de hoje ao jogo… Se nada aparecer em alguns segundos, abra a janela Invasão do jogo uma vez.</div>` + ajuda; }
-        const def = d.def || {}, boss = def.boss || {}, lvl = nivelAtual();
+        const d = INV.hoje, on = invLigado(), agora = Date.now();
+        const ajuda = `<details class="pg-aj" data-k="pg-inv-aj"><summary>? como funciona</summary><div>Só os ${INV_TOP} primeiros do dia ganham prêmio, e o que pontua é o dano NO BOSS. Ligado, o helper faz sozinho, a cada minuto: <b>1 inscrição</b> (grátis) quando abre; <b>2 preset</b> da party — posições e magias do 1º lugar que seus personagens têm, os 4 slots cheios e munição de ALVO ÚNICO no Paladino (a de área da caçada rendia 1/3 no boss); <b>3 buffs</b> antes de cada janela — Slow 25 % (o boss fica 44 s ao alcance em vez de 31 s; todo o top 200 compra), o elemento que mais dá dano (+25 %), Dano +10 % e o 2º elemento se passar de 20 % do dano; ~75 mil de ouro por janela, nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}; <b>4 corte</b> — depois de cada janela lê o ranking e mostra a posição e quanto falta para o ${INV_TOP}º. Precisa da página do jogo aberta. Desligado, nada é enviado.</div></details>`;
+        const conf = INV.conf > agora;
+        const bt = `<button type="button" class="tb-bt ${on ? '' : 'pri'}" id="pg-inv-top" style="flex:1">${on ? '■ TOP 100 LIGADO — tocar para desligar' : conf ? 'confirmar: ligar e comprar buffs (~75 mil/janela)?' : '▶ LIGAR TOP 100 AUTOMÁTICO'}</button>`;
+        let h = `<div class="pg-form">${bt}</div>`;
+        if (!d) { if (on || !INV.pedidoT) invPedirHoje(false); return h + `<div class="pg-cx pg-mut">Pedindo a invasão de hoje ao jogo…</div>` + ajuda; }
+        const def = d.def || {}, boss = def.boss || {};
         const el = (boss.elements || []).filter(e => e && e.percent).map(e => `${rotuloElem(e.type)} ${e.percent > 0 ? '−' + e.percent + ' %' : '+' + (-e.percent) + ' %'}`).join(' · ') || 'sem resistências';
-        const runs = (d.runs || []).map(r => pgInt(Number(r.bossDamage)));
-        const P = invPlanoHoje();
-        const auto = !!ler('inv_auto', false), salvoId = ler('inv_salvo_id', null), id = d.preset && d.preset.invasionId;
-        let h = `<div class="pg-cx"><div class="pg-lin"><b>${escHtml(d.invasionNome || 'Invasão')}</b><span>${escHtml(d.bossName || boss.name || '?')}</span></div>
-            <div class="pg-mut pg-peq">boss: ${escHtml(el)} · entra quando as 3 waves acabam (no máximo ${pgInt(Math.round((def.bossEntraMs || 0) / 1000))} s) · ${pgInt((d.buffs || []).length)} buffs à venda por janela</div>
-            ${runs.length ? `<div class="pg-mut pg-peq">suas janelas de hoje: ${runs.join(' · ')} de dano no boss${INV.rankTopo ? ` · 1º ${escHtml(INV.rankTopo.nome)} ${pgInt(INV.rankTopo.dano)} no dia` : ''}</div>` : ''}</div>`;
-        const btSalvar = `<button type="button" class="tb-bt pri" id="pg-inv-salvar" ${INV.salvando || !P ? 'disabled' : ''} style="flex:1">${INV.salvando ? 'salvando…' : INV.conf > Date.now() ? 'confirmar: salvar o preset?' : 'SALVAR PRESET DE HOJE'}</button>`;
-        const generico = ler('inv_generico', true) !== false;
-        h += `<div class="pg-form">${btSalvar}<button type="button" class="tb-chave" id="pg-inv-auto" role="switch" aria-checked="${auto}" title="salva sozinho quando a invasão do dia muda (página aberta)"><span class="tb-sw ${auto ? 'on' : ''}"><i></i></span></button><span class="pg-peq">automático</span>
-            <button type="button" class="tb-chave" id="pg-inv-generico" role="switch" aria-checked="${generico}" title="ligado: as magias são as melhores na MÉDIA dos 7 bosses da rotação (o mesmo preset serve a todos); desligado: as melhores contra o boss do dia"><span class="tb-sw ${generico ? 'on' : ''}"><i></i></span></button><span class="pg-peq">genérico (todos os bosses)</span></div>`;
-        if (salvoId && id) h += `<div class="pg-mut pg-peq">${salvoId === id ? '✓ preset desta invasão já salvo pelo helper' + (INV.salvoEm ? ' às ' + new Date(INV.salvoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '') : 'o último salvo foi de outra invasão — salve de novo'}</div>`;
+        const runs = (d.runs || []).slice().sort((a, b) => a.idx - b.idx).map(r => pgInt(Number(r.bossDamage)));
+        const est = invEstadoJanelas(INV.meta, agora), proxIdx = invProximaIdx(INV.meta, agora), prox = proxIdx != null ? INV.meta.janelas.find(j => j && j.idx === proxIdx) : null;
+        const hora = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        h += `<div class="pg-cx"><div class="pg-lin"><b>${escHtml(d.invasionNome || 'Invasão')}</b><span>${escHtml(d.bossName || boss.name || '?')}</span></div>
+            <div class="pg-mut pg-peq">boss: ${escHtml(el)} · ${pgInt(d.participantes || 0)} participantes${prox && prox.startAtMs ? ' · próxima janela ' + hora(prox.startAtMs) : est === 'encerrada' ? ' · as janelas de hoje acabaram' : ''}</div>
+            ${runs.length ? `<div class="pg-mut pg-peq">suas janelas de hoje: ${runs.join(' · ')} de dano no boss</div>` : ''}</div>`;
+        const c = INV.corte && INV.corte.date === d.date ? INV.corte : null;
+        if (c) h += `<div class="${c.dentro ? 'pg-cx' : 'pg-atencao'}"><b>${c.pos ? c.pos + 'º' : '—'} de ${pgInt(c.participantes)}</b> com ${pgInt(c.dano)} · ${INV_TOP}º tem ${pgInt(c.corte)} → ${c.margem >= 0 ? 'folga de ' + pgInt(c.margem) : '<b>faltam ' + pgInt(-c.margem) + '</b>'}</div>`;
+        if (on) {
+            const nomes = { inscricao: '1 inscrição', preset: '2 preset', buffs: '3 buffs', corte: '4 corte' };
+            h += `<div class="pg-tit">Agentes</div>` + Object.keys(nomes).map(k => { const p = INV.passos[k]; return `<div class="pg-peq ${p && p.nivel === 'erro' ? 'pg-alerta' : ''}"><b>${nomes[k]}:</b> ${p ? escHtml(p.txt) + ` <span class="pg-mut">(${hora(p.t)})</span>` : '<span class="pg-mut">no próximo minuto</span>'}</div>`; }).join('');
+        }
         if (INV.erro) h += `<div class="pg-alerta">${escHtml(INV.erro)}</div>`;
         if (INV.aviso) h += `<div class="pg-atencao">${escHtml(INV.aviso)}</div>`;
+        const P = invPlanoHoje();
         if (!P) h += `<div class="pg-mut">plano ainda não calculado: faltam catálogos ou o dano das magias (/spell-numbers).</div>`;
         else {
             const atual = {}; for (const m of ((d.preset && d.preset.membros) || [])) if (m && m.vocation) atual[m.vocation] = m;
-            h += P.modelo ? `<div class="pg-cx"><b>modelo do 1º lugar em uso:</b> ${escHtml(P.modelo.de || '?')} (${pgInt(P.modelo.total)} no boss, lido ${new Date(P.modelo.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}) — posições e magias dele que seus personagens têm; o resto vem da simulação.</div>`
-                : `<div class="pg-mut pg-peq">sem modelo do 1º para esta invasão ainda: plano pela simulação. COMPARAR COM O 1º LUGAR guarda o modelo dele; com "automático" ligado o helper aprende sozinho depois de cada janela.</div>`;
-            h += `<div class="pg-tit">Plano por personagem (dano no boss em 40 s, simulado${P.generico ? ' na média dos 7 bosses' : ''})</div>`;
+            h += `<div class="pg-tit">Plano por personagem${P.modelo ? ' <span class="pg-mut pg-peq">(modelo de ' + escHtml(P.modelo.de || '?') + ')</span>' : ''}</div>`;
             for (const v of INV_VOCS) {
                 const p = P.plano[v], a = atual[v] || {};
-                const kit = p.modeloSkills ? (p.ataques || []).map(a => escHtml(a.skill)).join(' · ') || '—' : (p.kit || []).map(k => `${escHtml(k.nome)}${k.runa ? ' (runa)' : ''} ${pgInt(k.porLanc)}/${pgDec(k.cd, 0)}s`).join(' · ') || '—';
+                const kit = (p.ataques || []).map(x => escHtml(x.skill)).join(' · ') || '—';
                 const de = (a.ataques || []).filter(x => x && x.skill).map(x => x.skill).join(', ') || '—';
-                h += `<details class="pg-det" data-k="pg-inv-${v}"><summary><span><b>${VOC_ROTULO[v]}</b> <span class="pg-mut pg-peq">${p.modeloSkills ? p.modeloSkills + ' magia(s) do 1º' : p.danoJanela != null ? '~' + pgInt(p.danoJanela) + ' no boss' : ''}</span></span><span class="pg-mut pg-peq">${p.pos ? 'tile ' + p.pos.x + ',' + p.pos.y + (p.pos.modelo ? ' (do 1º)' : ' · ' + pgDec((p.pos.ms || 0) / 1000, 0) + ' s ao alcance') : ''}</span></summary><div>
-                    <div><b>ataques:</b> ${kit}</div><div class="pg-mut">hoje: ${escHtml(de)}${a.pos ? ' @' + a.pos.x + ',' + a.pos.y : ''}</div>
-                    <div><b>suporte:</b> ${escHtml(p.suporte || '—')} <span class="pg-mut">(hoje ${escHtml(a.suporte || '—')})</span> · <b>poção:</b> ${escHtml(p.pocao || '—')} ≤${p.pocaoLimiar} % <span class="pg-mut">(hoje ${escHtml(a.pocao || '—')}${a.pocaoLimiar != null ? ' ≤' + a.pocaoLimiar + ' %' : ''})</span></div></div></details>`;
+                h += `<details class="pg-det" data-k="pg-inv-${v}"><summary><span><b>${VOC_ROTULO[v]}</b></span><span class="pg-mut pg-peq">${p.pos ? 'tile ' + p.pos.x + ',' + p.pos.y : ''}${p.ammo ? ' · ' + escHtml(p.ammo) : ''}</span></summary><div>
+                    <div><b>ataques:</b> ${kit}</div><div class="pg-mut">no jogo: ${escHtml(de)}${a.pos ? ' @' + a.pos.x + ',' + a.pos.y : ''}${a.ammo ? ' · ' + escHtml(a.ammo) : ''}</div>
+                    <div><b>suporte:</b> ${escHtml(p.suporte || '—')} · <b>poção:</b> ${escHtml(p.pocao || '—')} ≤${p.pocaoLimiar} %</div></div></details>`;
             }
         }
-        h += `<div class="pg-form" style="margin-top:6px"><button type="button" class="tb-bt" id="pg-inv-replays" ${INV.lendo ? 'disabled' : ''}>${INV.lendo ? 'lendo replays…' : 'COMPARAR COM O 1º LUGAR'}</button><span class="pg-mut pg-peq">lê o replay da melhor janela do 1º e a sua (só leitura)</span></div>`;
         if (INV.topo) {
             const T = INV.topo, M = INV.meu;
-            const sk = (r, v) => Object.entries(r.porSkill).filter(([k]) => k.startsWith(v + '|')).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, x]) => escHtml(k.split('|')[1]) + ' ' + pgInt(x)).join(', ') || '—';
             h += `<div class="pg-tit">Dano no boss na melhor janela</div><table><tr><th></th><th style="width:30%">${escHtml(T.nome)} (1º)</th><th style="width:30%">você</th></tr>` +
-                INV_VOCS.map(v => `<tr><td>${VOC_ROTULO[v]}<div class="pg-mut pg-peq">1º: ${sk(T, v)}${T.pos[v] ? ' @' + T.pos[v].x + ',' + T.pos[v].y : ''}</div>${M ? `<div class="pg-mut pg-peq">você: ${sk(M, v)}${M.pos[v] ? ' @' + M.pos[v].x + ',' + M.pos[v].y : ''}</div>` : ''}</td><td>${pgInt(T.boss[v] || 0)}</td><td>${M ? pgInt(M.boss[v] || 0) : '—'}</td></tr>`).join('') +
-                `<tr><td><b>total</b> <span class="pg-mut pg-peq">boss ao alcance: 1º ${T.bossIni != null && T.bossFim != null ? pgDec((T.bossFim - T.bossIni) / 1000, 0) + ' s' : '?'}${M && M.bossIni != null ? ' · você ' + pgDec((M.bossFim - M.bossIni) / 1000, 0) + ' s' : ''}</span></td><td><b>${pgInt(T.totalBoss)}</b></td><td><b>${M ? pgInt(M.totalBoss) : '—'}</b></td></tr></table>`;
+                INV_VOCS.map(v => `<tr><td>${VOC_ROTULO[v]}</td><td>${pgInt(T.boss[v] || 0)}</td><td>${M ? pgInt(M.boss[v] || 0) : '—'}</td></tr>`).join('') +
+                `<tr><td><b>total</b> <span class="pg-mut pg-peq">ao alcance: 1º ${T.bossIni != null && T.bossFim != null ? pgDec((T.bossFim - T.bossIni) / 1000, 0) + ' s' : '?'}${M && M.bossIni != null ? ' · você ' + pgDec((M.bossFim - M.bossIni) / 1000, 0) + ' s' : ''}</span></td><td><b>${pgInt(T.totalBoss)}</b></td><td><b>${M ? pgInt(M.totalBoss) : '—'}</b></td></tr></table>`;
         }
-        if ((d.buffs || []).length) h += `<div class="pg-mut pg-peq" style="margin-top:4px">buffs por janela (no jogo): ${d.buffs.map(b => escHtml(b.nome) + ' ' + pgInt(b.precoGold)).join(' · ')}</div>`;
         return h + ajuda;
     }
     function ligarInvasao() {
-        const sv = $('#pg-inv-salvar'); if (sv) sv.onclick = () => { const agora = Date.now(); if (INV.conf > agora) { INV.conf = 0; invSalvarPreset('botão').catch(e => falhou('invasão (salvar)', e)); } else { INV.conf = agora + 6000; renderizar(); setTimeout(() => { if (INV.conf && Date.now() >= INV.conf) { INV.conf = 0; renderizar(); } }, 6100); } };
-        const au = $('#pg-inv-auto'); if (au) au.onclick = () => { const on = !ler('inv_auto', false); guardar('inv_auto', on); log('invasão: preset automático ' + (on ? 'LIGADO — o helper salva o preset de cada invasão nova (página aberta)' : 'desligado'), on ? 'ok' : 'info'); renderizar(); };
-        const rp = $('#pg-inv-replays'); if (rp) rp.onclick = () => invLerReplays();
-        const gn = $('#pg-inv-generico'); if (gn) gn.onclick = () => { const on = !(ler('inv_generico', true) !== false); guardar('inv_generico', on); log('invasão: kit ' + (on ? 'GENÉRICO (a média dos 7 bosses)' : 'do boss do dia'), 'info'); renderizar(); };
+        const bt = $('#pg-inv-top'); if (!bt) return;
+        bt.onclick = () => {
+            const agora = Date.now();
+            if (invLigado()) { guardar('inv_top100', false); INV.conf = 0; log('invasão: TOP 100 desligado — nada mais é enviado', 'info'); renderizar(); return; }
+            if (INV.conf > agora) {
+                INV.conf = 0; guardar('inv_top100', true); INV.agenteT = 0; INV.ultRuns = null; INV.ultProx = undefined;
+                log('invasão: TOP 100 LIGADO — inscrição, preset, buffs (~75 mil/janela, reserva ' + pgInt(INV_RESERVA_OURO) + ') e vigia do corte', 'ok');
+                invAgente().catch(e => falhou('invasão (top 100)', e));
+                renderizar(); return;
+            }
+            INV.conf = agora + 6000; renderizar(); setTimeout(() => { if (INV.conf && Date.now() >= INV.conf) { INV.conf = 0; renderizar(); } }, 6100);
+        };
     }
     function telaProgresso() {
         pgGarantirCss();
@@ -18507,7 +18697,7 @@
         const ap = sub === 'prey' ? null : pgAlertaPrey(PROG.prey);
         if (ap && ap.nivel === 'aviso') h += `<div class="pg-atencao pg-peq">⚠ prey — ${escHtml(ap.texto)}</div>`;
         h += sub === 'bestiario' ? pgTelaBestiario() : sub === 'invasao' ? pgTelaInvasao() : sub === 'offline' ? pgTelaOffline() : sub === 'prey' ? pgTelaPrey() : pgTelaBestiario();
-        return h + `<div class="pg-rodape">${sub === 'invasao' ? 'Só o SALVAR (ou a chave automático) envia o preset ao jogo; o resto é leitura.' : 'Só leitura: nada nesta aba envia comando ao jogo.'}</div></div>`;
+        return h + `<div class="pg-rodape">${sub === 'invasao' ? 'Só o botão TOP 100 envia algo ao jogo (inscrição, preset e buffs, sozinho enquanto ligado); o resto é leitura.' : 'Só leitura: nada nesta aba envia comando ao jogo.'}</div></div>`;
     }
     function ligarProgresso() {
         $$('[data-pg-sub]').forEach(b => { b.onclick = () => { guardar('prog_sub', b.dataset.pgSub); renderizar(); }; });

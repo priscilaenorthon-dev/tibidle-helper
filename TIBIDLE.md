@@ -8145,3 +8145,22 @@ no lugar do Haste).
   e `campoEmUso` deixa repintar por 1,5 s mesmo com a lista focada (a casca devolve o foco à lista).
 - Teste (telas): caçando, sem eco do servidor, lista focada → APLICANDO… aparece e some no fim; sem a correção o teste falha igual ao
   que o dono viu. Mundo de teste ganhou `atrasoFetch` (opcional). 830 testes.
+
+## 2.72.0 — Invasão: TOP 100 automático, um botão só (30/11)
+Dono, 30/11: "agora só é premiado os 100 primeiros; coloca agentes para deixar a gente sempre entre os 100 primeiros e deixe somente
+1 botão"; a compra automática de buffs foi autorizada no mesmo dia ("comprar automática com esse um botão").
+- Lido ao vivo (Edward Teach, 2.216 participantes): u2tag 339º com 91.712 (≈30 mil/janela); 100º (Nipy) 213.795 (≈71 mil/janela);
+  1º (Vokim) 371 mil. Os 12 replays lidos do 1º ao 200º: TODOS com Slow (boss a 741 ms/célula, 44 s ao alcance; o nosso 556 ms,
+  31,5 s); sudden death ~900 contra ~640 nosso (× Dano +10 % × morte +25 %); Paladino com munição de alvo único (~1.000/tiro) — o
+  nosso, com `ammo: null` no preset, atirava a burst arrow da caçada (área, ~310/tiro). Cavaleiro dos melhores em 9,7 (8 de 8);
+  magos com SD + great fireball rune (alcance 11–13: bate no começo e no fim do caminho). Dados em `data/invasao-30-11.json`.
+- Protocolo (bundle do cliente): `invasion_buff_buy {buffId, requestId}`; o buff vale SÓ para a próxima janela
+  (`invasion_today_data.buffsPorJanela[proximaIdx]`); exige `meta.invasao.inscrito`, ouro ≥ preço e nenhuma janela rodando/
+  preparando (T2 do cliente → `invEstadoJanelas`). O preset aceita `ammo: '<nome>'` (relido e confirmado).
+- Aba ⚑ Rotina › Invasão: só o botão TOP 100 (ligar = 2 toques; desligar = 1). Ligado, a cada minuto: 1 inscrição (`invasion_join`),
+  2 preset (modelo do 1º + munição de alvo único no Paladino; salva se o jogo difere do plano, nunca com janela rodando),
+  3 buffs (Slow → elemento principal → Dano +10 % → 2º elemento com ≥ 20 % do nosso dano; nunca deixa o ouro < 300 mil),
+  4 corte (ranking depois de cada janela: posição, dano do 100º, margem no Log e na tela). Saíram SALVAR, "automático", "genérico" e
+  COMPARAR (a chave `inv_auto` não é mais lida; a nova é `inv_top100`).
+- Estimativa do agente de análise: com Slow + Dano + morte + físico + crystalline + Cavaleiro em 9,7 ≈ 65–73 mil/janela — no corte,
+  sem folga. A folga viria de nível mágico/Ice Strike forte no Druida (a SD do 1º bate 1.770).

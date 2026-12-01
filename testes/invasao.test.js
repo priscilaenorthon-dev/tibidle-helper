@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -113,5 +113,60 @@ t('2.17.6 — invHuntGenerica: os 7 bosses da rotação com peso igual (+ o do d
     const ar = h.monsters.find(m => /Arachir/.test(m.name)); assert(ar.elements.some(e => e.type === 'COMBAT_DEATHDAMAGE' && e.percent === 100));
     const h2 = M.invHuntGenerica({ boss: { name: 'Boss Novo', elements: [{ type: 'COMBAT_FIREDAMAGE', percent: 50 }] } });
     assert.strictEqual(h2.monsters.length, 8); assert.strictEqual(h2.monsters[7].name, 'Boss Novo');
+});
+/* v2.72.0 — TOP 100: munição de alvo único, estado das janelas (T2 do cliente), buffs e corte, com os números de 30/11 */
+const BUFFS = [{ id: 'slow_25', tipo: 'slow', precoGold: 25000, nome: 'Slow 25%' }, { id: 'dano_10', tipo: 'dano', precoGold: 20000, nome: 'Dano +10%' },
+    { id: 'elem_physical_25', tipo: 'dano_elemental', elemento: 'physical', precoGold: 15000 }, { id: 'elem_fire_25', tipo: 'dano_elemental', elemento: 'fire', precoGold: 15000 },
+    { id: 'elem_death_25', tipo: 'dano_elemental', elemento: 'death', precoGold: 15000 }, { id: 'elem_earth_25', tipo: 'dano_elemental', elemento: 'earth', precoGold: 15000 }];
+/* o nosso dano no boss por elemento na janela 3 de 30/11 (31.956): morte 18,2 mil, físico (sem elemento) 12,0 mil, energia 2,6 mil */
+const ELEM_3011 = { COMBAT_DEATHDAMAGE: 18216, COMBAT_PHYSICALDAMAGE: 11076, COMBAT_ENERGYDAMAGE: 2625 };
+t('2.72.0 — invMunicaoAlvo: arco → crystalline (alvo único, nível 90+), besta → infernal bolt; sem arco/besta = null', () => {
+    assert.strictEqual(M.invMunicaoAlvo('jungle bow', 260), 'crystalline arrow');
+    assert.strictEqual(M.invMunicaoAlvo('jungle bow', 60), 'onyx arrow');
+    assert.strictEqual(M.invMunicaoAlvo('royal crossbow', 260), 'infernal bolt');
+    assert.strictEqual(M.invMunicaoAlvo('assassin star', 260), null);
+    assert.strictEqual(M.invMunicaoAlvo(null, 260), null);
+});
+t('2.72.0 — invEstadoJanelas: igual à T2 do cliente (abertas, inscrito, preparando, rodando, encerrada)', () => {
+    const j = (o) => Object.assign({ idx: 0, startAtMs: 1000, durNominalMs: 300 }, o);
+    assert.strictEqual(M.invEstadoJanelas(null, 0), 'sem_invasao');
+    assert.strictEqual(M.invEstadoJanelas({ janelas: [j({})], proximaIdx: 0, inscrito: false }, 500), 'abertas');
+    assert.strictEqual(M.invEstadoJanelas({ janelas: [j({})], proximaIdx: 0, inscrito: true }, 500), 'inscrito');
+    assert.strictEqual(M.invEstadoJanelas({ janelas: [j({})], proximaIdx: 0, inscrito: true }, 1100), 'preparando', 'começou e ainda sem battleAtMs');
+    assert.strictEqual(M.invEstadoJanelas({ janelas: [j({ battleAtMs: 1050 })], proximaIdx: 0, inscrito: true }, 1100), 'rodando');
+    assert.strictEqual(M.invEstadoJanelas({ janelas: [j({ battleAtMs: 1050, revealAtMs: 1200 })], inscrito: true }, 1300), 'encerrada', 'sem proximaIdx');
+    assert.strictEqual(M.invEstadoJanelas({ janelas: [j({ estado: 'preparando' })], proximaIdx: 0, inscrito: true }, 100), 'preparando');
+});
+t('2.72.0 (revisão) — invProximaIdx pelos horários: a 1ª janela não cancelada que ainda não começou; buff sem preço não passa', () => {
+    const m = { proximaIdx: 0, janelas: [{ idx: 0, startAtMs: 100 }, { idx: 1, startAtMs: 500, cancelada: true }, { idx: 2, startAtMs: 900 }] };
+    assert.strictEqual(M.invProximaIdx(m, 50), 0); assert.strictEqual(M.invProximaIdx(m, 200), 2, 'meta velho dizia 0'); assert.strictEqual(M.invProximaIdx(m, 1000), null);
+    assert.deepStrictEqual(M.invBuffsParaComprar({ buffs: [{ id: 'slow_25', tipo: 'slow' }], ouro: 1e6, reserva: 0 }), []);
+});
+t('2.72.0 — invBuffsParaComprar: Slow, morte, Dano +10 %, físico (30/11); o já comprado e o imune ficam de fora; reserva de ouro', () => {
+    const base = { buffs: BUFFS, porElem: ELEM_3011, bossElems: DEF.boss.elements, ouro: 7000000, reserva: 300000 };
+    assert.deepStrictEqual(M.invBuffsParaComprar(base), ['slow_25', 'elem_death_25', 'dano_10', 'elem_physical_25']);
+    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { comprados: ['slow_25', 'elem_death_25'] })), ['dano_10', 'elem_physical_25']);
+    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { bossElems: [{ type: 'COMBAT_DEATHDAMAGE', percent: 100 }] })), ['slow_25', 'elem_physical_25', 'dano_10'], 'Arachir: imune a morte → o físico vira o principal');
+    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { ouro: 345000 })), ['slow_25', 'elem_death_25'], 'para em 305 mil (reserva 300 mil)');
+    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { ouro: null })), [], 'ouro desconhecido não compra');
+    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { porElem: null })), ['slow_25', 'elem_death_25', 'dano_10', 'elem_physical_25'], 'sem replay: o padrão (morte + físico)');
+    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { porElem: { COMBAT_FIREDAMAGE: 9000, COMBAT_DEATHDAMAGE: 1000 } })), ['slow_25', 'elem_fire_25', 'dano_10'], 'elemento com < 20 % do dano não entra');
+});
+t('2.72.0 — invCorte: 339º de 2.216 com 91.712; o 100º com 213.795 → faltam 122.083', () => {
+    const linhas = []; for (let i = 1; i <= 200; i++) linhas.push({ pos: i, bossDamage: String(i === 100 ? 213795 : 400000 - i * 1000) });
+    const c = M.invCorte({ linhas, participantes: 2216, minha: { pos: 339, bossDamage: '91712', janelas: 3 } });
+    assert.strictEqual(c.corte, 213795); assert.strictEqual(c.margem, 91712 - 213795); assert.strictEqual(c.dentro, false); assert.strictEqual(c.participantes, 2216);
+    const c2 = M.invCorte({ linhas, minha: { pos: 80, bossDamage: '230000' } }); assert(c2.dentro && c2.margem > 0);
+    assert.strictEqual(M.invCorte({ linhas: linhas.slice(0, 50), minha: { pos: 10, bossDamage: '5' } }).corte, 0, 'menos de 100 no ranking: qualquer dano entra');
+    assert.strictEqual(M.invElemCurto('COMBAT_DEATHDAMAGE'), 'death'); assert.strictEqual(M.invElemCurto(undefined), 'physical');
+});
+t('2.72.0 — invResumoReplay soma o dano no boss por elemento (sem elemento = físico)', () => {
+    const r = M.invResumoReplay({ eventos: [{ kind: 'dano', ator: 'DRUID', noBoss: true, valor: 900, elemento: 'COMBAT_DEATHDAMAGE', t: 1 }, { kind: 'dano', ator: 'PALADIN', noBoss: true, valor: 1000, t: 2 }, { kind: 'dano', ator: 'PALADIN', valor: 50, t: 3 }] });
+    assert.deepStrictEqual(r.porElem, { COMBAT_DEATHDAMAGE: 900, COMBAT_PHYSICALDAMAGE: 1000 });
+});
+t('2.72.0 — invMontarPreset leva a munição do plano; sem ela mantém a do jogo', () => {
+    const atual = { invasionId: 'x', membros: [{ vocation: 'PALADIN', ammo: 'burst arrow', ataques: [] }] };
+    assert.strictEqual(M.invMontarPreset(atual, { PALADIN: { ammo: 'crystalline arrow' } }).membros.find(m => m.vocation === 'PALADIN').ammo, 'crystalline arrow');
+    assert.strictEqual(M.invMontarPreset(atual, {}).membros.find(m => m.vocation === 'PALADIN').ammo, 'burst arrow');
 });
 console.log(`${n} testes ok` + (process.exitCode ? ' · FALHARAM' : ''));
