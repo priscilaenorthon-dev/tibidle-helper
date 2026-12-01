@@ -3921,7 +3921,7 @@
         /* v2.38.4 — Discord vindo do Scan ou do Bestiário num mapa SEM setup (nem "Northon - <mapa>"): cai no Em área em vez de não
          * aplicar nada (a aba Magia só lista mapas com setup, então lá isto não acontece) */
         if (modelo === 'discord' && hunt && !dcSetupsDaHunt(hunt).length) { log(`Discord: ${hunt.title} não tem setup da comunidade — aplicando Em área no lugar`, 'info'); modelo = 'area'; }
-        if (modelo === 'discord') { await aplicarDiscord(hunt); return; }
+        if (modelo === 'discord') { await aplicarDiscord(hunt, opcInt && opcInt.dcSetup); return; } // dcSetup: o Bestiário escolhe o setup (@@BEST-DISCORD-PURO)
         /* v1.8.2 — CONTA NOVA SEM DANO MEDIDO. Numa conta de teste (23/09) o
          * APLICAR saiu com 1 runa por mago e nada no Cavaleiro: o plano só
          * usa magia com dano conhecido, e ali nada tinha sido medido. Como o
@@ -4417,8 +4417,8 @@
         const id = ler('dc_setup_' + h.id, null);
         return ls.find(x => x.id === id) || ls[0];
     }
-    async function aplicarDiscord(hunt) {
-        const s = dcEscolhido(hunt);
+    async function aplicarDiscord(hunt, forcado) {
+        const s = forcado || dcEscolhido(hunt); // forcado: o setup que o Bestiário escolheu para o mapa (bdMelhorSetup)
         if (!s) { log(`Discord: nenhum setup da comunidade para ${hunt.title}`, 'erro'); return; }
         if (!socketAberto() || !(ESTADO_WS.perfisDoServidor || temPresetsConta())) { log('Discord: preciso do socket do jogo e dos presets da conta — dê F5 com o helper instalado', 'erro'); return; }
         log(`aplicando o setup "${s.titulo}" nos 4 personagens em ${hunt.title} — pelo socket, sem abrir janela…`);
@@ -17929,6 +17929,66 @@
     }
 
 
+    /* @@BEST-DISCORD-PURO-INICIO — Bestiário com o kit Discord (dono, 30/11: "quando eu escolher os mapas e colocar o Kit Discord, ele
+     * pegar os melhores ou o mais atualizado para ir fazendo os bestiários e trocando de mapa"). Funções puras (sem DOM e sem estado);
+     * testes/best-discord.test.js roda este trecho no node.
+     * Critério, por mapa: 1) o setup que o dono escolheu para o mapa na aba Magia (dc_setup_<id>), se ainda existir;
+     * 2) senão, entre os de nível ≤ nível da conta + 15 (sem nível no post = entra), o de maior xp/h da sessão (estatisticas.xpH;
+     * "253k (253k raw)" vale o raw); 3) sem estatística, o mais recente (data dd/mm, ano 2026; o lote maior desempata).
+     * Nenhum que sirva = null (o Bestiário cai no Em área e avisa no Log). */
+    const BD_FOLGA_NIVEL = 15;
+    /* xp/h do texto do post: o raw quando houver ("107k (97k raw)" → 97000); senão o número ("142.8k", "1,1M", "140–170k" → média) */
+    function bdXpH(txt) {
+        const s = String(txt == null ? '' : txt);
+        const mult = (u) => (/m/i.test(u || '') ? 1e6 : /k/i.test(u || '') ? 1e3 : 1);
+        const num = (v) => parseFloat(String(v).replace(',', '.'));
+        const re = /([\d.,]+)\s*([kKmM])?\s*(?:[–-]\s*([\d.,]+)\s*([kKmM])?)?/;
+        const raw = s.match(new RegExp(re.source + String.raw`\s*raw`));
+        const m = raw || s.match(re);
+        if (!m) return null;
+        const a = num(m[1]) * mult(m[2] || m[4]), b = m[3] ? num(m[3]) * mult(m[4]) : a;
+        const v = (a + b) / 2;
+        return Number.isFinite(v) && v > 0 ? Math.round(v) : null;
+    }
+    /* nível do post: o campo `nivel` ("178", "130+"); sem ele, o nível da sessão (estatisticas.nivel); nenhum = null */
+    function bdNivel(s) {
+        const n = parseInt(String((s && s.nivel) || ''), 10);
+        if (Number.isFinite(n) && n > 0) return n;
+        const e = Number(s && s.estatisticas && s.estatisticas.nivel);
+        return Number.isFinite(e) && e > 0 ? e : null;
+    }
+    /* "dd/mm" → número ordenável (ano 2026 fixo: mês × 100 + dia); sem data = 0 */
+    const bdData = (s) => { const m = String((s && s.data) || '').match(/(\d{1,2})\/(\d{1,2})/); return m ? Number(m[2]) * 100 + Number(m[1]) : 0; };
+    /* lote "2.70.0" → comparável parte a parte; sem lote = o menor */
+    function bdCmpLote(a, b) {
+        const pa = String(a || '').split('.').map(Number), pb = String(b || '').split('.').map(Number);
+        if (!a && !b) return 0; if (!a) return -1; if (!b) return 1;
+        for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; }
+        return 0;
+    }
+    /* o melhor setup do mapa → { setup, motivo: 'dono'|'xph'|'data', xpH } ou null */
+    function bdMelhorSetup(huntId, nivelConta, lista, escolhidoId) {
+        const doMapa = (lista || []).filter(s => s && s.huntId != null && Number(s.huntId) === Number(huntId));
+        if (!doMapa.length) return null;
+        if (escolhidoId != null) { const d = doMapa.find(s => s.id === escolhidoId); if (d) return { setup: d, motivo: 'dono', xpH: bdXpH(d.estatisticas && d.estatisticas.xpH) }; }
+        const nv = Number(nivelConta) || 0;
+        const ok = doMapa.filter(s => { const n = bdNivel(s); return n == null || !nv || n <= nv + BD_FOLGA_NIVEL; });
+        if (!ok.length) return null;
+        const recente = (a, b) => bdData(b) - bdData(a) || bdCmpLote(b.lote, a.lote);
+        const comXp = ok.map(s => ({ s, xp: bdXpH(s.estatisticas && s.estatisticas.xpH) })).filter(x => x.xp);
+        if (comXp.length) { comXp.sort((a, b) => b.xp - a.xp || recente(a.s, b.s)); return { setup: comXp[0].s, motivo: 'xph', xpH: comXp[0].xp }; }
+        const s = ok.slice().sort(recente)[0];
+        return { setup: s, motivo: 'data', xpH: null };
+    }
+    /* o texto curto do cartão: "autor · dd/mm · 253k xp/h" (+ "sua escolha") */
+    function bdResumo(r) {
+        if (!r || !r.setup) return null;
+        const s = r.setup, xp = r.xpH;
+        const xpTxt = xp ? (xp >= 1e6 ? (Math.round(xp / 1e5) / 10).toString().replace('.', ',') + 'M' : Math.round(xp / 1000) + 'k') + ' xp/h' : 'sem xp/h';
+        return [s.autor || s.titulo || s.id, s.data || null, xpTxt].filter(Boolean).join(' · ') + (r.motivo === 'dono' ? ' (sua escolha)' : '');
+    }
+    /* @@BEST-DISCORD-PURO-FIM */
+
     /* =========================================================================
      *  ⭐ v2.11.10 — COMPLETAR O BESTIÁRIO (dono, 29/09: "um botão para
      *  completar, e ir trocando assim que completar"; "e se a mochila encher?
@@ -17975,6 +18035,23 @@
         return soma;
     }
     const bestLinhas = () => pgPlanoBestiario(CAT.hunts, PROG.best, pgMedidos(), nivelAtual(), pesosBestiario(), { premium: mkPremiumAgora() === false ? false : undefined });
+    /* Bestiário com o kit Discord: o setup que entra em cada mapa (escolha do dono na Magia > maior xp/h > mais recente; @@BEST-DISCORD-PURO) */
+    function bestSetupDiscord(h) {
+        if (!h) return null;
+        try { return bdMelhorSetup(h.id, nivelAtual(), SETUPS_DISCORD, ler('dc_setup_' + h.id, null)); } catch (e) { falhou('bestiário (setup Discord)', e); return null; }
+    }
+    async function bestAplicarKit(h) {
+        const modelo = bestCfg().modelo;
+        if (modelo !== 'discord') { await aplicarEmTodos(modelo, h); return; }
+        const r = bestSetupDiscord(h);
+        if (!r) {
+            log(`bestiário: ${h.title} sem setup do Discord ${dcSetupsDaHunt(h).length ? 'para o seu nível (todos acima de +' + BD_FOLGA_NIVEL + ')' : 'nem "Northon - <mapa>"'} — aplicando Em área no lugar`, 'info');
+            await aplicarEmTodos('area', h);
+            return;
+        }
+        log(`bestiário: setup do Discord para ${h.title} — ${bdResumo(r)}${r.motivo === 'xph' ? ' (maior xp/h)' : r.motivo === 'data' ? ' (o mais recente)' : ''}`, 'info');
+        await aplicarEmTodos('discord', h, { dcSetup: r.setup });
+    }
     function bestDestino() {
         const c = bestCfg();
         return c.fim === 'hunt' && c.fimHunt != null ? (CAT.hunts || []).find(x => x.id === c.fimHunt) || null : null;
@@ -18083,7 +18160,7 @@
             BEST.falhas = 0; BEST.entrouEm = Date.now();
             await dorme(1500);
             try { await bestiarioHunt(h); } catch (e) { /* armadura do bestiário é só refinamento do plano */ }
-            await aplicarEmTodos(bestCfg().modelo, h);
+            await bestAplicarKit(h); // kit Discord: barra + formação do melhor setup do mapa (bdMelhorSetup)
         } finally {
             BEST.passo = false;
             if (!BEST.restaurando && _travaJogo === 'Bestiário') _travaJogo = null;
@@ -18102,6 +18179,7 @@
             return `<div class="pg-cx"><div class="pg-lin"><b>Completar bestiários</b><span class="tb-ok">${BEST.restaurando ? 'terminando…' : 'ligado · ' + Math.min(BEST.idx + 1, BEST.fila.length) + '/' + BEST.fila.length}</span></div>` +
                 (BEST.vender ? `<div>bestiário fechado — <b>${BEST.passo ? 'vendendo na cidade' : 'esperando a vez de vender na cidade'}</b>${h ? ', depois ' + escHtml(h.title) : ''}</div>` :
                 h ? `<div>${BEST.passo ? 'indo para' : 'caçando'} <b>${escHtml(h.title)}</b>: ${pgInt(k)}/${pgInt(alvo.kills)} → ${pgBonusTxt(alvo.bonus, alvo.value)}${horas != null ? ' · ~' + pgHoras(horas) : ''}</div>` : '') +
+                (h && bestCfg().modelo === 'discord' ? (r => `<div class="pg-mut pg-peq">Discord: ${r ? escHtml(bdResumo(r)) : 'sem setup — Em área'}</div>`)(bestSetupDiscord(h)) : '') +
                 `<div class="pg-mut pg-peq">depois: ${BEST.fila.slice(BEST.idx + 1).map(f => escHtml((pgHuntCat(f.id) || {}).title || f.id)).join(', ') || '—'} · no fim: ${dest ? 'upar em ' + escHtml(dest.title) : 'voltar para onde estava'}</div>` +
                 `<button type="button" class="tb-bt" id="pg-best-parar" ${BEST.restaurando ? 'disabled' : ''} style="width:100%;margin-top:4px">PARAR e voltar para onde estava</button></div>`;
         }
@@ -18110,7 +18188,9 @@
         /* v2.41.0 — dono, 02/11: "um campo em que eu escreva o nome do mapa; a lista de todos os mapas ficou muito grande". Em cima, os
          * escolhidos na ordem (✕ tira); embaixo, o campo: só aparecem os mapas cujo nome casa com o que foi digitado. A tabela "Mais perto
          * do próximo marco" também tem caixinha (dono: "deixa de forma que eu possa selecionar também para ir"). */
-        const escolhido = (id, i) => { const l = porId.get(id), a = l.ultimo; return `<div class="pg-lin" style="align-items:center"><span><b>${i + 1}.</b> ${escHtml(l.hunt.title)} <span class="pg-mut">[${pgInt(pgNum(l.hunt.levelMin) || 1)}]</span>${resumo(l, a)}</span><span>${pgBonusTxt(l.bonus, a.value)} <button type="button" class="tb-bt mini" data-pg-best-tirar="${id}" aria-label="tirar ${escHtml(l.hunt.title)} da fila">✕</button></span></div>`; };
+        /* kit Discord: qual setup vai entrar em cada mapa (só leitura) */
+        const setupTxt = (h) => { if (c.modelo !== 'discord') return ''; const r = bestSetupDiscord(h); return `<div class="pg-mut pg-peq">Discord: ${r ? escHtml(bdResumo(r)) : 'sem setup — Em área'}</div>`; };
+        const escolhido = (id, i) => { const l = porId.get(id), a = l.ultimo; return `<div class="pg-lin" style="align-items:center"><span><b>${i + 1}.</b> ${escHtml(l.hunt.title)} <span class="pg-mut">[${pgInt(pgNum(l.hunt.levelMin) || 1)}]</span>${resumo(l, a)}${setupTxt(l.hunt)}</span><span>${pgBonusTxt(l.bonus, a.value)} <button type="button" class="tb-bt mini" data-pg-best-tirar="${id}" aria-label="tirar ${escHtml(l.hunt.title)} da fila">✕</button></span></div>`; };
         const opcao = l => { const a = l.ultimo; return `<label class="pg-lin pg-best-op pg-oculto" data-nome="${escHtml(String(l.hunt.title).toLowerCase())}" style="cursor:pointer;align-items:center"><span><input type="checkbox" data-pg-best="${l.id}" style="margin:0 4px 0 0;vertical-align:middle">${escHtml(l.hunt.title)} <span class="pg-mut">[${pgInt(pgNum(l.hunt.levelMin) || 1)}]</span>${resumo(l, a)}</span><span>${pgBonusTxt(l.bonus, a.value)}</span></label>`; };
         const lista = linhas.filter(l => !ordem.includes(l.id)).sort((x, y) => String(x.hunt.title).localeCompare(String(y.hunt.title)));
         const fila = pgFilaBestiario(linhas, ordem);
@@ -18122,7 +18202,7 @@
             (ordem.length ? ordem.map(escolhido).join('') : '<div class="pg-mut pg-peq">nenhum mapa escolhido ainda.</div>') +
             `<div class="pg-form" style="margin-top:4px"><input id="pg-best-filtro" class="tb-in" placeholder="escreva o nome do mapa…" aria-label="procurar mapa pelo nome" autocomplete="off" style="flex:1;min-width:0"></div>` +
             `<div id="pg-best-lista">${lista.map(opcao).join('')}</div><div id="pg-best-nada" class="pg-mut pg-peq" hidden>nenhum mapa do seu nível com bestiário por fechar tem esse nome.</div>` +
-            `<div class="pg-form"><label for="pg-best-modelo">kit</label><select id="pg-best-modelo">${Object.keys(MODELOS).filter(m => m !== 'boss' && m !== 'mana').map(m => `<option value="${m}"${c.modelo === m ? ' selected' : ''}>${escHtml(nomeModelo(m))}</option>`).join('')}</select>${c.modelo === 'discord' ? '<span class="pg-mut pg-peq">setup da comunidade do mapa (os "Northon - &lt;mapa&gt;" contam); mapa sem setup cai no Em área</span>' : ''}</div>` +
+            `<div class="pg-form"><label for="pg-best-modelo">kit</label><select id="pg-best-modelo">${Object.keys(MODELOS).filter(m => m !== 'boss' && m !== 'mana').map(m => `<option value="${m}"${c.modelo === m ? ' selected' : ''}>${escHtml(nomeModelo(m))}</option>`).join('')}</select>${c.modelo === 'discord' ? '<span class="pg-mut pg-peq">setup da comunidade do mapa (os "Northon - &lt;mapa&gt;" contam); mapa sem setup cai no Em área. Em cada mapa entra a sua escolha da aba Magia; sem ela, o de maior xp/h (nível até o seu +15); sem xp/h, o mais recente — barra e formação do post</span>' : ''}</div>` +
             `<div class="pg-form"><label for="pg-best-fim">no fim, upar em</label><select id="pg-best-fim" style="flex:1;min-width:0"><option value="">onde estava antes</option>${huntsNivel.map(x => `<option value="${x.id}"${c.fim === 'hunt' && c.fimHunt === x.id ? ' selected' : ''}>[${x.levelMin || 1}] ${escHtml(x.title)}</option>`).join('')}</select></div>` +
             `<button type="button" class="tb-bt pri" id="pg-best-ir" ${fila.length ? '' : 'disabled'} style="width:100%;margin-top:4px">COMPLETAR (${fila.length}) · ~${pgHoras(tot)}</button>` +
             `<div class="pg-mut pg-peq">${autoHunt().on ? 'Mochila cheia: o Auto Hunt vende e volta para a caçada do bestiário.' : 'Mochila cheia (no limite do Auto Hunt): o próprio modo vende e volta.'} Bestiário fechado: cidade (vender e guardar) e só então o próximo mapa. Morte para o modo. Com o jogo fechado o helper não troca de caçada.</div></div>`;
@@ -18142,7 +18222,7 @@
             fl.value = _bestFiltro; aplicar();
             fl.oninput = () => { _bestFiltro = fl.value; aplicar(); };
         }
-        const mo = $('#pg-best-modelo'); if (mo) mo.onchange = () => guardarBestCfg({ modelo: mo.value });
+        const mo = $('#pg-best-modelo'); if (mo) mo.onchange = () => { guardarBestCfg({ modelo: mo.value }); renderizar(); }; // repinta: o kit Discord mostra o setup de cada mapa
         const fi = $('#pg-best-fim'); if (fi) fi.onchange = () => guardarBestCfg(fi.value ? { fim: 'hunt', fimHunt: parseInt(fi.value) } : { fim: 'voltar', fimHunt: null });
         const ir = $('#pg-best-ir'); if (ir) ligarDoisToques(ir, 'best-ir', 'confirmar: trocar de caçada?', bestIniciar);
         const pa = $('#pg-best-parar'); if (pa) ligarDoisToques(pa, 'best-parar', 'confirmar: parar e voltar?', () => { bestEncerrar('parado por você — voltando para onde estava', 'info', 'tudo').catch(e => falhou('bestiário (parar)', e)); });
