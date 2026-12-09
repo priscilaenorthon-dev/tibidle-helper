@@ -27,6 +27,7 @@
  *     selo: [{buff|debuff, tier}]  Selo da Caçada, pelas tabelas do jogo (rB/rP do chunk 8606, ver SELO);
  *     municao: {nome: {attack, custo, area}}  (padrão: tabela MUNICAO)
  *   }
+ *   faseCriatura: 'id' (padrão: a fase do relógio de cada criatura sai do id, como no jogo) | 'sorteio' (o modo de até 09/12);
  *   duracaoMs (padrão 1 h), semente, aposMorte: 'continuar' (padrão: a party volta cheia e segue, para medir mortes por hora)
  *                                                | 'parar' (a caçada acaba, como no jogo).
  * Saída: ver resumo() — xp/h, xp raw/h, abates/h, tempo por onda, dano causado/tomado por membro e elemento, curas, poções, gasto
@@ -50,8 +51,8 @@
  *     custa mana × 35/12 com 4 na party (W 175/263/350); Heal Party = +20 de vida a cada 2 s em todos; Intense Recovery = +40 a
  *     cada 3 s por 60 s (G heal_tick 3,0 s);
  *   - regeneração: jogo.regen() por segundo (G confere o tique); Magic Shield: dano vai para a mana (G: dano 0 nos magos);
- *   - criaturas: uma fase por criatura (corpo a corpo 0,45–2,45 s após nascer) e o ataque k da lista 300·k ms depois (mód 2 s), cada
- *     um sorteado a cada intervalo com a chance da wiki (G: 11 espécies, offsets fixos; taxa real/wiki 1,02 ± 0,03 em 1.532
+ *   - criaturas: uma fase por criatura, dada pelo id (corpo a corpo 0,5 s + 700·id mód 2 s após nascer, G 6 gravações) e o ataque
+ *     k da lista 300·k ms depois (mód 2 s), cada um sorteado a cada intervalo com a chance da wiki (G: 11 espécies, offsets fixos; taxa real/wiki 1,02 ± 0,03 em 1.532
  *     lançamentos de chance < 100); os ataques extras do Canary (extrasCanary) NÃO existem no Tibidle (G: 0 lifedrain/manadrain
  *     do Angry Demon em 1.500 s de criatura viva; esperado ~150);
  *     corpo a corpo e alvo único no Knight; áreas pela forma (geometria.js, G casa a casa); dano pelo jogo.danoRecebido;
@@ -97,10 +98,11 @@ const SELO = {
     perigoPorTier: { 1: 1, 2: 1, 3: 2, 4: 2, 5: 3 },
 };
 /* composição medida (G): Shadow Nexus nunca repete Fury/Juggernaut/Hellhound/Demon/Undead Dragon numa onda; o resto é Angry Demon.
- * Lure 4 (8): 3 AD + 1 de cada (21/21 ondas); lure 3 (7): 2 AD + 1 de cada (2/2); lure 2 (5): nº de AD 0/1/2/3 em 3/5/5/7 de 20
- * ondas (usado como distribuição empírica); lure 1 (3): sem medida — 3 tirados da lista do lure 4 embaralhada. */
+ * Lure 4 (8): 3 AD + 1 de cada (21/21 ondas); lure 3 (7): 2 AD + 1 de cada (3/3); lure 2 (5): nº de AD 0/1/2/3 em 7/15/26/21 de 69
+ * ondas (gravações sn, sn-l2-pepsi, sn-l2-paulo e sn-l2-noite de 09/12, usado como distribuição empírica; até 09/12 à noite eram
+ * 3/5/5/7 de 20 ondas); lure 1 (3): sem medida — 3 tirados da lista do lure 4 embaralhada. */
 const COMPOSICAO_MEDIDA = {
-    222: { unicas: ['Fury', 'Juggernaut', 'Hellhound', 'Demon', 'Undead Dragon'], resto: 'Angry Demon', restoPorN: { 8: [[3, 1]], 7: [[2, 1]], 5: [[0, 3], [1, 5], [2, 5], [3, 7]] } },
+    222: { unicas: ['Fury', 'Juggernaut', 'Hellhound', 'Demon', 'Undead Dragon'], resto: 'Angry Demon', restoPorN: { 8: [[3, 1]], 7: [[2, 1]], 5: [[0, 7], [1, 15], [2, 26], [3, 21]] } },
 };
 
 /* ===================================================================== dados */
@@ -174,9 +176,13 @@ function criatura(nome, vidaExtraPct) {
 }
 
 /* ms após nascer da 1ª rolagem de cada ataque da criatura `c` (de criatura()), com a fase do corpo a corpo fase0 ∈ [0, 2000):
- * 450 + (fase0 + 300·k) mód 2000 para o ataque k da lista (G; ver nascer()); intervalo ≠ 2 s: fase própria sorteada com r */
+ * 500 + (fase0 + 300·k) mód 2000 para o ataque k da lista (G; ver nascer()); intervalo ≠ 2 s: fase própria sorteada com r.
+ * 500 ms (até 09/12 à noite, 450 = o menor visto): média de (corpo a corpo − nascimento − 700·id) mód 2 s em 4 gravações = 506–530 ms,
+ * a mesma medida que dá 506–534 ms para a 1ª magia da party depois da onda (que o motor põe em 400–600, média 500) — os dois relógios
+ * partem do mesmo instante. */
+const ATRASO_1A_ROLAGEM = 500;
 function primeirasRolagens(c, fase0, r) {
-    return c.ataques.map((a) => 450 + (a.intervalo === 2000 ? (fase0 + 300 * a.idx) % 2000 : Math.floor((r ? r() : 0) * a.intervalo)));
+    return c.ataques.map((a) => ATRASO_1A_ROLAGEM + (a.intervalo === 2000 ? (fase0 + 300 * a.idx) % 2000 : Math.floor((r ? r() : 0) * a.intervalo)));
 }
 
 /* ===================================================================== buffs próprios */
@@ -399,28 +405,39 @@ function simular(entrada) {
         let lista;
         if (e.ondasFixas && e.ondasFixas.length) {
             /* repetição: a sequência de ondas de uma gravação (composição, ordem dos ids e casas), em ciclo */
-            lista = e.ondasFixas[ondaFixa++ % e.ondasFixas.length].map((c) => ({ nome: c.nome, pos: c.pos.slice() }));
+            lista = e.ondasFixas[ondaFixa++ % e.ondasFixas.length].map((c) => ({ nome: c.nome, pos: c.pos.slice(), idReal: c.id }));
         } else {
             const n = Math.min(8, uni(faixaLure.min, faixaLure.max));
             const casas = VIZINHAS.slice();
             for (let i = casas.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [casas[i], casas[j]] = [casas[j], casas[i]]; }
             lista = composicao(n).map((nome, k) => ({ nome, pos: casas[k] }));
         }
-        vivos = lista.map(({ nome, pos }) => {
+        vivos = lista.map(({ nome, pos, idReal }) => {
             const c = criatura(nome, selo.resilientesPct);
             const mon = Object.assign({}, c.base);
             J.passarTempo(mon, 0);
-            /* relógios dos ataques (G, 4 gravações, 11 espécies, ~3.000 lançamentos): a criatura tem UMA fase sorteada (o corpo a
-             * corpo rola 0,45–2,45 s após nascer, uniforme) e o ataque k da lista dela rola SEMPRE 300·k ms depois do corpo a corpo
+            /* relógios dos ataques (G, 4 gravações, 11 espécies, ~3.000 lançamentos): a criatura tem UMA fase (o corpo a corpo rola
+             * 0,5–2,5 s após nascer) e o ataque k da lista dela rola SEMPRE 300·k ms depois do corpo a corpo
              * (mód 2 s), na ordem da wiki (os ataques sem dano, como speed/firefield, também ocupam posição; os do Canary que o
              * Tibidle tem vêm depois). Ex.: Juggernaut combat +300, largeredring +600, speed +900; Demon manadrain +300, fogo +600,
              * firefield +900, energia +1.200, gfbfisico +1.500; Undead Dragon lifedrain da linha +1.800, logo depois da terra da
              * linha (+1.500): os dois feixes saem juntos. Antes (até 09/12) cada ataque tinha fase própria independente — mesma taxa,
-             * mas rajadas da mesma criatura mais raras. Fases das criaturas entre si: independentes (G: uniformes dentro da onda).
-             * Com tudo no mesmo tique, 5 Reality Reavers matavam o Knight do Zao 6×/h (real: 0). As curas: fase própria. */
-            const proxAt = primeirasRolagens(c, Math.floor(r() * 2000), r).map((x) => t + x);
-            const fase = (iv) => t + 450 + Math.floor(r() * (iv || 2000));
-            return { id: proxId++, nome, c, mon, hp: c.base.maxHp, maxHp: c.base.maxHp, pos, prox: proxAt, proxCura: c.curas.map((h) => fase(h.intervalo)) };
+             * mas rajadas da mesma criatura mais raras. Com tudo no mesmo tique, 5 Reality Reavers matavam o Knight do Zao 6×/h
+             * (real: 0). As curas: fase própria.
+             * FASE PELO ID (medido 09/12 à noite): a fase NÃO é sorteada — o corpo a corpo da criatura de id N rola (700·N mód 2 s) depois
+             * dos 500 ms. Em 6 gravações (sn-l4, sn-l2-pepsi, zao-l4, draken-l4, energy-l4, salt-morte; ~950 criaturas) a diferença
+             * de fase entre ids consecutivos da mesma onda tem mediana 700 ms (p10–p90 651–765, o resto é o quadro de ~150 ms), com id
+             * pulado vale 2×700 ≡ 1.400, 3×700 ≡ 100, 4×700 ≡ 800; e (fase − 700·id) mód 2 s fica em 300–700 ms em 100 % das criaturas
+             * (uniforme seria 20 %). Consequência: dentro da onda as criaturas ficam em grade de 100 ms (|Δfase| só em ~0–200 e
+             * 500–800 ms) e certas combinações caem sempre juntas (ex. sn-l4 150 s: gfbfisico do Demon 819, terra do Undead Dragon 822
+             * e fogo do Angry Demon 821 no mesmo quadro, lifedrain do 822 +300 e largeredring do Juggernaut 824 +450 — o vale de 5 %
+             * do Feiticeiro). Até aqui (09/12) a fase era sorteada por criatura; faseCriatura: 'sorteio' volta ao modo antigo. */
+            const id = proxId++;
+            /* na repetição de uma gravação usa o id do jogo (mesma fase da onda real, com os ids pulados); senão, o id do motor */
+            const fase0 = e.faseCriatura === 'sorteio' ? Math.floor(r() * 2000) : (700 * (idReal != null ? idReal : id)) % 2000;
+            const proxAt = primeirasRolagens(c, fase0, r).map((x) => t + x);
+            const fase = (iv) => t + ATRASO_1A_ROLAGEM + Math.floor(r() * (iv || 2000));
+            return { id, nome, c, mon, hp: c.base.maxHp, maxHp: c.base.maxHp, pos, prox: proxAt, proxCura: c.curas.map((h) => fase(h.intervalo)) };
         });
         nascOnda = t;
         S.ondas++;
@@ -526,9 +543,11 @@ function simular(entrada) {
             ferir(p, c, d, tipo);
         }
     }
+    const logCura = e.registrarCuras ? [] : null; /* [ms, quem cura, alvo, nome, vida do alvo antes e depois (fração)] (análise das curas) */
     function curar(p, alvoP, v, nome, quem) {
         if (alvoP.hp <= 0) return 0;
         const real = Math.max(0, Math.min(v, alvoP.vm.maxHp - alvoP.hp));
+        if (logCura) logCura.push([t, quem.i, alvoP.i, nome, alvoP.hp / alvoP.vm.maxHp, (alvoP.hp + real) / alvoP.vm.maxHp]);
         alvoP.hp += real;
         const s = S.membros[quem.i];
         s.curas[nome] = s.curas[nome] || { n: 0, total: 0 };
@@ -614,7 +633,7 @@ function simular(entrada) {
         S.ouro.pocoes += pt.custo * (r() * 100 < selo.sedentosPct ? 2 : 1);
     }
     let healParty = null;
-    const logDano = e.registrarDano ? P.map(() => []) : null; /* [ms, dano na vida] por membro (análise de rajadas) */
+    const logDano = e.registrarDano ? P.map(() => []) : null; /* [ms, dano na vida, 'criatura|ataque/tipo', id, vida depois] por membro (análise de rajadas) */
 
     /* ---------------------------------------------------------------- criaturas agem */
     function contarAtaque(c, at, p, d) {
@@ -632,7 +651,7 @@ function simular(entrada) {
         if (at.type === 'COMBAT_MANADRAIN') { p.mana = Math.max(0, p.mana - d); return; }
         let vida = d;
         if ((p.buffs['Magic Shield'] || 0) > t) { const abs = Math.min(p.mana, d); p.mana -= abs; vida = d - abs; s.absorvidoMana += abs; }
-        if (logDano) logDano[p.i].push([t, vida]);
+        if (logDano) logDano[p.i].push([t, vida, c.nome + '|' + at.nome + '/' + at.type.replace(/^COMBAT_|DAMAGE$/g, ''), c.id, Math.max(0, p.hp - vida)]);
         if (vida > 0) {
             p.hp -= vida;
             s.danoTomado[at.type] = (s.danoTomado[at.type] || 0) + vida;
@@ -745,6 +764,7 @@ function simular(entrada) {
     const res = resumo(S, t, { cac, lure, xpPct, lootPreyPct, selo, P, fatorRisco: e.fatorRisco == null ? FATOR_RISCO : e.fatorRisco });
     res.partyDetalhe = detalhe;
     if (logDano) res.logDano = logDano;
+    if (logCura) res.logCura = logCura;
     return res;
 }
 
@@ -758,7 +778,13 @@ function simular(entrada) {
  *   - todas, repartindo o tempo entre a lure final e a anterior pelos abates/h: 9 × 5,39 = 1,67 (tudo na lure final: 0,50).
  * FATOR_RISCO = 2 (o 1,67–1,92 arredondado para cima). Onde o risco é baixo (perto do filtro de 1/24 h) o Histórico sugere viés
  * MAIOR (5×, só 3 mortes): para o filtro use riscoAjustado.mortesHSup95 (limite superior de 95 % de Poisson — com 0 mortes ele
- * só fica ≤ 1/24 h depois de 72 h × fator simuladas) e olhe quaseMortesH. Diário: docs/plans/2026-12-09-simulador-progresso.md. */
+ * só fica ≤ 1/24 h depois de 72 h × fator simuladas) e olhe quaseMortesH. Diário: docs/plans/2026-12-09-simulador-progresso.md.
+ * Remedido em 09/12 à noite com 3× mais horas simuladas (lure 2: 240 h por config.; lures 3–4: 72 h), depois da fase pelo id e da
+ * composição nova da lure 2: 9 mortes reais × 4,11 esperadas = 2,19 (motor antigo, mesmas horas: 9 × 4,71 = 1,91; a rodada curta de
+ * 80 h dava 1,67 — a diferença é sorte do motor: as configs. da lure 2 têm 5–23 mortes em 240 h). Por lure: lure 2 3 × 0,33 (9×,
+ * IC 95 % ~2–27×), lures 3–4 6 × 3,78 (1,6×). Nenhuma causa mecânica achada (regras de cura, chance, dano, rajadas e geometria
+ * conferem; em aberto: a fila de trás apanha ~6 % a mais no real e a poção Supreme do Knight não aparece nas 4 mortes dele — ver o
+ * diário), então o fator fica em 2: a razão nova (2,19, IC 95 % ~1,0–4,2 com 9 mortes) não se distingue dele. */
 const FATOR_RISCO = 2;
 /* limite superior de 95 % (unilateral) de uma taxa de Poisson com k eventos em h horas (Wilson–Hilferty; k = 0 → 3,0/h) */
 function poissonSup95(k, h) {

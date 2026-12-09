@@ -102,17 +102,38 @@ teste('Blood Rage: +15 % de dano recebido e defesa desligada (jogo.selfModsDe ac
     assert.strictEqual(C.fichaCorrigida(k, {}).selfMods.dmgReceivedPct, 115);
 });
 
-teste('relógios das criaturas: o ataque k da lista rola 300·k ms depois do corpo a corpo (mód 2 s), 1ª vez 0,45–2,45 s após nascer', () => {
+teste('relógios das criaturas: o ataque k da lista rola 300·k ms depois do corpo a corpo (mód 2 s), 1ª vez 0,5–2,5 s após nascer', () => {
     /* G (4 gravações, 11 espécies): Juggernaut combat +300, largeredring +600; Demon manadrain +300, fogo +600, energia +1.200,
      * gfbfisico +1.500 — firefield (sem dano, idx 3) também ocupa a posição */
     const jug = C.criatura('Juggernaut');
     assert.deepStrictEqual(jug.ataques.map((a) => a.idx), [0, 1, 2]);
-    assert.deepStrictEqual(C.primeirasRolagens(jug, 100), [550, 850, 1150]);
-    assert.deepStrictEqual(C.primeirasRolagens(jug, 1900), [2350, 650, 950]);
+    assert.deepStrictEqual(C.primeirasRolagens(jug, 100), [600, 900, 1200]);
+    assert.deepStrictEqual(C.primeirasRolagens(jug, 1900), [2400, 700, 1000]);
     const dem = C.criatura('Demon');
     assert.deepStrictEqual(dem.ataques.map((a) => a.nome + a.idx), ['melee0', 'combat1', 'combat2', 'combat4', 'gfbfisico5']);
-    assert.deepStrictEqual(C.primeirasRolagens(dem, 0), [450, 750, 1050, 1650, 1950]);
-    for (let f = 0; f < 2000; f += 137) for (const x of C.primeirasRolagens(dem, f)) assert.ok(x >= 450 && x < 2450);
+    assert.deepStrictEqual(C.primeirasRolagens(dem, 0), [500, 800, 1100, 1700, 2000]);
+    for (let f = 0; f < 2000; f += 137) for (const x of C.primeirasRolagens(dem, f)) assert.ok(x >= 500 && x < 2500);
+});
+
+teste('fase pelo id: o corpo a corpo da criatura de id N rola 500 + (700·N mód 2 s) ms após nascer (G 6 gravações, ~950 criaturas)', () => {
+    /* uma onda de 8 Juggernauts: a criatura k (ids 1..8 no motor) dá o 1º golpe corpo a corpo em 500 + 700·k mód 2000 —
+     * 1.200, 1.900, 600, 1.300, 2.000, 700, 1.400, 2.100 ms (a 1ª onda nasce em t = 0). Conferido pelo registro de dano (o corpo a
+     * corpo do Juggernaut tem chance 100; só some do registro quando o escudo bloqueia tudo) */
+    const ent = { party: partyTeste(), cacadaId: 222, lure: 4, duracaoMs: 2500, semente: 3, registrarDano: true,
+        ondasFixas: [[[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].map((pos) => ({ nome: 'Juggernaut', pos }))] };
+    const r = C.simular(ent);
+    const prim = {};
+    for (const [t, , qual, id] of r.logDano[0]) if (/\|melee\//.test(qual) && prim[id] == null) prim[id] = t;
+    for (const [id, t] of Object.entries(prim)) assert.strictEqual(t, 500 + (700 * id) % 2000, 'id ' + id + ' ' + t);
+    assert.ok(Object.keys(prim).length >= 6, JSON.stringify(prim));
+    /* com os ids do jogo (repetição de gravação), a fase segue o id real: 819 → 700·819 mód 2000 = 1.300 */
+    const r2 = C.simular(Object.assign({}, ent, { ondasFixas: [[{ nome: 'Juggernaut', pos: [1, 0], id: 819 }]] }));
+    const t2 = r2.logDano[0].find((x) => /\|melee\//.test(x[2]));
+    assert.ok(t2 && t2[0] === 500 + 1300, JSON.stringify(t2));
+    /* faseCriatura: 'sorteio' devolve o modo antigo (fase sorteada) */
+    const r3 = C.simular(Object.assign({}, ent, { faseCriatura: 'sorteio' }));
+    const p3 = {}; for (const [t, , qual, id] of r3.logDano[0]) if (/\|melee\//.test(qual) && p3[id] == null) p3[id] = t;
+    assert.ok(Object.entries(p3).some(([id, t]) => t !== 500 + (700 * id) % 2000), JSON.stringify(p3));
 });
 
 teste('risco: bruto, ajustado (× FATOR_RISCO) e limite superior de 95 % de Poisson', () => {
@@ -148,6 +169,9 @@ const TOL = {
     /* SN lure 2 com o Pepsi Twist (1º do ranking): abates −0,1 %, xp −1,6 %, ouro 0,0 %, dano K/P/S/D −3,5/−2,8/+5,5/+1,9 %, D poções −2 %.
      * S poções de mana +20 %: no simulado o S se cura 2,6×/min × 1,45 no real (12 curas em 8 min — amostra pequena; em aberto). */
     'sn-l2-pepsi': { psd: 0.12, mana: 0.25 },
+    /* SN lure 2 com o setup Paulo pitzer (noite de 09/12, 10 min): abates −0,3 %, xp −2,5 %, K +0,6 %, P/S/D −7/−9/−12 % (a fila de trás
+     * apanha ~6 % a mais no real também nas sessões longas do Histórico — em aberto, ver o diário de 09/12 noite) → psd 0,15 */
+    'sn-l2-paulo': { psd: 0.15, mana: 0.15 },
     'zao-l4b': { psd: 0.30, mana: 0.25 }, /* 2º bloco: P −19 % e S −21 % de poções de mana (o S gasta mana no Magic Shield: segue o dano
                                              * de P/S/D, que no Zao tem CV 11–13,5 % por janela de 10 min → 2 × CV ≈ 25 %) */
 };

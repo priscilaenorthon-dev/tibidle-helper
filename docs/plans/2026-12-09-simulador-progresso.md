@@ -166,3 +166,73 @@ Plano: `docs/plans/2026-12-09-simulador-de-cacadas.md`. Decisões do dono (09/12
     Fire Portal l1 344k +56k sem quase-morte.
   - Aplicado às ~20:03 (local) pelo helper (Magia › Discord › shadownexus-palawar); frame conferido: kits e poções do post, formação e
     munição do preset.
+- **09/12 noite (agente do risco, 2ª rodada) — por que o motor prevê ~metade das mortes.** Medido em 8 gravações (+ a nova
+  `grav-sn-l2-paulo-09-12.json`, setup Paulo pitzer, 23:19 UTC, entrou no validar como `sn-l2-paulo`, prey K defesa 32 + D dano 36,
+  de 40 s) e nos 19 registros de morte do Histórico (`detalhes[].sessao.morte.logs`: os últimos ~10 s do morto com o tique EXATO do
+  servidor — a melhor fonte de tempo que temos; os quadros da gravação têm ~150 ms).
+  1. **Fase das criaturas sai do id (NOVO no motor).** A diferença de fase do corpo a corpo entre ids consecutivos da mesma onda tem
+     mediana 700 ms (p10–p90 651–765 em sn-l4, 662–747 pepsi, 661–736 zao, 665–742 draken; id pulado = 1.400/100/800 = k·700 mód 2 s)
+     e (fase − 700·id) mód 2 s cai em 300–700 ms em 100 % de ~950 criaturas (6 gravações). Média de (golpe − nascimento − 700·id) mód 2 s
+     = 506–530 ms, a mesma medida que dá 506–534 ms para a 1ª magia da party → 1ª rolagem em 500 + (700·id mód 2000) ms (era 450 +
+     sorteio). `cacada.js` nascer()/primeirasRolagens (ATRASO_1A_ROLAGEM = 500), opção `faseCriatura: 'sorteio'` volta ao antigo; na
+     repetição de gravação usa o id real (validar guarda `id` nas ondasFixas). Explica, casa a casa, o vale de 5 % do Feiticeiro no sn-l4
+     (150 s: gfbfisico 819 + terra 822 + fogo 821 no mesmo quadro, lifedrain 822 +300, largeredring 824 +450 — exatamente a grade
+     700·id + 300·k). Efeito no risco médio: pequeno (rajadas e mergulhos quase iguais aos do sorteio — a grade é estruturada, mas em
+     média tão "junta" quanto fases independentes).
+  2. **Composição da lure 2** remedida com 69 ondas (sn + pepsi + paulo + noite): nº de Angry Demon 0/1/2/3 = 7/15/26/21 (era 3/5/5/7
+     de 20). Demon em 61 % das ondas (era 64 %).
+  3. **Regras de cura conferidas — o motor já estava certo (nada mudou):** reação = 1 tique (morte: golpe −2.014 → cura −1.914;
+     −1.010 → −909; −2.007 → −1.907; −4.011 → −3.910); gatilho respeitado (Mass Healing: menor vida no círculo ≤ gatilho em 131/131;
+     UH/poção só ≤ gatilho); MH sai no 1º quadro em que pode (33/33, ~150 ms); a fila NÃO trava na 1ª cura em recarga (35/35 Heal Friend
+     com o MH — slot anterior, gatilho atingido — em recarga própria); poção de vida sai com o grupo de cura ocupado (5/12 pepsi, 14/14
+     zao); poção de vida tem prioridade sobre a de mana (0 de 6.876 poções de mana bebidas com a vida ≤ gatilho da de vida); não há
+     exaustão entre magia de ataque e cura (36 curas no MESMO quadro de um ataque do mesmo membro em sn-l4 + pepsi); as mortes do Druida
+     do Histórico (12-08 13:36, 12-07 19:03, 12-09 01:06) se explicam pelas mesmas regras: o grupo de cura dele preso no Heal Friend do
+     Knight e o descanso da poção preso numa poção de mana bebida logo antes, enquanto 3–4 golpes caem em 1–2 s.
+  4. **Chance e dano das criaturas:** lançamentos reais / chance da wiki somando as 5 gravações do SN = 2.026 / 2.106 = 0,96 (Angry Demon
+     fogo 1,05 ± 0,06, Fury 1,2 ± 0,2, Undead Dragon terra 0,80 ± 0,07, gfbfisico 0,95 ± 0,04); dano médio por golpe igual (S 194 × 195,
+     gfbfisico 317–345 × 337); casas de nascimento uniformes nas 9 gravações. Hipótese "chance acima da wiki" rejeitada.
+  5. **Rajadas:** a 1ª comparação (janela de 2,0 s) dava 2–3× mais rajadas grandes no real — ARTEFATO: no quadro, dois golpes da mesma
+     criatura saem 1,90–1,98 s um do outro (jitter de ~150 ms; nos registros de morte o intervalo é 1.902–2.009 ms, média 2 s), e caem na
+     mesma janela; no motor são 2.000 exatos. Com 2,1 s / 3 s / 1,9 s nos dois: sn-l4 S ≥ 70 % da vida em 2,1 s 147 × 143/h, D 106 × 119/h;
+     paulo e pepsi também batem. Golpes/h e dano médio iguais.
+  6. **Curas a mais no Feiticeiro (pepsi): não é regra, é a amostra.** Na paulo (10 min, mesmo tipo de barra) S Ultimate Healing real
+     1,80/min × sim 1,80; poção de vida do S real 0,60/min × sim 0,32 (sentido contrário ao da pepsi). Na pepsi o motor deixa o S cair de
+     70–80 % para ≤ 70 % mais vezes antes do Mass Healing (MH no S a 70–80 %: real 202/h × sim 140/h; UH do S 87 × 166/h) — 12 UH reais
+     contra 21,6 esperadas (p ≈ 0,02); juntando pepsi + paulo, 30 × 39,5. As 5 h reais (S 0,61 poção/min) continuam abaixo do simulado
+     (0,81 → 0,73 com a fase pelo id). Vida mínima do Druida na pepsi (real 53 % × sim 44 %) e na paulo (47 × 50 %): ruído.
+  7. **O que sobra (em aberto, com número):**
+     a) **fila de trás apanha ~6 % a mais no real nas sessões longas** do Histórico refeitas (12-08 02:34, 11 h, lure 2: P 213k × 200k,
+        S 175k × 165k, D 178k × 167k/h; 12-07 14:10 lure 3: P −6 %, S −6 %) e na paulo (−8/−9/−12 %); o Knight bate (±2 %). Chance,
+        dano por golpe, geometria e casas de nascimento conferem; não achei a causa. Para a morte do Druida (cauda), 6 % de dano é muito.
+     b) **Poção do Knight ausente nas mortes:** nas 4 mortes do Knight com Supreme Health Potion na barra (12-07 02:48, 12-07 14:10,
+        12-08 01:28, 12-08 18:49) a poção NÃO aparece nos últimos 10 s, com o Knight ≤ 40 % por 2,3 s (01:28) e 1,5 s (18:49) seguidos
+        — impossível pelas regras medidas (nas gravações a poção sai em ≤ 0,9 s, a Supreme do sn-l4 em 131–148 ms). Nas mortes de Knight
+        com Great/Ultimate Health Potion (Zao 12-01, SN 11-30) a poção aparece. Sensibilidade: sem a poção do Knight, o motor vai de 8
+        para 79 mortes em 24 h na config. de 12-08 18:49 (lure 3) — é a alavanca mais forte que achei, mas sem regra medida não mexi.
+        Teste sugerido: gravar o Knight ≤ 40 % com Supreme em lure 3 e ver se a poção sai.
+     c) **Reconstrução do Histórico:** a formação das sessões de 07–08/12 não está no Histórico (o motor usa a do sn-l4); a sessão de
+        12-07 02:48 tem o Druida com 155k de dano/h × 240k simulado e poção 0,05 × 0,55/min → formação diferente. E o motor com 80 h por
+        config. da lure 2 dá 0–7 mortes: as "esperadas" da lure 2 variam ±50 % só de sorte (rodada antiga 0,56; com a fase pelo id 0,2).
+  8. **Mergulhos nas gravações** (episódios de vida < X %, reabre acima de X+20 %; real × esperado pelo motor nas mesmas ondas):
+     < 40 %: 27 × ~23,5; < 30 %: 8 × ~5,4; < 20 %: 3 × ~1,2; < 10 %: 2 × ~0,2 — quanto mais fundo, maior a razão (cauda gorda no real,
+     mas amostra de 10 min por gravação). Igual com fase sorteada ou pelo id.
+  9. **Antes × depois** (validar.js, 8 sementes × 1 h repetindo as ondas; "antes" = motor do commit 21a52c2):
+     | gravação | abates/h | xp/h | gasto/h | dano K / P / S / D | curas/min S (real) | poção de vida S/min (real) | percentil vida mín. K/P/S/D |
+     |---|---|---|---|---|---|---|---|
+     | sn-l2-pepsi antes | −0,3 % | −1,7 % | −0,3 % | −3,1/−4,3/+3,8/+0,5 % | 2,60 (1,45) | 0,81 (0,84; 5 h: 0,61) | 50/73/43/88 |
+     | sn-l2-pepsi depois | −0,6 % | −2,0 % | −0,4 % | −3,1/−5,1/+3,6/+0,4 % | 2,62 | 0,73 | 57/65/43/93 |
+     | sn-l2-paulo antes | −0,3 % | −2,5 % | −1,5 % | +1,0/−7,4/−9,9/−12,7 % | 1,74 (1,81) | 0,36 (0,60) | 100/23/8/39 |
+     | sn-l2-paulo depois | −0,3 % | −2,7 % | −1,5 % | +0,6/−7,6/−9,0/−12,5 % | 1,80 | 0,32 | 98/35/4/42 |
+     | sn-l4 antes | +1,6 % | +1,5 % | −3,5 % | +0,1/−3,3/−4,9/−3,3 % | 11,5 (12,0) | — | 38/5/0/10 |
+     | sn-l4 depois | +1,6 % | +1,5 % | −3,3 % | +0,3/−2,6/−3,9/−2,5 % | 11,6 | — | 34/10/0/13 |
+     Salt Caves (morte real do Druida aos 174 s; 8 × 1 h): 24,0 → 21,3 mortes/h bruto, Druida 99 → 62 de 192 → 170 (largeicering 52 → 31);
+     segue "risco alto, mesma causa". As outras gravações ficam dentro das tolerâncias (cacada.test 45 ok, 8 gravações). Histórico
+     (horas {2: 120, 3: 36, 4: 36} × 2 sementes): antes 9 × 4,71 = **1,91**, depois 9 × 4,11 = **2,19** (rodada curta de 80 h, a do
+     teste: antes 1,67, depois 2,11). **FATOR_RISCO continua 2** (causa não achada; a razão nova não se distingue de 2).
+  - Testes: cacada.test 45 ok (novo: "fase pelo id" + 4 da sn-l2-paulo, tolerância P/S/D 15 %), consultas 10, itens 13, jogo 16,
+    ferramentas 10. Ferramentas de análise usadas (fora do repo, no scratchpad): rajadas por janela, composição das rajadas, curas por
+    faixa de vida, intervalos entre curas, oportunidades de MH/HF, poção × grupo de cura, poção de mana × gatilho de vida, mergulhos,
+    chance real × wiki, sessões do Histórico refeitas com poções e dano por membro. Opções novas no motor para análise:
+    `registrarDano` agora traz [ms, dano, criatura|ataque/tipo, id, vida depois]; `registrarCuras` → `logCura` [ms, quem, alvo, nome,
+    vida antes, vida depois]; validar aceita `EXTRA='{"faseCriatura":"sorteio"}'` (regras em A/B).

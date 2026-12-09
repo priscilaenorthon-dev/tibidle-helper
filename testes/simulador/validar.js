@@ -26,6 +26,9 @@ const BESTIARIO_XUNDA_09_12 = { maxHealth: 26, maxMana: 74, capacity: 338, armor
  * Até 526 s o Knight tinha dano 28 %; depois, defesa 32 % (travado). Paladino xp 4 %, Sorcerer loot 1 %, Druida dano 36 %. */
 const PREY_SN_ANTES = { KNIGHT: { type: 'damage', percent: 28 }, PALADIN: { type: 'xp', percent: 4 }, SORCERER: { type: 'loot', percent: 1 }, DRUID: { type: 'damage', percent: 36 } };
 const PREY_SN_DEPOIS = Object.assign({}, PREY_SN_ANTES, { KNIGHT: { type: 'defense', percent: 32 } });
+/* prey da noite de 09/12 (gravação sn-l2-paulo, 23:19 UTC): K defesa 32 % e D dano 36 %, os dois da caçada 222; P e S sem prey (o xp 4 %
+ * do Paladino já tinha acabado) */
+const PREY_SN_NOITE = { KNIGHT: { type: 'defense', percent: 32 }, DRUID: { type: 'damage', percent: 36 } };
 const PREY_TROCA_UTC = '2026-12-09T04:15:20Z'; /* início da gravação sn (04:06:35 UTC) + 526 s */
 /* XP: floor(xp × 1,10) em Draken/Zao (sem prey) e × 1,14 no Shadow Nexus (+4 % do prey de xp do Paladino) — kill.xp das gravações */
 const XP_BASE_PCT = 10;
@@ -54,6 +57,8 @@ const GRAVACOES = {
     'energy-l4': { arquivo: 'grav-energy-l4-09-12.json', lure: 4, de: 0, ate: Infinity, prey: null, nota: 'Energy Portal (225) Extremo, setup do Cesanasz (SN) em uso; 7 gear wheels em 360 abates (esperado 8,0)' },
     /* de 200 s: o Magic Shield do setup anterior (Energy Portal) seguiu ativo no Druida até ~170 s (30 golpes no escudo, nenhum depois) */
     'sn-l2-pepsi': { arquivo: 'grav-sn-l2-pepsi-09-12.json', lure: 2, de: 200000, ate: Infinity, prey: PREY_SN_DEPOIS, nota: 'Médio (lure 2), setup Pepsi Twist 239 — 1º do ranking seguro do simulador; 200 s–12 min, sem morte' },
+    /* setup Paulo pitzer trocado às 23:19:22 UTC; a gravação começa 23:19:54 e a 1ª onda vem aos 17,6 s — de 40 s para tirar o efeito da troca */
+    'sn-l2-paulo': { arquivo: 'grav-sn-l2-paulo-09-12.json', lure: 2, de: 40000, ate: Infinity, prey: PREY_SN_NOITE, nota: 'Médio (lure 2), setup Paulo pitzer (mural), noite de 09/12; 40 s–11 min, sem morte' },
     /* só risco: 174 s até a MORTE do Druida (Bashmu, largeicering de energia ~1.200) — curta demais para xp/h e dano/h */
     'salt-morte': { arquivo: 'grav-salt-morte-09-12.json', lure: 1, de: 0, ate: Infinity, prey: null, soRisco: true, nota: 'Salt Caves (250), setup Northon do helper; morte do Druida aos 174 s' },
 };
@@ -111,7 +116,7 @@ function medirReal(nome) {
             /* Intense Recovery chega como `cast` sem alvo (e depois heal_tick): conta como cura lançada, como no simulador */
             if (e.kind === 'cast' && (e.name === 'Intense Recovery' || e.name === 'Recovery')) { m[e.who].curas++; m[e.who].heals[e.name] = (m[e.who].heals[e.name] || 0) + 1; }
         }
-        if (cur && !cur.criaturas && f.st.active && f.st.active.length) cur.criaturas = f.st.active.slice().sort((a, b) => a.id - b.id).map((a) => ({ nome: a.name, pos: a.pos }));
+        if (cur && !cur.criaturas && f.st.active && f.st.active.length) cur.criaturas = f.st.active.slice().sort((a, b) => a.id - b.id).map((a) => ({ nome: a.name, pos: a.pos, id: a.id })); /* id: fase do relógio (cacada.js) */
         if (cur && medir && f.st.party) f.st.party.forEach((p, i) => { m[i].vidaMinPct = Math.min(m[i].vidaMinPct, p.hp / p.maxHp); });
     }
     /* ciclos completos: da 1ª onda da janela até o nascimento da última (cuja onda ainda pode estar incompleta) */
@@ -156,6 +161,7 @@ function validar(nome, opcoes) {
     /* repete as ondas da gravação (composição, ordem e casas): a sorte das posições sai da comparação (o Demon ao norte/sul do
      * Knight acerta o gfbfisico nos 3 de trás; na gravação SN l4 ele nasceu lá em 9 de 21 ondas, contra 25 % esperado) */
     if (o.repetirOndas !== false) ent.ondasFixas = real.ondasFixas;
+    Object.assign(ent, o.extra || {}); /* regras do motor em teste A/B (ex.: {faseCriatura: 'sorteio'}) */
     ent.janelaMinMs = real.horas * 3600e3;
     const { estatisticas: e, rodadas } = C.lote(Object.assign({}, ent, { sementes: o.sementes || 8, duracaoMs: (o.horas || 1) * 3600e3, semente: o.semente || 1 }));
     const avgM = (i, f) => rodadas.reduce((a, r) => a + f(r.membros[i]), 0) / rodadas.length;
@@ -277,8 +283,8 @@ if (require.main === module) {
     const nomes = process.argv.slice(2).filter((x) => GRAVACOES[x]);
     for (const n of nomes.length ? nomes : Object.keys(GRAVACOES).filter((k) => !GRAVACOES[k].soRisco)) {
         if (!fs.existsSync(path.join(DIR, GRAVACOES[n].arquivo))) { console.log(n + ': gravação ausente — pulada'); continue; }
-        imprimir(validar(n, { sementes: +(process.env.SEMENTES || 8), horas: +(process.env.HORAS || 1), repetirOndas: process.env.SORTEAR !== '1' }));
+        imprimir(validar(n, { sementes: +(process.env.SEMENTES || 8), horas: +(process.env.HORAS || 1), repetirOndas: process.env.SORTEAR !== '1', extra: process.env.EXTRA ? JSON.parse(process.env.EXTRA) : null }));
     }
 }
 
-module.exports = { validar, historico, medirReal, lerGravacao, entradaSim, imprimir, GRAVACOES, BESTIARIO_XUNDA_09_12, PREY_SN_ANTES, PREY_SN_DEPOIS, KIT_SN_ANTIGO };
+module.exports = { validar, historico, medirReal, lerGravacao, entradaSim, imprimir, GRAVACOES, BESTIARIO_XUNDA_09_12, PREY_SN_ANTES, PREY_SN_DEPOIS, PREY_SN_NOITE, KIT_SN_ANTIGO };

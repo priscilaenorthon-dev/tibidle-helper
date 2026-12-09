@@ -27,7 +27,7 @@ Uma caçada é segura quando o limite de 95 % de `riscoAjustado` (as mortes simu
 1. uma triagem curta;
 2. uma confirmação longa só nas combinações do topo.
 
-O fator 2 vem do Histórico real: houve 9 mortes em 23,8 h, e o motor previu 5,4 nas mesmas condições.
+O fator 2 vem do Histórico real: houve 9 mortes em 23,8 h, e o motor previu 4,1–5,4 nas mesmas condições (razão 1,7–2,2, conforme as horas simuladas; remedido em 09/12 à noite). A causa não foi achada; o diário lista o que foi conferido e o que ficou em aberto.
 
 ## Arquivos
 
