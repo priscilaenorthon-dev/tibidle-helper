@@ -149,16 +149,30 @@ t('2.61.0: baú longe, no meio da multidão e com boss vivo — o alvo é o baú
     const d = A.svDecidir(st, {}, A.SV_CFG);
     assert.strictEqual(d[0], 1, 'anda em direção ao baú');
 });
-t('2.61.0: com as 4 magias em U, não caça boss e se afasta dele', () => {
+t('2.61.0 (desligada na 2.75.0): com cacarSemUlt false e as 4 magias em U, não caça boss e se afasta dele', () => {
+    const V = Object.assign({}, A.SV_CFG, { cacarSemUlt: false, bossPrimeiro: false });
     const mags = ['Front Sweep', 'Inflict Wound', 'Brutal Strike', 'Whirlwind Throw'].map(nome => ({ nome, nivel: 8, evoluiu: true }));
     const pass = ['Haste', 'Recovery', 'Recarga', 'Ímã'].map(nome => ({ nome, nivel: 3 }));
     const st = estado({ bichos: [bicho(1, 2, 0, { ehBoss: true })], baralho: { magias: mags, passivas: pass, oferta: [] } });
-    const a = A.svEscolherAlvo(st, A.SV_CFG);
+    const a = A.svEscolherAlvo(st, V);
     assert.ok(!a || a.tipo !== 'boss', 'sem ultimate a ganhar, boss não é alvo');
-    const d = A.svDecidir(st, {}, A.SV_CFG);
+    const d = A.svDecidir(st, {}, V);
     assert.ok(d[0] <= 0, 'não anda para o lado do boss');
     const falta = estado({ bichos: [bicho(1, 2, 0, { ehBoss: true })], baralho: { magias: mags.map((m, i) => i ? m : Object.assign({}, m, { evoluiu: false })), passivas: pass, oferta: [] } });
-    assert.strictEqual(A.svEscolherAlvo(falta, A.SV_CFG).tipo, 'boss', 'ainda falta U: caça');
+    assert.strictEqual(A.svEscolherAlvo(falta, V).tipo, 'boss', 'ainda falta U: caça');
+});
+t('2.75.0 (dono, 08/12): prioridade é matar todo boss — build cheia, orbe perto e multidão do outro lado não desviam; baú e vida baixa sim', () => {
+    const mags = ['Front Sweep', 'Inflict Wound', 'Brutal Strike', 'Whirlwind Throw'].map(nome => ({ nome, nivel: 8, evoluiu: true }));
+    const baralho = { magias: mags, passivas: ['Haste', 'Recovery', 'Recarga', 'Ímã'].map(nome => ({ nome, nivel: 5 })), oferta: [] };
+    const bichos = [bicho(1, 10, 0, { ehBoss: true, hp: 9000 })]; for (let k = 0; k < 8; k++) bichos.push(bicho(10 + k, -3 - (k % 3), -2 + (k % 5)));
+    const monta = (o) => estado(Object.assign({ baralho, bichos, itens: [{ id: 2, tipo: 'orbe', x: -4, y: 3 }] }, o));
+    assert.strictEqual(A.svEscolherAlvo(monta(), A.SV_CFG).tipo, 'boss', 'o boss passa na frente do orbe');
+    for (const T of [60000, 400000]) assert.strictEqual(A.svDecidir(monta({ tempoMs: T }), {}, A.SV_CFG)[0], 1, 'anda para o boss aos ' + T / 1000 + ' s, sem a moagem puxar de volta');
+    assert.strictEqual(A.svEscolherAlvo(monta({ itens: [{ id: 3, tipo: 'bau', x: -9, y: 0 }] }), A.SV_CFG).tipo, 'bau', 'o baú continua na frente');
+    const fraco = monta({ knight: { x: 0, y: 0, hp: 350, maxHp: 1000 } });
+    const a = A.svEscolherAlvo(fraco, A.SV_CFG); assert.ok(!a || a.tipo !== 'boss', 'com 35 % de vida não vai ao boss');
+    const colado = monta({ knight: { x: 0, y: 0, hp: 350, maxHp: 1000 }, bichos: [bicho(1, 2, 0, { ehBoss: true })], itens: [] });
+    assert.ok(A.svDecidir(colado, {}, A.SV_CFG)[0] <= 0, 'com 35 % de vida e o boss perto, recua');
 });
 t('2.62.0: troca de cartas só quando a melhor da oferta é passiva morta, e no máximo N por partida', () => {
     const mags = ['Front Sweep', 'Inflict Wound', 'Whirlwind Throw', 'Berserk'].map(nome => ({ nome, nivel: 3 }));

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.74.0
+// @version      2.75.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.74.0';
+    const VERSAO = '2.75.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -4436,7 +4436,9 @@
         const cacando = emHunt(), kits = {}, linhas = [];
         let total = 0;
         for (const voc of VOCS) {
-            const atual = configAtiva(voc);
+            /* 2.75.0 — a base (munição, poção "sua") é o PRESET ativo da conta: os perfis antigos ficam parados desde 25/11 (ao vivo em
+             * 08/12, XundaBr: o APLICAR trocou a burst arrow do dono pela arrow que estava guardada lá) */
+            const atual = kitAtivoDaConta(ESTADO_WS.presets, voc) || configAtiva(voc);
             const r = dcConfigDe(s, voc, atual ? normalizarConfig(atual) : null, ctx);
             if (!r.cfg) { log(`  ${voc}: ${r.avisos.join('; ')} — não mexi`, 'erro'); continue; }
             r.avisos.forEach(a => log(`  ${voc}: ${a}`, 'erro'));
@@ -13500,6 +13502,12 @@
         if (typeof c.ammo === 'string' && c.ammo) k.ammo = c.ammo;
         return k;
     }
+    /* 2.75.0 — o kit da vocação no preset ATIVO da conta (null = sem presets ou vocação sem kit) */
+    function kitAtivoDaConta(presets, voc) {
+        if (!presets || !Array.isArray(presets.list) || !presets.list.length) return null;
+        const p = presets.list[presets.active >= 0 && presets.active < presets.list.length ? presets.active : 0];
+        return (p && p.kits && p.kits[voc]) || null;
+    }
     /* formação válida: casas das caixas (x −4..−2 e 2..4, y −1..1), uma por personagem, sem repetir */
     function formacaoValida(f) {
         if (!f || typeof f !== 'object') return false;
@@ -15567,7 +15575,7 @@
         raioPerigo2: 16, raioLonge2: 81, pesoAlvo: 1.2, pesoAlvoVidaBaixa: 0.5, vidaBaixa: 0.35, pesoAviso: 12,
         pesoPerigoAlvo: 0.3, valorFogueira: 25, divCristal: 25,
         pesoMoer: 0.8, raioMoer: 3, vidaMoer: 0.3, densMax: 12,
-        cacarBoss: true, cacarComUlt: true, reservarPar: true, vidaCaca: 0.4, distBoss: 1, pesoBoss: 1.5, medoDoAlvo: 0.1,
+        cacarBoss: true, cacarComUlt: true, reservarPar: true, vidaCaca: 0.4, distBoss: 1, pesoBoss: 3, medoDoAlvo: 0.1,
         /* cartas: ordem das magias preferidas (a passiva de par vem junto); vazio = qualquer uma */
         /* 2.60.0 — as 70 builds de 4 magias no simulador (5 buffs, 12 sementes): Front Sweep está nas 7 melhores; com o Haste primeiro,
          * Front Sweep + Inflict Wound + Brutal Strike + Whirlwind Throw = 131 de média contra 125 da build do 115 (Annihilation no lugar do Brutal) */
@@ -15578,8 +15586,11 @@
         /* 2.60.1 — quando a oferta obriga a pegar passiva sem par: a morte vem na rajada do fim, então vida e defesa antes de xp */
         passivasForcadas: ['Vida máxima', 'Protector', 'Roubo de vida', 'Onda de choque', 'Sabedoria'], cartaEstrita: true,
         saidaMin: 3, pesoSaida: 1,
-        /* 2.61.0 — baú do boss sempre (puxão próprio, sem a moagem); boss só enquanto falta ultimate, depois distância dele */
-        bauSempre: true, pesoBau: 4, cacarSemUlt: false, pesoFogeBoss: 5, distFogeBoss: 4,
+        /* 2.61.0 — baú do boss sempre (puxão próprio, sem a moagem).
+         * 2.75.0 — dono, 08/12: "a automação corre dos boss; prioridade matar todos os boss do mapa" (desfaz a regra de 26/11, que só caçava
+         * enquanto faltava ultimate). Boss vem logo depois do baú; abaixo de vidaCaca (40 %) ainda recua. Simulador com o motor de 08/12
+         * (16 partidas): boss vivo 37 → 28 s sem buff e 30 → 23 s com os 5; mortos 4,3 → 4,6 e 5,8 → 6,2; ameaça igual (121,8 → 123,1; 136,9 → 136,9). */
+        bauSempre: true, pesoBau: 4, cacarSemUlt: true, bossPrimeiro: true, bossPerto: 3, pesoFogeBoss: 5, distFogeBoss: 4,
         /* 2.63.0 — fuga do aviso sem vai-e-volta e sem entrar na horda (simulador, 48 partidas, 5 buffs, 3 trocas: 135,5 → 136,2) */
         fugaFica: 1, fugaHorda: 1, fugaLivres: 3,
         /* 2.65.0 — ao vivo 26/11 (139 aos 15:12, vida 100 % no fim): ~6 de ameaça perdidos até 3:30 porque a cota não enchia.
@@ -15623,7 +15634,7 @@
         return p;
     }
     /* 2.61.0 — ainda há ultimate a ganhar? (magia fora do U com o par na barra ou vaga para ele, ou vaga de magia). Sem isso o baú
-     * do boss só dá nível/limite: com a build cheia, caçar boss é só risco (dono, 26/11: "no nível alto morre tentando matar o boss") */
+     * do boss só dá nível/limite (dono, 26/11: "no nível alto morre tentando matar o boss"). Desde a 2.75.0 só vale com cacarSemUlt: false. */
     function svFaltaUltimate(st) {
         const mags = st.baralho.magias, pass = st.baralho.passivas.map(p => p.nome || p);
         if (mags.length < 4) return true;
@@ -15662,7 +15673,7 @@
         }
         for (const f of st.fogueiras) olhar(f.x, f.y, C.valorFogueira + (hp < 0.6 ? 20 : 0), 'fogueira');
         /* caçar boss (dono, 26/11): um de cada vez, do mais fácil (menos vida restante) ao mais difícil; só com vida boa.
-         * Baú, orbe e caveira por perto continuam na frente. */
+         * O baú vem antes; com bossPrimeiro (2.75.0) o boss passa na frente de orbe e caveira. */
         const pass = st.baralho.passivas.map(p => p.nome || p);
         const ultPronta = st.baralho.magias.some(m => m.nivel >= 8 && !m.evoluiu && pass.includes(SV_PAR[m.nome]));
         /* 2.59.0 (teste) — fim de partida: ir matar o conjurador mais perto (o fogo dele vem de 7 casas) */
@@ -15671,7 +15682,7 @@
             for (const b of st.bichos) if (b.ehConjurador && !b.ehBoss) { const d = Math.max(Math.abs(b.x - K.x), Math.abs(b.y - K.y)); if (d <= dc) { dc = d; cj = b; } }
             if (cj && !(melhor && ['bau', 'orbe'].includes(melhor.tipo) && Math.hypot(melhor.x - K.x, melhor.y - K.y) < 6)) return { x: cj.x, y: cj.y, v: 500, tipo: 'conj', id: cj.id };
         }
-        if ((C.cacarBoss || (C.cacarComUlt && ultPronta)) && hp >= C.vidaCaca && (C.cacarSemUlt || svFaltaUltimate(st)) && !(melhor && ['bau', 'orbe', 'caveira'].includes(melhor.tipo) && Math.hypot(melhor.x - K.x, melhor.y - K.y) < 12)) {
+        if ((C.cacarBoss || (C.cacarComUlt && ultPronta)) && hp >= C.vidaCaca && (C.cacarSemUlt || svFaltaUltimate(st)) && !(!C.bossPrimeiro && melhor && ['bau', 'orbe', 'caveira'].includes(melhor.tipo) && Math.hypot(melhor.x - K.x, melhor.y - K.y) < 12)) {
             const bosses = st.bichos.filter(b => b.ehBoss).sort((a, b) => a.hp - b.hp);
             if (bosses.length) { const b = bosses[0]; return { x: b.x, y: b.y, v: 999, tipo: 'boss', id: b.id }; }
         }
@@ -15787,6 +15798,8 @@
         }
         const baixa = hp < C.vidaBaixa, pesoPerigo = baixa ? 3 : 1, pesoAlvo = baixa ? C.pesoAlvoVidaBaixa : C.pesoAlvo;
         const ocupado = new Set(st.bichos.map(b => b.x + ',' + b.y));
+        /* 2.75.0 — a caminho do boss a moagem da multidão não puxa de volta; colado nele (raio das áreas) volta a valer */
+        const indoAoBoss = !!(C.bossPrimeiro && B.alvo && B.alvo.tipo === 'boss' && Math.max(Math.abs(B.alvo.x - K.x), Math.abs(B.alvo.y - K.y)) > C.bossPerto);
         let melhor = SV_DIRS[0], mn = -Infinity;
         /* 2.59.0 — ficar parado também é opção (antes sempre andava: numa casa segura entre dois avisos, entrava num deles) */
         for (const [dx, dy] of (C.ficar !== false ? [[0, 0], ...SV_DIRS] : SV_DIRS)) {
@@ -15816,7 +15829,7 @@
             }
             /* indo ao baú, a moagem não puxa de volta para a multidão */
             if (reta && (dx || dy)) nota += C.pesoReta * (dx * B.retaDir[0] + dy * B.retaDir[1]) / (Math.hypot(dx, dy) * Math.hypot(B.retaDir[0], B.retaDir[1]));
-            if (C.pesoMoer && hp >= C.vidaMoer && !st.reaper && !reta && !(B.alvo && B.alvo.tipo === 'bau') && !(C.moerAte && agora >= C.moerAte) && !(C.moerAvisos && (st.avisos || []).length >= C.moerAvisos)) {
+            if (C.pesoMoer && hp >= C.vidaMoer && !st.reaper && !reta && !(B.alvo && B.alvo.tipo === 'bau') && !indoAoBoss && !(C.moerAte && agora >= C.moerAte) && !(C.moerAvisos && (st.avisos || []).length >= C.moerAvisos)) {
                 let dens = 0; const r = C.raioMoer;
                 for (const b of st.bichos) if (!b.ehBoss && Math.abs(b.x - x1) <= r && Math.abs(b.y - y1) <= r) dens++;
                 /* 2.65.0 — começo: poucos bichos no mapa e a cota (50 vidas de bicho) leva 47, 26, 18 s por degrau → moer mais forte */
@@ -16822,7 +16835,9 @@
                 return `<div class="tb-eq-nota"><b>Formação do post</b> (entra junto com a barra e fica no preset): ${['DRUID', 'PALADIN', 'SORCERER'].map(v => pt[v] + ' [' + s.formacao[v].join(',') + ']').join(' · ')}</div>`;
             })();
         for (const voc of VOCS) {
-            const atual = configAtiva(voc);
+            /* 2.75.0 — a base (munição, poção "sua") é o PRESET ativo da conta: os perfis antigos ficam parados desde 25/11 (ao vivo em
+             * 08/12, XundaBr: o APLICAR trocou a burst arrow do dono pela arrow que estava guardada lá) */
+            const atual = kitAtivoDaConta(ESTADO_WS.presets, voc) || configAtiva(voc);
             const r = dcConfigDe(s, voc, atual ? normalizarConfig(atual) : null, dcCtx());
             c += `<div style="margin-top:4px"><b>${escHtml(VOC_ROTULO[voc] || voc)}</b>: <span class="tb-eq-nota">${escHtml(dcResumo(s, voc))}</span>` + (r.suas && r.suas.length ? `<div class="tb-mut tb-eq-nota">poção sua, fica: ${escHtml(r.suas.join(' · '))}</div>` : '') + (r.avisos.length ? `<div class="tb-av tb-eq-nota">${r.avisos.map(escHtml).join('<br>')}</div>` : '') + `</div>`;
         }
@@ -24155,7 +24170,7 @@
         } else h += `<div class="tb-mut" style="margin-top:4px">${ARENA.ligado ? 'Abrindo a partida… (sem partida em 90 s, o robô se desliga sozinho)' : 'Robô desligado. ▶ JOGAR COM O ROBÔ começa uma partida e joga; com uma partida já aberta, o botão só liga o robô nela.'}</div>`;
         if (melhor) h += `<div class="tb-mut" style="margin-top:4px">Melhor partida guardada: ameaça <b>${melhor.ameaca}</b> aos ${mmss(melhor.s)} (nível ${melhor.nivel}).</div>`;
         if (ps.length) h += `<h4 style="margin:8px 0 2px">Últimas partidas</h4>` + ps.slice(0, 8).map(p => `<div class="tb-sb-lin" title="${escHtml(p.magias + ' · ' + p.passivas)}"><span class="tb-sb-n">${new Date(p.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ameaça <b>${p.ameaca}</b> aos ${mmss(p.s)} · nv ${p.nivel} · ${p.abates} abates</span></div>`).join('');
-        h += aj('sv-ajuda', 'O robô lê a partida que o próprio jogo simula e aperta as setas e 1-2-3, como você. <b>Prioridades:</b> sair do aviso vermelho (o golpe cai 1 s depois); com vida acima de 30 %, ficar no meio dos bichos (a ameaça — a pontuação — é a inicial + 1 a cada 12 s vivo, desde que o dano encha a cota do nível: moer garante a cota e o xp das cartas); baú, orbe, caveira e fogueira (comida cura 30 %); cristais; boss do mais fácil ao mais difícil. <b>Cartas:</b> 4 magias, e a vaga de passiva fica para o par de cada uma (Facas+Recarga, Aura+Recovery, Groundshaker+Área, Berserk+Blood Rage, Espadas+Haste, Whirlwind+Ímã, Lâminas+Sorte, Annihilation+Crítico): nível 8 com o par vira ultimate no baú do boss. <b>Buffs</b>: marque aqui; antes de cada partida o robô deixa a loja do jogo igual (no simulador, os 5 juntos deram +9 de ameaça média; Velocidade sozinha, +5). Sem ouro para os marcados, o jogo não cobra nada e a partida não começa. O Reaper chega aos 15:00 (fim da partida): o teto é a ameaça inicial + 75. <b>Ameaça inicial</b> (medido 27/11): é sempre o fim de um capítulo da escada (…, 65, 70, 75…), escolhido pela força do Knight: a arma vestida (ataque) pesa; mana, vida, escudo, armadura, potência e os outros 3 não. Começar com a party caçando deu força 183; na cidade, 174. <b>Trocar cartas</b>: oferta só com passiva que tomaria a vaga do par → aperta Trocar cartas (ouro).', 'como funciona');
+        h += aj('sv-ajuda', 'O robô lê a partida que o próprio jogo simula e aperta as setas e 1-2-3, como você. <b>Prioridades:</b> sair do aviso vermelho (o golpe cai 1 s depois); baú no chão; <b>matar todo boss do mapa</b>, um de cada vez, do de menos vida ao de mais (abaixo de 40 % de vida, recua); com vida acima de 30 %, ficar no meio dos bichos (a ameaça — a pontuação — é a inicial + 1 a cada 12 s vivo, desde que o dano encha a cota do nível: moer garante a cota e o xp das cartas); orbe, caveira e fogueira (comida cura 30 %); cristais. <b>Cartas:</b> 4 magias, e a vaga de passiva fica para o par de cada uma (Facas+Recarga, Aura+Recovery, Groundshaker+Área, Berserk+Blood Rage, Espadas+Haste, Whirlwind+Ímã, Lâminas+Sorte, Annihilation+Crítico): nível 8 com o par vira ultimate no baú do boss. <b>Buffs</b>: marque aqui; antes de cada partida o robô deixa a loja do jogo igual (no simulador, os 5 juntos deram +9 de ameaça média; Velocidade sozinha, +5). Sem ouro para os marcados, o jogo não cobra nada e a partida não começa. O Reaper chega aos 15:00 (fim da partida): o teto é a ameaça inicial + 75. <b>Ameaça inicial</b> (medido 27/11): é sempre o fim de um capítulo da escada (…, 65, 70, 75…), escolhido pela força do Knight: a arma vestida (ataque) pesa; mana, vida, escudo, armadura, potência e os outros 3 não. Começar com a party caçando deu força 183; na cidade, 174. <b>Trocar cartas</b>: oferta só com passiva que tomaria a vaga do par → aperta Trocar cartas (ouro).', 'como funciona');
         return h + `</div>`;
     }
     function ligarArena() {

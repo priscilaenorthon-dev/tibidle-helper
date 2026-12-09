@@ -8194,3 +8194,17 @@ Dono, 08/12: "verificar o discord e preset, se entrou coisas novas" e depois "la
 - Jogo: oficial na 1.3.2 (30/11); 135 caçadas, 147 bosses e 12 ilhas, iguais a 01/12.
 - Gerador: `.playwright-mcp/mural-gerar-2-74.py` (fora do git). Teste: `testes/mural-2-74.test.js` (5); `discord.test.js` e
   `boss-comunidade.test.js` já rodam sem os lotes do mural (o corte da 2.73.0 vai até o fim da lista).
+
+## 2.75.0 — Sobrevivência: matar todo boss primeiro; APLICAR não troca mais a munição (08/12)
+- Dono, 08/12: "no modo sobrevivência a nossa automação corre dos boss; agora prioridade matar todos os boss do mapa". Desfaz a regra da 2.61.0
+  (pedido dele em 26/11: com a build cheia, fugir do boss). `SV_CFG`: `cacarSemUlt: true`, `bossPrimeiro: true` (boss logo depois do baú, na
+  frente de orbe e caveira; a mais de 3 casas dele a moagem não puxa de volta), `pesoBoss` 1,5 → 3. Abaixo de 40 % de vida ainda recua; a fuga
+  do aviso vermelho continua na frente de tudo.
+- O que o boss dá (motor): um cristal com o xp dele e o baú — ultimate se houver magia 8 com o par; senão 1 nível de magia/passiva; com tudo no
+  máximo, +8 % de dano ou cura de 30 %. O placar continua sendo a ameaça inicial + 1 a cada 12 s vivo: boss não soma.
+- Motor do jogo mudou (chunk 8606, `rYi` 9 → 10, pouca coisa na fórmula de dano); o simulador usa `b8606-08-12.js` com o welcome de 26/11.
+  16 partidas por linha: sem buff 121,8 → 123,1, boss vivo 37 → 28 s; 5 buffs 136,9 → 136,9, boss vivo 30 → 23 s. Puxão 5 piora no fim (136,6, 1/16 aos 15:00).
+- **Munição no APLICAR do Discord**: a base vinha dos perfis por vocação, parados desde 25/11. Na XundaBr trocou a burst arrow (preset) por arrow.
+  `kitAtivoDaConta` (@@PRESETS-PURO): a base agora é o preset ativo da conta, no APLICAR e na prévia.
+- **Cesanasz no Shadow Nexus** (XundaBr 205, lure 2, 5 min cada, burst arrow nos dois): lhulhu 343k raw, 555 abates/h, gasto 370k/h, vida mín.
+  Cav 36 / Pal 33 / Fei 50 / Dru 49 %; Cesanasz 402k raw, 579 abates/h, gasto 424k/h (Druida +59k/h de mana), vida mín. 55 / 55 / 49 / 31 %. Sem morte.

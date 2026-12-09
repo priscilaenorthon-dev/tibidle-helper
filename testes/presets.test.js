@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8');
 const i = src.indexOf('/* @@PRESETS-PURO-INICIO'), f = src.indexOf('/* @@PRESETS-PURO-FIM');
 assert(i > 0 && f > i, 'trecho @@PRESETS-PURO não encontrado');
-const P = new Function(src.slice(i, f) + '\nreturn { kitDoPreset, formacaoValida, formacaoDruidaPerto, presetComMudanca };')();
+const P = new Function(src.slice(i, f) + '\nreturn { kitDoPreset, formacaoValida, formacaoDruidaPerto, presetComMudanca, kitAtivoDaConta };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 
@@ -89,6 +89,15 @@ t('2.71.0 (dono, 30/11): o APLICAR usa a formação do post COMO ESTÁ e escolhe
     /* trocar a CAÇADA não aplica */
     const mh = src.match(/if \(selHunt\) selHunt\.onchange = \(\) => \{([^\n]*)\};/);
     assert(mh && !/aplicar/i.test(mh[1]), 'trocar a caçada só escolhe');
+});
+
+t('2.75.0: a base do APLICAR (munição) é o preset ativo da conta, não o perfil antigo (08/12: burst arrow virou arrow)', () => {
+    const c = conta(); c.list[0].kits.PALADIN = { ammo: 'burst arrow', skills: [], heals: [] }; c.list[1].kits.PALADIN = { ammo: 'arrow' };
+    assert.strictEqual(P.kitAtivoDaConta(c, 'PALADIN').ammo, 'burst arrow');
+    assert.strictEqual(P.kitAtivoDaConta(Object.assign({}, c, { active: 1 }), 'PALADIN').ammo, 'arrow');
+    assert.strictEqual(P.kitAtivoDaConta(c, 'SORCERER'), null); assert.strictEqual(P.kitAtivoDaConta(null, 'DRUID'), null);
+    const ini = src.indexOf('async function aplicarDiscord('), corpo = src.slice(ini, src.indexOf('/* @@PERFIS-FIM */', ini));
+    assert(/kitAtivoDaConta\(ESTADO_WS\.presets, voc\) \|\| configAtiva\(voc\)/.test(corpo), 'aplicarDiscord usa o preset primeiro');
 });
 
 console.log(`\n${n} testes ok`);
