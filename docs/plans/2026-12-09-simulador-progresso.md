@@ -156,3 +156,13 @@ Plano: `docs/plans/2026-12-09-simulador-de-cacadas.md`. Decisões do dono (09/12
   - Prey (144 h por variante, semente 7): hoje (K defesa 32, D dano 36) 456k xp/h, 2 mortes; **K → xp 8: 12 mortes** (o treinador do
     helper sugere essa troca — errado aqui); D → xp 9: +12k xp/h, −33k/h de lucro, risco igual; P com xp 4: +17k xp/h de graça; sem prey
     nenhum: 431k, 16 mortes. A defesa do Knight é o que segura a conta no SN l2.
+- **09/12 ~19:30 (local) — conta atualizada e ranking em duas versões.** Ficha nova: `shell-xunda-09-12-noite.json` (nível 206, mesmo
+  equipamento) + `grav-sn-l2-noite-09-12.json` (2 min de SN l2, Pepsi Twist; presets copiados da grav-sn-l2-pepsi). `contas.js` usa a
+  ficha mais nova e o prey por `SIM_PREY` (hoje = K defesa 32 + D dano 36, padrão; nenhum; manha). Bestiário: o de 09/12 manhã (nenhum
+  marco fechou). Rankings (`.playwright-mcp/ranking-09-12-noite-{prey-hoje,sem-prey}.{txt,json}`, 1.172 combinações, ~10 min cada):
+  - prey de hoje: o Pepsi Twist atual dá **455k** (o jogo mostrava 455,4k), −87k/h, 1 morte em 144 h (limite 1,58 → fora das seguras);
+    1º seguro = **Palawar sem Magic Shield, SN l2: 453k, −47k/h, 0 em 144 h**; depois MRATiro SN l2 447k, Fire Portal l1 344k +56k.
+  - sem prey: Pepsi morre já na triagem; 1º seguro = Paulo pitzer SN l2 419k −112k (7 quase-mortes); Palawar 1 morte em 144 h;
+    Fire Portal l1 344k +56k sem quase-morte.
+  - Aplicado às ~20:03 (local) pelo helper (Magia › Discord › shadownexus-palawar); frame conferido: kits e poções do post, formação e
+    munição do preset.

@@ -88,11 +88,24 @@ const assinaturaEquip = (m) => Object.entries(m.equipment || {}).filter(([, v]) 
 /* ===================================================================== contas conhecidas */
 
 const ROTULO_GRAV = {
+    'grav-sn-l2-noite-09-12.json': 'setup Pepsi Twist (mural, SN) — preset atual da conta',
     'grav-sn-l4-09-12.json': 'XundaBr no Shadow Nexus (preset próprio, 09/12)',
     'grav-sn-09-12.json': 'XundaBr no Shadow Nexus (kit antigo, 09/12)',
     'grav-draken-l4-09-12.json': 'setup Satsuyuki (mural, Draken Walls)',
     'grav-zao-l4-09-12.json': 'setup Vokimzinho (mural, Otherworld Zao)',
 };
+
+/* prey da XundaBr (só vale na caçada dele, a 222). SIM_PREY escolhe (o env passa para os processos do consultas):
+ *   hoje (padrão) — 09/12 noite: Knight defesa 32 %, Druid dano 36 %, Paladin e Sorcerer sem bônus;
+ *   nenhum — sem prey (o que acontece quando as cartas acabam e as travas desligam);
+ *   manha — 09/12 manhã (validar.PREY_SN_DEPOIS: + Paladin xp 4 %, Sorcerer loot 1 %). */
+function preyXunda() {
+    const qual = String(process.env.SIM_PREY || 'hoje').toLowerCase();
+    const comCacada = (o) => Object.fromEntries(Object.entries(o).map(([v, p]) => [v, Object.assign({ huntId: 222 }, p)]));
+    if (qual === 'nenhum') return { nome: 'nenhum', prey: {} };
+    if (qual === 'manha') return { nome: 'manhã de 09/12', prey: comCacada(require('./validar.js').PREY_SN_DEPOIS) };
+    return { nome: 'hoje (K defesa 32, D dano 36)', prey: comCacada({ KNIGHT: { type: 'defense', percent: 32 }, DRUID: { type: 'damage', percent: 36 } }) };
+}
 
 const CONTAS = {
     xunda: {
@@ -100,11 +113,13 @@ const CONTAS = {
         montar() {
             const V = require('./validar.js');
             const avisos = [];
-            const gravs = ['grav-zao-l4-09-12.json', 'grav-sn-l4-09-12.json', 'grav-draken-l4-09-12.json']
+            const gravs = ['grav-sn-l2-noite-09-12.json', 'grav-zao-l4-09-12.json', 'grav-sn-l4-09-12.json', 'grav-draken-l4-09-12.json']
                 .map((f) => path.join(PW, f)).filter((f) => fs.existsSync(f)).map(resumoDaGravacao)
                 .sort((a, b) => String(b.gravado).localeCompare(String(a.gravado)));
             if (!gravs.length) throw new Error('contas: nenhuma gravação da XundaBr em ' + PW);
-            const shell = lerJson(path.join(PW, 'shell-xunda-09-12.json'));
+            /* a ficha mais nova (09/12 22:32 UTC, nível 206); a de 05:47 (nível 204) fica de reserva */
+            const arqShell = ['shell-xunda-09-12-noite.json', 'shell-xunda-09-12.json'].find((f) => fs.existsSync(path.join(PW, f)));
+            const shell = lerJson(path.join(PW, arqShell));
             const sh = shell.shell;
             const nova = gravs[0];
             const party = VOCS.map((voc) => {
@@ -121,13 +136,13 @@ const CONTAS = {
             const presetsGravados = gravs.map(presetDe).filter(Boolean);
             return {
                 nome: 'XundaBr', chave: 'xunda', data: sh.character && shell.baixado,
-                fontes: [nova.arquivo + ' (último frame, ' + nova.gravado + ')', 'shell-xunda-09-12.json (' + shell.baixado + ')'],
+                fontes: [nova.arquivo + ' (último frame, ' + nova.gravado + ')', arqShell + ' (' + shell.baixado + ')', 'prey: ' + preyXunda().nome],
                 nivel: sh.character.level, premium: !!(sh.account && sh.account.premiumUntil && Date.parse(sh.account.premiumUntil) > Date.parse(shell.baixado)),
                 ilhas: [ILHA_SEMPRE].concat(sh.unlockedIslands || []), ouro: sh.wallet && sh.wallet.gold, loyalty: sh.loyalty,
                 party, preset: presetsGravados[0], presetsGravados,
                 modificadores: {
                     bestiario: V.BESTIARIO_XUNDA_09_12,
-                    prey: Object.fromEntries(Object.entries(V.PREY_SN_DEPOIS).map(([v, p]) => [v, Object.assign({ huntId: 222 }, p)])),
+                    prey: preyXunda().prey,
                     xpPct: 10, legado: true,
                 },
                 aproximada: false, avisos,
