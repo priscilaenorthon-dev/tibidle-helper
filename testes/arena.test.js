@@ -195,7 +195,7 @@ t('2.62.0: fugindo do aviso, o baú continua sendo o alvo', () => {
 });
 t('2.63.0: abertura estrita — magia fora da build troca a oferta enquanto sobra troca; sem troca, regra antiga', () => {
     const st = estado({ baralho: { magias: [{ nome: 'Inflict Wound', nivel: 3 }], passivas: [{ nome: 'Recovery', nivel: 1 }],
-        oferta: [{ especie: 'magia-nova', magia: 'Groundshaker' }, { especie: 'magia-nova', magia: 'Annihilation' }, { especie: 'passiva-nova', passiva: 'Sabedoria' }] } });
+        oferta: [{ especie: 'magia-nova', magia: 'Berserk' }, { especie: 'magia-nova', magia: 'Annihilation' }, { especie: 'passiva-nova', passiva: 'Sabedoria' }] } });
     st.telasDevidas = ['nivel']; st.rerolls = 0;
     const C3 = Object.assign({}, A.SV_CFG, { trocas: 3 });
     assert.strictEqual(A.svQuerReroll(st, C3, 3), true, 'só magia fora da build + passiva sem par → troca');
@@ -205,6 +205,14 @@ t('2.63.0: abertura estrita — magia fora da build troca a oferta enquanto sobr
     assert.ok(A.svNotaCarta(st, st.baralho.oferta[0], A.SV_CFG) > 0, 'trocas "nunca" → regra antiga');
     const haste = { especie: 'passiva-nova', passiva: 'Haste' };
     assert.strictEqual(A.svNotaCarta(st, haste, C3), 200, 'par de magia da build que ainda não veio reserva a vaga');
+});
+t('2.76.0: build preferida = Front Sweep, Groundshaker, Brutal Strike e Inflict Wound; Whirlwind Throw virou magia de fora', () => {
+    assert.deepStrictEqual(A.SV_CFG.magiasPreferidas, ['Front Sweep', 'Groundshaker', 'Brutal Strike', 'Inflict Wound']);
+    const st = estado({ baralho: { magias: [{ nome: 'Front Sweep', nivel: 3 }], passivas: [], oferta: [] } }); st.rerolls = 0;
+    const C3 = Object.assign({}, A.SV_CFG, { trocas: 3 }), nota = (o, C) => A.svNotaCarta(st, o, C);
+    assert.ok(nota({ especie: 'magia-nova', magia: 'Groundshaker' }, A.SV_CFG) > nota({ especie: 'magia-nova', magia: 'Whirlwind Throw' }, A.SV_CFG));
+    assert.ok(nota({ especie: 'magia-nova', magia: 'Whirlwind Throw' }, C3) < 0, 'com troca sobrando, Whirlwind Throw troca a oferta');
+    assert.strictEqual(nota({ especie: 'passiva-nova', passiva: 'Área' }, C3), 200, 'o par do Groundshaker reserva a vaga');
 });
 t('2.65.0 — começo (até 4:00) mói com peso 3: fica perto do bicho em vez de ir à fogueira; depois vai', () => {
     const st = (T) => estado({ tempoMs: T, bichos: [bicho(1, -3, -1)], fogueiras: [{ id: 5, x: 5, y: 0 }] });

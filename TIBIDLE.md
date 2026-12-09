@@ -8208,3 +8208,14 @@ Dono, 08/12: "verificar o discord e preset, se entrou coisas novas" e depois "la
   `kitAtivoDaConta` (@@PRESETS-PURO): a base agora é o preset ativo da conta, no APLICAR e na prévia.
 - **Cesanasz no Shadow Nexus** (XundaBr 205, lure 2, 5 min cada, burst arrow nos dois): lhulhu 343k raw, 555 abates/h, gasto 370k/h, vida mín.
   Cav 36 / Pal 33 / Fei 50 / Dru 49 %; Cesanasz 402k raw, 579 abates/h, gasto 424k/h (Druida +59k/h de mana), vida mín. 55 / 55 / 49 / 31 %. Sem morte.
+
+## 2.76.0 — Sobrevivência: Groundshaker no lugar do Whirlwind Throw (09/12)
+- Dono: "a melhor build para o mapa sobrevivência é a que ele tá fazendo?" e "se achar uma build melhor, coloca e publica".
+- As 70 builds de novo no simulador (motor de 08/12, Knight da XundaBr, 5 buffs, 3 trocas, 10 partidas cada): a de antes (Front Sweep + Inflict
+  Wound + Brutal Strike + Whirlwind Throw) ficou em 4º, 132,6; a nova (**Front Sweep + Groundshaker + Brutal Strike + Inflict Wound**) em 1º, 139,4.
+  Correção do simulador: a 1ª oferta vinha sempre igual na foto do welcome (a da u2tag, com Front Sweep); agora é sorteada (`SORTEIA=1`).
+- Confirmação com partidas novas (`SEM0=100`), antes → agora: XundaBr 134,7 → 137,0 (±1,3), vivo aos 15:00 3/40 → 23/40, ≥ 140 em 9 → 25 de 40;
+  u2tag 136,9 → 138,7, vivo 10/40 → 28/40, ≥ 140 em 16 → 29 de 40. XundaBr sem troca 124,4 → 126,9; sem troca nem buff 114,6 → 115,0 (igual).
+  Contra: mais partidas ruins (< 125: 3 → 5 de 40). O ranking guarda a melhor, então vale.
+- Passivas de par: Haste, Área, Recarga e Recovery. Sem teste ao vivo.
+- Ao vivo antes desta versão (2.75.0, XundaBr, 08/12): sem buff nem troca 78 e 85; 5 buffs 102 aos 6:55; 5 buffs + 3 trocas **137 aos 14:05 (109º → 55º)**.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.75.0
+// @version      2.76.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.75.0';
+    const VERSAO = '2.76.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -15579,7 +15579,10 @@
         /* cartas: ordem das magias preferidas (a passiva de par vem junto); vazio = qualquer uma */
         /* 2.60.0 — as 70 builds de 4 magias no simulador (5 buffs, 12 sementes): Front Sweep está nas 7 melhores; com o Haste primeiro,
          * Front Sweep + Inflict Wound + Brutal Strike + Whirlwind Throw = 131 de média contra 125 da build do 115 (Annihilation no lugar do Brutal) */
-        magiasPreferidas: ['Front Sweep', 'Inflict Wound', 'Brutal Strike', 'Whirlwind Throw'], passivasExtras: ['Sorte', 'Ímã', 'Sabedoria'], curaAbaixo: 0.5,
+        /* 2.76.0 — as 70 builds de novo (dono, 08/12: "a melhor build é a que ele tá fazendo?"), com o motor de 08/12, o Knight da XundaBr e a 1ª oferta
+         * sorteada (a foto antiga trazia sempre o Front Sweep): Groundshaker no lugar do Whirlwind Throw. Confirmado em 40 partidas novas por
+         * linha, 5 buffs e 3 trocas: XundaBr 134,7 → 137,0 e vivo aos 15:00 em 3 → 23 de 40; u2tag 136,9 → 138,7 e 10 → 28 de 40. */
+        magiasPreferidas: ['Front Sweep', 'Groundshaker', 'Brutal Strike', 'Inflict Wound'], passivasExtras: ['Sorte', 'Ímã', 'Sabedoria'], curaAbaixo: 0.5,
         /* 2.60.0 — dono, 26/11: "Haste é bem melhor, para correr". No motor cada nível = passo 8 % mais curto (até 40 % no 5);
          * entra assim que aparece e sobe antes de nível de magia sem par */
         passivasPrioridade: ['Haste'],
