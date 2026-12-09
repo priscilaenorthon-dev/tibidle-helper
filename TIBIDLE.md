@@ -8180,3 +8180,17 @@ mapas e colocar o Kit Discord, pegar os melhores ou o mais atualizado para ir fa
   "Discord: autor · data · xp/h" por mapa escolhido. Sem teste ao vivo.
 - Testes: `discord.test.js` e `boss-comunidade.test.js` rodam sem o lote 2.73.0 (travam listas de varreduras antigas); o lote novo em
   `testes/mural-2-73.test.js`; o Bestiário em `testes/best-discord.test.js`.
+
+## 2.74.0 — mural de 08/12: 12 mapas com o primeiro post de jogador + 5 destaques + Beelzebub 10K (08/12)
+Dono, 08/12: "verificar o discord e preset, se entrou coisas novas" e depois "lança a versão nova e publica".
+- Mural lido ao vivo (XundaBr): 318 posts, 141 novos desde 01/12. Entraram 20, lote '2.74.0', cada um com a formação do post; os outros 121
+  repetem mapas que já têm setup. Discord, tibidle-community (até o 70) e limware: sem barra nova.
+- 14 posts nos 12 mapas que só tinham o "Northon -": Mad Mage Room, Water Elementals, Zombies Yalahar, Stonerefiners, Killer Caiman (2),
+  Putrid Mummies, Zao Caverns, Otherworld Svargrond, Otherworld Ankrahmun, Carnivora's Rocks (2), Winter Court e Crystal Caves. O Northon fica ao lado.
+- Destaques com sessão real: Shadow Nexus (Pepsi Twist 308: 1.010k raw, +609k/h; Sisifeliz 266; Cesanasz 193: 926k raw, +362k/h em 2 h),
+  Draken Walls (Satsuyuki 206) e Temple of the Moon Goddess (Igorgv 278). As versões antigas do Pepsi Twist, Sisifeliz e Satsuyuki ficam (ids sem "-2").
+- Beelzebub "10K" (Pepsi Twist 305): só por escolha; o automático segue o Guiguinhas. Sem teste ao vivo.
+- O Bestiário com kit Discord passa a considerar esses posts (maior xp/h entre os de nível ≤ conta + 15).
+- Jogo: oficial na 1.3.2 (30/11); 135 caçadas, 147 bosses e 12 ilhas, iguais a 01/12.
+- Gerador: `.playwright-mcp/mural-gerar-2-74.py` (fora do git). Teste: `testes/mural-2-74.test.js` (5); `discord.test.js` e
+  `boss-comunidade.test.js` já rodam sem os lotes do mural (o corte da 2.73.0 vai até o fim da lista).
