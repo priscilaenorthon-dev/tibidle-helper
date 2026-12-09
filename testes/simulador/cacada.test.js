@@ -253,6 +253,24 @@ if (process.env.HISTORICO === '1') teste('Histórico real (Shadow Nexus 07–09/
     assert.ok(Math.abs(h.razao / C.FATOR_RISCO - 1) < 0.35, 'razão ' + h.razao);
 });
 
+teste('roubo de mana (Void): soma dos imbuements vivos como o jogo (a8); 2× Void T3 no Knight do SN l2 corta as poções dele', () => {
+    const imb = (bonus, ms) => ({ category: 2, base: 3, remainingMs: ms, effect: { type: 'skill', value: 'manaleech', bonus, chance: 100 } });
+    const ficha = { equipment: { head: { imbuements: [imb(800, 1)] }, weapon: { imbuements: [imb(800, 1), null, imb(500, 0)] } } };
+    assert.deepStrictEqual(C.leechDaFicha(ficha), { mana: 0.16, vida: 0 }); /* o vencido (remainingMs 0) não conta */
+    if (!NOMES.includes('sn-l2-pepsi')) return;
+    const base = V.entradaSim('sn-l2-pepsi', V.medirReal('sn-l2-pepsi'));
+    const com = JSON.parse(JSON.stringify(base.party));
+    const k = com.find((m) => m.vocation === 'KNIGHT');
+    k.equipment.head.imbuements = [imb(800, 72e6)];
+    k.equipment.weapon.imbuements = [imb(800, 72e6)];
+    const rodar = (party) => C.lote(Object.assign({}, base, { party, ondasFixas: undefined, sementes: 4, duracaoMs: 3600e3, semente: 3 })).estatisticas;
+    const a = rodar(base.party), b = rodar(com);
+    /* 09/12: 2.404 → 732 poções/h em 64 h; o roubo (~184k de mana/h) fica perto de 16 % do dano do Knight sem o Legado */
+    assert.ok(b.membros[0].rouboManaH > 0.12 * b.membros[0].danoCausadoH && b.membros[0].rouboManaH < 0.17 * b.membros[0].danoCausadoH, 'roubo ' + b.membros[0].rouboManaH);
+    assert.ok(b.membros[0].pocoesPorMin < 0.5 * a.membros[0].pocoesPorMin, a.membros[0].pocoesPorMin + ' → ' + b.membros[0].pocoesPorMin);
+    assert.ok(Math.abs(b.xpH.media / a.xpH.media - 1) < 0.05);
+});
+
 teste('geometria: ataques de área das criaturas = casas do jogo em 100 % (feixes, círculos do TFS, gfb, largeredring, raio no alvo)', () => {
     assert.ok(geo.criaturas[1] > 1500, 'poucos eventos: ' + geo.criaturas[1]);
     assert.strictEqual(geo.criaturas[0], geo.criaturas[1]);

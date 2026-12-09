@@ -185,6 +185,21 @@ function primeirasRolagens(c, fase0, r) {
  * acha também o Blood Rage (id "rage" na tabela do jogo; antes cacada.js contornava buscando pelo arquivo da magia). Mantido com
  * este nome por compatibilidade. */
 function selfModsPorNomes(nomes) { return J.selfModsDe(nomes); }
+
+/* roubo de mana/vida dos imbuements vestidos, como o jogo soma (chunk 8606, a8): effect {type:'skill', value:'manaleech'|'lifeleech',
+ * bonus} com remainingMs > 0; bonus 300/500/800 = 3/5/8 % (Void), 500/1000/2500 = 5/10/25 % (Vampirism). Devolve frações. */
+function leechDaFicha(ficha) {
+    let mana = 0, vida = 0;
+    for (const it of Object.values((ficha && ficha.equipment) || {})) {
+        for (const im of (it && it.imbuements) || []) {
+            const e = im && im.effect;
+            if (!e || !(im.remainingMs > 0) || e.type !== 'skill') continue;
+            if (e.value === 'manaleech') mana += (Number(e.bonus) || 0) / 100;
+            if (e.value === 'lifeleech') vida += (Number(e.bonus) || 0) / 100;
+        }
+    }
+    return { mana: mana / 100, vida: vida / 100 };
+}
 const BUFFS_PROPRIOS = ['Sharpshooter', 'Blood Rage', 'Protector'];
 
 /* ficha do jogo (jogo.fichaDe, que já lê os buffs próprios ativos no frame); o bônus de skill que sobra vai para partyBonus
@@ -334,8 +349,12 @@ function simular(entrada) {
         }).filter(Boolean);
         const pm = kit.manaPotion && kit.manaPotion.name && kit.manaPotion.percent > 0 ? { nome: kit.manaPotion.name, pct: kit.manaPotion.percent, pocao: POCOES[kit.manaPotion.name] || POCOES['Mana Potion'] } : null;
         const baseSelf = ficha.selfMods ? Object.assign({}, ficha.selfMods) : undefined;
+        const leech = leechDaFicha(ficha);
         return {
             i, voc, m, ficha, pos, kit, ataques, curas, suportes, pm, municao, reg, vm,
+            leechMana: leech.mana, leechVida: leech.vida,
+            legMagia: leech.mana || leech.vida ? J.interno().legado(ficha, 'spell') : 0,
+            legBasico: leech.mana || leech.vida ? J.interno().legado(ficha, arma.weaponType === 'wand' ? 'wand' : 'basic') : 0,
             custoWand: arma.weaponType === 'wand' ? (arma.mana || 0) : 0,
             hp: vm.maxHp, mana: vm.maxMana, prontos: {}, grpAtk: 0, grpCura: 0, grpSup: 0, sec: {}, exausto: 0, buffs: {},
             proxRegen: uni(0, 9) * 100, hot: null, baseSelf,
@@ -356,7 +375,7 @@ function simular(entrada) {
     const S = {
         abates: 0, abatesPorCriatura: {}, xp: 0, xpRaw: 0, ondas: 0, limpezas: [], ciclos: [],
         membros: P.map((p) => ({
-            voc: p.voc, danoCausado: {}, danoTomado: {}, absorvidoMana: 0, curas: {}, curaTotal: 0, pocoes: {}, magias: {}, basicos: 0,
+            voc: p.voc, danoCausado: {}, danoTomado: {}, absorvidoMana: 0, curas: {}, curaTotal: 0, pocoes: {}, magias: {}, basicos: 0, rouboMana: 0, rouboVida: 0,
             vidaMin: p.vm.maxHp, vidaMinPct: 1, manaMin: p.vm.maxMana, manaMinPct: 1, ultimos: [], minJanela: 1, minJanelas: [],
         })),
         ouro: { pocoes: 0, runas: 0, municao: 0 }, mortes: [], quaseMortes: [], /* quase-morte: vida < 10 % (conta de novo só depois de voltar a > 50 %) */
@@ -428,6 +447,21 @@ function simular(entrada) {
         c.hp -= d;
         const s = S.membros[p.i].danoCausado;
         s[tipo] = (s[tipo] || 0) + real;
+        /* roubo de vida/mana (imbuement Vampirism/Void): % do dano causado, sem o Legado (wiki, regra 9 do dano), chance 100 %
+         * nos 3 tiers (/assets/imbuements.json). Conta o dano que entrou (real), não o que passou da vida da criatura. */
+        if ((p.leechMana || p.leechVida) && p.hp > 0) {
+            const leg = nomeAtual === 'básico' ? p.legBasico : p.legMagia;
+            const base = real / (1 + (leg || 0) / 100);
+            const sm = S.membros[p.i];
+            if (p.leechMana) {
+                const g = Math.min(Math.floor(base * p.leechMana), p.vm.maxMana - p.mana);
+                if (g > 0) { p.mana += g; sm.rouboMana += g; }
+            }
+            if (p.leechVida) {
+                const g = Math.min(Math.floor(base * p.leechVida), p.vm.maxHp - p.hp);
+                if (g > 0) { p.hp += g; sm.rouboVida += g; }
+            }
+        }
         if (c.hp <= 0) matar(c);
     }
 
@@ -787,6 +821,7 @@ function resumo(S, t, x) {
                 pocoesPorMin: Object.fromEntries(Object.entries(s.pocoes).map(([n, v]) => [n, v / horas / 60])),
                 magiasPorMin: Object.fromEntries(Object.entries(s.magias).map(([n, v]) => [n, v / horas / 60])),
                 basicosPorMin: s.basicos / horas / 60,
+                rouboManaH: s.rouboMana / horas, rouboVidaH: s.rouboVida / horas,
                 vidaMin: s.vidaMin, vidaMinPct: s.vidaMinPct, manaMin: s.manaMin, manaMinPct: s.manaMinPct,
                 vidaMinPorJanela: s.minJanelas,
             };
@@ -832,6 +867,7 @@ function lote(entrada) {
             voc: m0.voc, danoTomadoH: avg((m) => m.danoTomadoH), danoCausadoH: avg((m) => m.danoCausadoH), curaTotalH: avg((m) => m.curaTotalH),
             vidaMinPct: Math.min(...rs.map((x) => x.membros[i].vidaMinPct)),
             pocoesPorMin: avg((m) => Object.values(m.pocoesPorMin).reduce((a, b) => a + b, 0)),
+            rouboManaH: avg((m) => m.rouboManaH || 0), rouboVidaH: avg((m) => m.rouboVidaH || 0),
         };
     });
     return { estatisticas: est, rodadas: rs };
@@ -886,4 +922,4 @@ if (require.main === module) {
     for (const d of mortes.slice(0, 3)) console.log(`  morte: ${d.quem} aos ${fmt(d.ms / 1000)} s — ` + d.ultimosGolpes.map((g) => `${g[1]} ${g[2]}/${g[3]} ${g[4]}`).join(', '));
 }
 
-module.exports = { simular, lote, sortearOndas, primeirasRolagens, risco, poissonSup95, FATOR_RISCO, composicaoDaOnda, fichaCorrigida, selfModsPorNomes, resumo, entradaDaGravacao, kitDoFrame, magiaPorNome, criatura, resumoSelo, carregarJogo, POCOES, MUNICAO, SELO, COMPOSICAO_MEDIDA, PASSO };
+module.exports = { leechDaFicha, simular, lote, sortearOndas, primeirasRolagens, risco, poissonSup95, FATOR_RISCO, composicaoDaOnda, fichaCorrigida, selfModsPorNomes, resumo, entradaDaGravacao, kitDoFrame, magiaPorNome, criatura, resumoSelo, carregarJogo, POCOES, MUNICAO, SELO, COMPOSICAO_MEDIDA, PASSO };

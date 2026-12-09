@@ -141,3 +141,18 @@ Plano: `docs/plans/2026-12-09-simulador-de-cacadas.md`. Decisões do dono (09/12
   simulados; D 12, quase todos no Magic Shield) → poções de mana S/D −16 %, ouro −10 %; geometria 65/65 e posições uniformes nos dois.
   Entrou no cacada.test (35 ok, 6 gravações) sem cobrar P/S/D.
 - 09/12 ~09:40 — XundaBr no **Shadow Nexus lure 2 com o Pepsi Twist (239)** — o 1º do ranking seguro — gravando para conferir xp/h e risco.
+- **09/12 noite — conferência com 5 h reais + roubo de mana no motor.** Histórico 09:23–14:23 UTC (SN lure 2, Pepsi Twist, sem morte; a
+  sessão seguinte segue sem morte, ~12 h no total) × `validar sn-l2-pepsi` (16 h simuladas): poções de mana/min K 40,0 × 40,5, P 24,8 ×
+  25,0, S 8,9 × 9,0, D 39,7 × 38,0; dano tomado/h K 824k × 814k, P 218k × 218k, S 180k × 185k, D 182k × 186k; abates/h 641 × 648; gasto
+  411k × 409k/h; loot 348k × 337k/h. O xp/h real (455k) é o simulado sem o prey de xp do Paladino (acabou; hoje P e S sem prey).
+  - `cacada.js`: roubo de vida/mana dos imbuements (`leechDaFicha`, como o `a8` do chunk; % do dano que entrou, sem o Legado — regra 9 da
+    wiki; chance 100 % nos 3 tiers do `/assets/v296/imbuements.json`). O crítico do Strike já vinha pelas funções do jogo (`th` no
+    danoMagia/danoBasico/wand). Resumo por membro ganhou `rouboManaH`/`rouboVidaH`. Teste novo no cacada.test (40 ok).
+  - Imbuements na XundaBr (SN l2, 64 h por variante): 2× Void T3 no Knight (elmo + espada) 2.404 → 732 poções/h, gasto −96k/h; Void T3
+    no arco do Paladino −45k/h; Strike T3 +1 % de xp (ciclo 27,85 → 27,67 s); tudo T3 +2,5 % xp e −154k/h. Custo por carga de 20 h com o
+    Mercado de 09/12 (25 rope belt 14,5k, 25 silencer claws 11,5k, 5 grimeleech wings 10k; proteção 100 %): Void T1 377k, T2 710k, T3
+    950k (47,5k/h); Strike T3 ≈ 578k. **Nenhum se paga**: o Void T3 empata (96k economizados × 95k de custo no Knight), T1/T2 perdem.
+    Encaixes que aceitam Void: Zaoan helmet, magic sword (2) e jungle bow; rod/wand/escudos dos magos não.
+  - Prey (144 h por variante, semente 7): hoje (K defesa 32, D dano 36) 456k xp/h, 2 mortes; **K → xp 8: 12 mortes** (o treinador do
+    helper sugere essa troca — errado aqui); D → xp 9: +12k xp/h, −33k/h de lucro, risco igual; P com xp 4: +17k xp/h de graça; sem prey
+    nenhum: 431k, 16 mortes. A defesa do Knight é o que segura a conta no SN l2.
