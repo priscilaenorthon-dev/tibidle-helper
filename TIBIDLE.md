@@ -8232,3 +8232,13 @@ relatório: `docs/simulador-relatorio-2026-12-09.md`.
 - Achados: chance de drop da wiki = chance real (Energy Portal: 7 gear wheels × 8,0 esperados); Shadow Nexus Extremo não é seguro para a
   XundaBr com nenhum setup (o Druida morre no gfbfisico do Demon) e nenhum item do Mercado resolve; o 1º seguro é SN lure 2 com o
   Pepsi Twist (462k previsto × 480k real); Magic Shield de um setup segue ativo até 200 s depois de trocar de setup.
+
+## 2.76.1 (09/12/2026, noite) — treinador não manda mais tirar a defesa do Cavaleiro
+
+- ▤ Progresso › Multiplicadores sugeria "Prey do Cavaleiro: trocar para EXP" na XundaBr (Shadow Nexus lure 2, "limitada por spawn").
+  O simulador (`testes/simulador`, 144 h) mostrou o custo: Knight com defesa 32 → 2 mortes; Knight com xp 8 → 12 mortes; sem prey
+  nenhum → 16. Agora a prey de DEFESA do Cavaleiro nunca vira sugestão de troca, e a defesa de qualquer personagem fica se a party
+  morreu nos últimos 7 dias (antes: só se aquele personagem tinha morrido). Teste novo em `treinador.test.js`.
+- Simulador no mesmo dia: roubo de mana/vida dos imbuements no motor (imbuements não se pagam na XundaBr com o Mercado de 09/12),
+  ficha do nível 206 e o prey escolhível (`SIM_PREY`). XundaBr ficou com o setup do Paulo pitzer na SN lure 2 (1 morte em 576 h
+  simuladas, com e sem prey).

@@ -1369,6 +1369,16 @@ t('mult: prey em outro mapa → só "trazer a prey", sem sugerir trocar o tipo',
     f.prey.huntId = 1; // aqui: agora sim, trocar tipo
     assert(T.trAgenteMult(f, T.TR_BASE).some(c => /prey-tipo/.test(c.id)));
 });
+t('mult: 2.76.1 — defesa do Cavaleiro nunca vira sugestão de trocar para EXP (simulador 09/12: 2 → 12 mortes em 144 h)', () => {
+    const f = foto({ nivel: 206, hunt: huntSN(), medidoAtual: { xpH: 455000, min: 10, abatesH: 640 },
+        prey: { huntId: 1, buffs: { KNIGHT: { tipo: 'defense', tier: 8 }, DRUID: { tipo: 'damage', tier: 9 } }, wildcards: 2 } });
+    const ids = T.trAgenteMult(f, T.TR_BASE).map(c => c.id);
+    assert(!ids.includes('mult:prey-tipo-KNIGHT'), ids.join(' | '));
+    // a defesa de outro personagem continua podendo virar sugestão quando ninguém morreu
+    f.prey.buffs = { PALADIN: { tipo: 'defense', tier: 8 } };
+    const ids2 = T.trAgenteMult(f, T.TR_BASE).map(c => c.id);
+    if (ids.some(i => /prey-tipo-DRUID/.test(i))) assert(ids2.includes('mult:prey-tipo-PALADIN'), ids2.join(' | '));
+});
 
 // ── Integração: os 10 agentes reais em cenários da revisão (nível 262, Shadow Nexus) — o top-3 tem de fazer sentido
 const pcI = (nome, refino, extra) => Object.assign({ nome, refino, potencia: 300 + 50 * refino, atributos: [], imbuSlots: 2, imbu: ['a', 'b'] }, extra || {});
