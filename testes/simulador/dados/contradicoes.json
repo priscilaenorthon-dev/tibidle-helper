@@ -1,0 +1,1007 @@
+{
+ "_leia": "Gerado por testes/simulador/ferramentas/montar-dados.js — não editar à mão.",
+ "cobertura": {
+  "monstros": 400,
+  "monstrosSv": 175,
+  "monstrosComCanary": 309,
+  "monstrosSemCanary": [
+   "Abyssal Seacrest Serpent",
+   "Amenef, the Burning Sand",
+   "Baby Drogon",
+   "Balerion",
+   "beelzebub",
+   "beholder",
+   "Beru",
+   "Black widow",
+   "Bonehead the Cursed",
+   "Brimstone Terror",
+   "Caraxes",
+   "Centopéia",
+   "Cerebro is Back",
+   "Corcodile",
+   "Cordyceps",
+   "Corrupted Naga Matriarch",
+   "Crowmother",
+   "Cult Leader",
+   "Davy Jones",
+   "Deep Makara",
+   "demon skelleton",
+   "Draculla",
+   "Drogon",
+   "Dwarf Elder",
+   "Dwarf Guard Elite",
+   "Entombed Wraithlord",
+   "Exotic Arachne",
+   "Fortress Grandmaster",
+   "Fortress Hero",
+   "Fortress Renegade",
+   "Genio",
+   "Giant Wasp",
+   "Gnome Trooper",
+   "Gordzila",
+   "Grand Hero of Edron",
+   "Gromaxx Uivado Infernal",
+   "Gul'Dhan",
+   "Haunted Burster",
+   "Haunted Gazer",
+   "Haunted Ripper",
+   "Hive Larva",
+   "Hive Queen",
+   "Hollow High Priest",
+   "Janna Pouldmore",
+   "Jaws",
+   "Linck",
+   "Magma Wolf",
+   "Merlin",
+   "Mestre dos mortos",
+   "Metal Weregargoylemon",
+   "Moon Naga Archer",
+   "Moon Naga Warrior",
+   "Moon-Blessed Naga",
+   "Mr 0",
+   "Neptulon",
+   "Old Beholder",
+   "Olhao",
+   "Pearl-Crowned Turtle",
+   "Pesso&Vesso",
+   "Pinky",
+   "Pioson Spider",
+   "Polifemo",
+   "Pumpkin King",
+   "Putrid Pharaoh",
+   "Quara Fishman",
+   "Ragnar Lohtbrok",
+   "Rex",
+   "Rhaegal",
+   "Rola Bosta Ancestral",
+   "Shen-long",
+   "Skelleton",
+   "Smash",
+   "Soulharvest Reaper",
+   "stone-eater",
+   "Sylvanas Windrunner",
+   "Terra Worm",
+   "The Bloodscaled",
+   "The emperor",
+   "The Inquisitor",
+   "The Lantern Reaper",
+   "The Red Warrior",
+   "The Weeping Matriarch",
+   "Trembo Caiman",
+   "Turion Lunister",
+   "Velocilizard",
+   "Viscous",
+   "Viserion",
+   "Wailing Matron",
+   "Witch Doctor",
+   "Worgen",
+   "Xul'gath, the Soul Devourer"
+  ],
+  "canaryNomeDifere": [],
+  "canaryErroLeitura": [],
+  "ataques": 1364,
+  "porFonte": {
+   "sv": 787,
+   "canary": 452,
+   "wiki": 125
+  },
+  "porForma": {
+   "melee": 388,
+   "raio": 98,
+   "matriz": 266,
+   "alvo": 305,
+   "sem forma": 35,
+   "alvoComRaio": 141,
+   "linha": 131
+  },
+  "semForma": 35,
+  "semFormaLista": [
+   "Abyssal Seacrest Serpent: combat/lifedrain",
+   "Abyssal Seacrest Serpent: combat/physical",
+   "Baby Drogon: combat/fire",
+   "Baby Drogon: combat/fire",
+   "Corrupted Naga Matriarch: combat/lifedrain",
+   "Corrupted Naga Matriarch: combat/ice",
+   "demon skelleton: combat/death",
+   "Entombed Wraithlord: combat/death",
+   "Fortress Grandmaster: condition/physical",
+   "Gul'Dhan: combat/death",
+   "Gul'Dhan: combat/earth",
+   "Hollow High Priest: combat/physical",
+   "Hollow High Priest: combat/physical",
+   "Hollow High Priest: combat/fire",
+   "Hollow High Priest: combat/manadrain",
+   "Massive Earth Elemental: combat/earth",
+   "Metal Weregargoylemon: combat/death",
+   "Metal Weregargoylemon: combat/lifedrain",
+   "Moon-Blessed Naga: combat/lifedrain",
+   "Pearl-Crowned Turtle: combat/energy",
+   "Pearl-Crowned Turtle: combat/lifedrain",
+   "Pearl-Crowned Turtle: combat/physical",
+   "Pearl-Crowned Turtle: combat/ice",
+   "The emperor: combat/energy",
+   "Viscous: combat/lifedrain",
+   "Viscous: combat/physical",
+   "Viscous: condition/earth",
+   "Wailing Matron: combat/earth",
+   "Wailing Matron: combat/energy",
+   "Wailing Matron: combat/death",
+   "Wailing Matron: combat/holy",
+   "Wailing Matron: combat/energy",
+   "Xul'gath, the Soul Devourer: combat/death",
+   "Xul'gath, the Soul Devourer: condition/manadrain",
+   "Xul'gath, the Soul Devourer: condition/lifedrain"
+  ],
+  "fonteDano": {
+   "sv": 699,
+   "wiki": 665
+  },
+  "svComFormaCanary": 4,
+  "extrasCanary": 158,
+  "magiasCanaryLidas": 51,
+  "formaCanaryRejeitada": 28,
+  "svCanaryForma": {
+   "igual": 251,
+   "mesmaClasseDiferente": 0,
+   "classeDiferente": 19
+  },
+  "svCanaryChance": {
+   "igual": 233,
+   "diferente": 37
+  }
+ },
+ "cacadasSemWiki": [],
+ "wikiSemApi": [],
+ "contradicoes": [
+  {
+   "tipo": "matriz-sv-x-canary",
+   "onde": "fire wave delayed",
+   "detalhe": "a matriz do Tibidle difere da do Canary (vale a do Tibidle)"
+  },
+  {
+   "tipo": "matriz-sv-x-canary",
+   "onde": "furyosa deathball",
+   "detalhe": "a matriz do Tibidle difere da do Canary (vale a do Tibidle)"
+  },
+  {
+   "tipo": "matriz-sv-x-canary",
+   "onde": "half circle wave earth",
+   "detalhe": "a matriz do Tibidle difere da do Canary (vale a do Tibidle)"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Abyssador",
+   "detalhe": "abyssador poison wave/earth: wiki 25%/2000ms × canary 20%/1000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Aftershock",
+   "detalhe": "aftershock wave/null: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"matriz\",\"matriz\":[[1,1,1,1,1,1,1],[0,1,1,1,1,1,0],[0,1,1,1,1,1,0],[0,1,1,1,1,1,0],[0,0,1,1,1,0,0],[0,0,1,1,1,0,0],[0,0,1,1,1,0,0],[0,0,0,1,0,0,0],[0,0,0,3,0,0,0]],\"direcional\":true,\"noAlvo\":false}"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Alptramun",
+   "detalhe": "combat/death: wiki 30%/2000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Alptramun",
+   "detalhe": "combat/fire: wiki 70%/2000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Alptramun",
+   "detalhe": "stone shower rune/earth: wiki 40%/2000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Angry Demon",
+   "detalhe": "melee/physical: wiki 50%/2000ms × canary 500%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Ashmunrah",
+   "detalhe": "combat/earth: sv 22%/2000ms × canary 12%/2000ms"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Burster Spectre",
+   "detalhe": "combat/ice: wiki target × canary alvoComRaio 1"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Burster Spectre",
+   "detalhe": "combat/ice: wiki 25%/2000ms × canary 25%/2700ms"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Burster Spectre",
+   "detalhe": "combat/lifedrain: wiki target × canary raio 3"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Burster Spectre",
+   "detalhe": "combat/lifedrain: wiki 28%/2000ms × canary 47%/5500ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Corrupt Naga",
+   "detalhe": "combat/physical: sv 20%/2000ms × canary 30%/2500ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Corrupt Naga",
+   "detalhe": "combat/lifedrain: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"raio\",\"raio\":4}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Corrupt Naga",
+   "detalhe": "combat/lifedrain: sv 20%/2000ms × canary 35%/3500ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Countess Sorrow",
+   "detalhe": "combat/lifedrain: sv 25%/2000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Crazed Summer Rearguard",
+   "detalhe": "combat/fire: wiki 15%/2000ms × canary 30%/2500ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Crazed Summer Vanguard",
+   "detalhe": "combat/fire: wiki 12%/2000ms × canary 20%/3500ms"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Crazed Summer Vanguard",
+   "detalhe": "combat/lifedrain: wiki target × canary alvoComRaio 3"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Crazed Summer Vanguard",
+   "detalhe": "combat/lifedrain: wiki 12%/2000ms × canary 20%/4000ms"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Crazed Winter Rearguard",
+   "detalhe": "combat/ice: wiki target × canary alvoComRaio 1"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Crazed Winter Rearguard",
+   "detalhe": "combat/ice: wiki 28%/2000ms × canary 20%/2500ms"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Crazed Winter Vanguard",
+   "detalhe": "combat/ice: wiki target × canary alvoComRaio 1"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Crazed Winter Vanguard",
+   "detalhe": "combat/ice: wiki 28%/2000ms × canary 30%/2500ms"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "Crowmother",
+   "detalhe": "melee/physical 0–920"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "Crowmother",
+   "detalhe": "combat/manadrain 409–450"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "Crowmother",
+   "detalhe": "combat/physical 175–300"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Crypt Warden",
+   "detalhe": "warden x/holy: sv 13%/2000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Crypt Warden",
+   "detalhe": "warden ring/holy: sv 10%/2000ms × canary 8%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Deepling Tyrant",
+   "detalhe": "combat/drown: wiki 15%/6000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Dracola",
+   "detalhe": "combat/lifedrain: sv 35%/3000ms × canary 20%/3000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Dragonking Zyrtarch",
+   "detalhe": "combat/fire: sv 28%/2000ms × canary 20%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Dragonking Zyrtarch",
+   "detalhe": "combat/fire: sv 28%/2000ms × canary 20%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Dragonking Zyrtarch",
+   "detalhe": "combat/fire: sv 28%/2000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Dragonking Zyrtarch",
+   "detalhe": "combat/fire: sv 28%/2000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Dread Intruder",
+   "detalhe": "dread intruder wave/null: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"matriz\",\"matriz\":[[0,1,1,1,1,1,1,1,1,1,0],[0,1,1,1,1,1,1,1,1,1,0],[0,1,1,1,1,1,1,1,1,1,0],[0,0,1,1,1,1,1,1,1,0,0],[0,0,1,1,1,1,1,1,1,0,0],[0,0,1,1,1,1,1,1,1,0,0],[0,0,0,1,1,1,1,1,0,0,0],[0,0,0,1,1,1,1,1,0,0,0],[0,0,0,0,1,1,1,0,0,0,0],[0,0,0,0,1,1,1,0,0,0,0],[0,0,0,0,0,1,0,0,0,0,0],[0,0,0,0,0,3,0,0,0,0,0]],\"direcional\":true,\"noAlvo\":false}"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Elder Bonelord",
+   "detalhe": "combat/energy: wiki 25%/2000ms × canary 5%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Elder Bonelord",
+   "detalhe": "combat/fire: wiki 25%/2000ms × canary 5%/2000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Eradicator",
+   "detalhe": "big energy wave/energy: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"matriz\",\"matriz\":[[1,1,1,1,1,1,1],[0,1,1,1,1,1,0],[0,1,1,1,1,1,0],[0,1,1,1,1,1,0],[0,0,1,1,1,0,0],[0,0,1,1,1,0,0],[0,0,1,1,1,0,0],[0,0,0,1,0,0,0],[0,0,0,3,0,0,0]],\"direcional\":true,\"noAlvo\":false}"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Faceless Bane",
+   "detalhe": "melee/physical: wiki 100%/2000ms × canary null%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Faceless Bane",
+   "detalhe": "combat/fire: wiki 45%/2000ms × canary 65%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Faceless Bane",
+   "detalhe": "combat/death: wiki 30%/2000ms × canary 45%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Faceless Bane",
+   "detalhe": "combat/physical: wiki 20%/2000ms × canary 25%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Faceless Bane",
+   "detalhe": "combat/fire: wiki 20%/2000ms × canary 35%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Faceless Bane",
+   "detalhe": "combat/energy: wiki 15%/2000ms × canary 20%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Fire Devil",
+   "detalhe": "combat/fire: wiki 5%/6000ms × canary 20%/2000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Foam Stalker",
+   "detalhe": "combat/ice: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"alvoComRaio\",\"raio\":1}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Foam Stalker",
+   "detalhe": "combat/ice: sv 12%/2000ms × canary 45%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Gazer Spectre",
+   "detalhe": "combat/fire: wiki 35%/2000ms × canary 35%/2500ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Gazer Spectre",
+   "detalhe": "combat/lifedrain: wiki 22%/2000ms × canary 25%/3700ms"
+  },
+  {
+   "tipo": "ataque-wiki-sem-par-canary",
+   "onde": "Ice Golem",
+   "detalhe": "melee/ice 0–80 (melee)"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Insane Siren",
+   "detalhe": "combat/fire: sv 15%/2000ms × canary 17%/2900ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Insane Siren",
+   "detalhe": "combat/lifedrain: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"alvoComRaio\",\"raio\":3}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Insane Siren",
+   "detalhe": "combat/lifedrain: sv 10%/2000ms × canary 15%/3200ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Lady Tenebris",
+   "detalhe": "combat/death: sv 20%/3000ms × canary 13%/6000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Latrivan",
+   "detalhe": "combat/fire: sv 20%/2000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Latrivan",
+   "detalhe": "combat/fire: sv 20%/1000ms × canary 10%/1000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Latrivan",
+   "detalhe": "combat/fire: sv 25%/2000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Leviathan",
+   "detalhe": "combat/earth: wiki 15%/2000ms × canary 8%/1000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Leviathan",
+   "detalhe": "combat/ice: wiki 12%/2000ms × canary 10%/1000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Leviathan",
+   "detalhe": "combat/drown: wiki 100%/2000ms × canary 11%/1000ms"
+  },
+  {
+   "tipo": "ataque-wiki-sem-par-canary",
+   "onde": "Leviathan",
+   "detalhe": "combat/ice 365–525 (target)"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Lumbering Carnivor",
+   "detalhe": "combat/physical: wiki target × canary raio 4"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Madareth",
+   "detalhe": "combat/energy: sv 25%/2000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Madareth",
+   "detalhe": "combat/death: sv 18%/2000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Malofur Mangrinder",
+   "detalhe": "combat/physical: wiki 8%/2000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Massacre",
+   "detalhe": "melee/physical: wiki 100%/4000ms × canary 100%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Massacre",
+   "detalhe": "combat/physical: wiki 40%/2000ms × canary 12%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Massive Earth Elemental",
+   "detalhe": "combat/earth: wiki 10%/6000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "ataque-wiki-sem-par-canary",
+   "onde": "Massive Earth Elemental",
+   "detalhe": "combat/earth 95–169 (area)"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Massive Earth Elemental",
+   "detalhe": "condition/earth: wiki 10%/6000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Maxxenius",
+   "detalhe": "energy beam/energy: wiki target × canary matriz"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Maxxenius",
+   "detalhe": "energy beam/energy: wiki 12%/2000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Maxxenius",
+   "detalhe": "energy wave/energy: wiki target × canary matriz"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Maxxenius",
+   "detalhe": "energy wave/energy: wiki 15%/2000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Menacing Carnivor",
+   "detalhe": "combat/lifedrain: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"linha\",\"comprimento\":4,\"abertura\":0}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Menacing Carnivor",
+   "detalhe": "combat/lifedrain: sv 15%/2000ms × canary 20%/2000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Menacing Carnivor",
+   "detalhe": "combat/physical: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"raio\",\"raio\":4}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Menacing Carnivor",
+   "detalhe": "combat/physical: sv 12%/2000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Mr. Punish",
+   "detalhe": "melee/physical: wiki 100%/4000ms × canary 100%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Nightmare",
+   "detalhe": "melee/physical: wiki 100%/1500ms × canary 100%/2000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Outburst",
+   "detalhe": "big energy purple wave/null: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"matriz\",\"matriz\":[[1,1,1,1,1,1,1],[0,1,1,1,1,1,0],[0,1,1,1,1,1,0],[0,1,1,1,1,1,0],[0,0,1,1,1,0,0],[0,0,1,1,1,0,0],[0,0,1,1,1,0,0],[0,0,0,1,0,0,0],[0,0,0,3,0,0,0]],\"direcional\":true,\"noAlvo\":false}"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Plagueroot",
+   "detalhe": "condition/fire: wiki 5%/2000ms × canary 7%/1000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Plagueroot",
+   "detalhe": "combat/physical: wiki 35%/4000ms × canary 7%/1000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Plagueroot",
+   "detalhe": "combat/fire: wiki 100%/2000ms × canary 50%/1000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Plagueroot",
+   "detalhe": "combat/fire: wiki 40%/3500ms × canary 34%/1000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Plagueroot",
+   "detalhe": "combat/fire: wiki 20%/3000ms × canary 13%/1000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Plagueroot",
+   "detalhe": "combat/fire: wiki 10%/3000ms × canary 10%/1000ms"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Plaguesmith",
+   "detalhe": "plaguesmith wave/earth: wiki target × canary matriz"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Plunder Patriarch",
+   "detalhe": "melee/physical: wiki 100%/400ms × canary 20%/200ms"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "Pumpkin King",
+   "detalhe": "melee/physical 0–15"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "Pumpkin King",
+   "detalhe": "combat/fire 0–10"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "Pumpkin King",
+   "detalhe": "combat/lifedrain 1–5"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Quara Hydromancer",
+   "detalhe": "combat/ice: wiki 40%/6000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Raging Fire",
+   "detalhe": "combat/fire: wiki 15%/2000ms × canary 9%/2000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Reality Reaver",
+   "detalhe": "reality reaver wave/null: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"matriz\",\"matriz\":[[0,0,1,1,1,1,1,1,1,0,0],[0,0,1,1,1,1,1,1,1,0,0],[0,0,0,1,1,1,1,1,0,0,0],[0,0,0,1,1,1,1,1,0,0,0],[0,0,0,1,1,1,1,1,0,0,0],[0,0,0,1,1,1,1,1,0,0,0],[0,0,0,0,1,1,1,0,0,0,0],[0,0,0,0,1,1,1,0,0,0,0],[0,0,0,0,1,1,1,0,0,0,0],[0,0,0,0,0,1,0,0,0,0,0],[0,0,0,0,0,3,0,0,0,0,0]],\"direcional\":true,\"noAlvo\":false}"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Ripper Spectre",
+   "detalhe": "combat/earth: wiki target × canary raio 4"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Ripper Spectre",
+   "detalhe": "combat/earth: wiki 25%/2000ms × canary 18%/2000ms"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Ripper Spectre",
+   "detalhe": "combat/physical: wiki target × canary raio 3"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Ripper Spectre",
+   "detalhe": "combat/physical: wiki 25%/2000ms × canary 25%/2800ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Rogue Naga",
+   "detalhe": "nagadeathattack/death: wiki 20%/2000ms × canary 20%/2500ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Rupture",
+   "detalhe": "rupture wave/null: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"matriz\",\"matriz\":[[1,1,1,1,1,1,1],[0,1,1,1,1,1,0],[0,1,1,1,1,1,0],[0,1,1,1,1,1,0],[0,0,1,1,1,0,0],[0,0,1,1,1,0,0],[0,0,1,1,1,0,0],[0,0,0,1,0,0,0],[0,0,0,3,0,0,0]],\"direcional\":true,\"noAlvo\":false}"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Sea Serpent",
+   "detalhe": "combat/ice: wiki target × canary linha"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Seacrest Serpent",
+   "detalhe": "seacrest serpent wave/ice: sv 20%/2000ms × canary 30%/2000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Seacrest Serpent",
+   "detalhe": "combat/lifedrain: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"raio\",\"raio\":3}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Seacrest Serpent",
+   "detalhe": "combat/lifedrain: sv 12%/2000ms × canary 11%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Seacrest Serpent",
+   "detalhe": "combat/death: sv 8%/2000ms × canary 7%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Shadowpelt",
+   "detalhe": "combat/physical: wiki 22%/2000ms × canary 22%/100ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Shadowpelt",
+   "detalhe": "combat/lifedrain: wiki 15%/2000ms × canary 15%/100ms"
+  },
+  {
+   "tipo": "ataque-wiki-sem-par-canary",
+   "onde": "Shadowpelt",
+   "detalhe": "combat/earth 269–449 (target)"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Son of Verminor",
+   "detalhe": "combat/earth: wiki 10%/2000ms × canary 20%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Son of Verminor",
+   "detalhe": "combat/earth: wiki 5%/2000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Son of Verminor",
+   "detalhe": "combat/death: wiki 25%/2000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Soul-Broken Harbinger",
+   "detalhe": "combat/ice: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"alvoComRaio\",\"raio\":1}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Soul-Broken Harbinger",
+   "detalhe": "combat/ice: sv 18%/2000ms × canary 40%/2100ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Souleater",
+   "detalhe": "souleater wave/death: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"matriz\",\"matriz\":[[0,0,0,0,1,1,1,0,0,0,0],[0,0,0,0,1,1,1,0,0,0,0],[0,0,0,0,0,1,0,0,0,0,0],[0,0,0,0,0,3,0,0,0,0,0]],\"direcional\":true,\"noAlvo\":false}"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Spiky Carnivor",
+   "detalhe": "combat/physical: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"raio\",\"raio\":4}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Spiky Carnivor",
+   "detalhe": "combat/physical: sv 12%/2000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Stabilizing Dread Intruder",
+   "detalhe": "dread intruder wave/physical: wiki target × canary matriz"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Stabilizing Reality Reaver",
+   "detalhe": "reality reaver wave/physical: wiki target × canary matriz"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Stonerefiner",
+   "detalhe": "berserk/null: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"matriz\",\"matriz\":[[1,1,1],[1,3,1],[1,1,1]],\"direcional\":false,\"noAlvo\":false}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Sugar Mommy",
+   "detalhe": "combat/energy: sv 15%/5000ms × canary 50%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Sugar Mommy",
+   "detalhe": "combat/energy: sv 15%/5000ms × canary 25%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Sugar Mommy",
+   "detalhe": "combat/energy: sv 15%/5000ms × canary 25%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "The Handmaiden",
+   "detalhe": "melee/physical: wiki 100%/4000ms × canary 100%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "The Imperor",
+   "detalhe": "combat/fire: sv 25%/2000ms × canary 20%/2000ms"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "The Lantern Reaper",
+   "detalhe": "melee/physical 100–250"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "The Lantern Reaper",
+   "detalhe": "combat/lifedrain 175–240"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "The Lantern Reaper",
+   "detalhe": "combat/fire 100–175"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "The Lantern Reaper",
+   "detalhe": "combat/physical 100–175"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "The Lantern Reaper",
+   "detalhe": "combat/physical 0–75"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "The Lantern Reaper",
+   "detalhe": "combat/death 50–125"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "The Lantern Reaper",
+   "detalhe": "combat/manadrain 5–25"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "The Lantern Reaper",
+   "detalhe": "gfb earth/death 100–175"
+  },
+  {
+   "tipo": "ataque-so-no-sv",
+   "onde": "The Lantern Reaper",
+   "detalhe": "the pale count manadrain/manadrain 250–350"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Timira the Many-Headed",
+   "detalhe": "death chain/death: wiki target × canary cadeia"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Timira the Many-Headed",
+   "detalhe": "mana drain chain/manadrain: wiki target × canary cadeia"
+  },
+  {
+   "tipo": "ataque-wiki-sem-par-canary",
+   "onde": "Timira the Many-Headed",
+   "detalhe": "combat/physical 600–900 (target)"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Two-Headed Turtle",
+   "detalhe": "combat/physical: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"alvoComRaio\",\"raio\":1}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Two-Headed Turtle",
+   "detalhe": "combat/physical: sv 15%/2000ms × canary 45%/3000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Urmahlullu the Weakened",
+   "detalhe": "combat/fire: sv 20%/3000ms × canary 20%/2000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Urmahlullu the Weakened",
+   "detalhe": "combat/fire: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"raio\",\"raio\":4}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Urmahlullu the Weakened",
+   "detalhe": "combat/fire: sv 20%/2000ms × canary 20%/3000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Venerable Girtablilu",
+   "detalhe": "girtablilu poison wave/earth: sv 12%/2000ms × canary 30%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Versperoth",
+   "detalhe": "combat/fire: wiki 40%/2000ms × canary 40%/1000ms"
+  },
+  {
+   "tipo": "forma-wiki-x-canary",
+   "onde": "Werebear",
+   "detalhe": "combat/lifedrain: wiki target × canary raio 4"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Werebear",
+   "detalhe": "combat/lifedrain: wiki 12%/2000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Wyvern",
+   "detalhe": "condition/earth: sv 15%/6000ms × canary 15%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Xenia",
+   "detalhe": "melee/physical: wiki 100%/400ms × canary 100%/2000ms"
+  },
+  {
+   "tipo": "forma-sv-x-canary",
+   "onde": "Young Sea Serpent",
+   "detalhe": "combat/ice: sv {\"tipo\":\"alvo\"} × canary {\"tipo\":\"linha\",\"comprimento\":7,\"abertura\":2}"
+  },
+  {
+   "tipo": "chance-sv-x-canary",
+   "onde": "Young Sea Serpent",
+   "detalhe": "combat/ice: sv 12%/2000ms × canary 10%/2000ms"
+  },
+  {
+   "tipo": "chance-wiki-x-canary",
+   "onde": "Zombie",
+   "detalhe": "melee/physical: wiki 80%/2000ms × canary 100%/2000ms"
+  },
+  {
+   "tipo": "dano-cacada-x-ataques",
+   "onde": "Foreign Quarter",
+   "detalhe": "Mutated Rat/earth: caçada 45–85 × ataques 45–100"
+  },
+  {
+   "tipo": "dano-cacada-x-ataques",
+   "onde": "Lizard Chosen's Dojo",
+   "detalhe": "Lizard Snakecharmer/earth: caçada 50–110 × ataques 50–200"
+  },
+  {
+   "tipo": "dano-cacada-x-ataques",
+   "onde": "Hive Queen Chamber",
+   "detalhe": "Wiggler/earth: caçada 180–270 × ataques 160–270"
+  },
+  {
+   "tipo": "dano-cacada-x-ataques",
+   "onde": "Otherworld Kazordoon",
+   "detalhe": "Instable Sparkion/energy: caçada 150–200 × ataques 150–450"
+  },
+  {
+   "tipo": "dano-cacada-x-ataques",
+   "onde": "Otherworld Svargrond",
+   "detalhe": "Sparkion/energy: caçada 200–300 × ataques 100–300"
+  },
+  {
+   "tipo": "dano-cacada-x-ataques",
+   "onde": "Warzone I - Fungus",
+   "detalhe": "Hideous Fungus/earth: caçada 250–330 × ataques 100–330"
+  },
+  {
+   "tipo": "dano-cacada-x-ataques",
+   "onde": "Warzone I - Fungus",
+   "detalhe": "Humongous Fungus/earth: caçada 180–300 × ataques 100–300"
+  },
+  {
+   "tipo": "dano-cacada-x-ataques",
+   "onde": "Otherworld Ankrahmun",
+   "detalhe": "Sparkion/energy: caçada 200–300 × ataques 100–300"
+  },
+  {
+   "tipo": "dano-cacada-x-ataques",
+   "onde": "Otherworld Zao",
+   "detalhe": "Reality Reaver/energy: caçada 180–400 × ataques 180–600"
+  },
+  {
+   "tipo": "dano-cacada-x-ataques",
+   "onde": "Otherworld Zao",
+   "detalhe": "Sparkion/energy: caçada 200–300 × ataques 100–300"
+  },
+  {
+   "tipo": "dano-cacada-x-ataques",
+   "onde": "Warzone III - Crystal Caves",
+   "detalhe": "Ironblight/earth: caçada 180–250 × ataques 180–380"
+  },
+  {
+   "tipo": "area-magia-wiki-x-canary",
+   "onde": "Strong Ice Wave",
+   "detalhe": "AREA_SHORTWAVE3"
+  }
+ ]
+}

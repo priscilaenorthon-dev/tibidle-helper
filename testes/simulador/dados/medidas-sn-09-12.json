@@ -1,0 +1,4586 @@
+{
+ "fonte": ".playwright-mcp/grav-sn-09-12.json (gravado 2026-12-09T04:16:41.892Z), conta XundaBr nível 204–205, caçada 222 Shadow Nexus; medido por testes/simulador (agente de medidas, 09/12)",
+ "gravacao": {
+  "duracaoS": 606.8,
+  "frames": 2096,
+  "framesPorS": 3.5,
+  "intervaloFramesMs": {
+   "p10": 143,
+   "med": 167,
+   "p90": 599,
+   "max": 1108
+  },
+  "completa": "soma do dano recebido nos eventos (262.626) = delta do analyzer.damageTaken; curas 246.040 + 2 heal_tick = analyzer.healingDone → nenhum evento perdido",
+  "lure": {
+   "2": "frames 0–1822 (0–538 s), ondas 100–119",
+   "3": "frames 1823–2095 (538–606 s), só ondas 120–121"
+  },
+  "kit": "durante TODA a gravação a party usou o kit antigo (state.party[].kit), não o preset do cabeçalho; o update_battle_config do preset chega só em 603 s"
+ },
+ "posicoes": {
+  "party": {
+   "K": [
+    0,
+    0
+   ],
+   "P": [
+    2,
+    0
+   ],
+   "S": [
+    4,
+    0
+   ],
+   "D": [
+    3,
+    0
+   ]
+  },
+  "criaturas": "nascem nas 8 casas vizinhas do Knight, cada uma numa casa diferente, e NUNCA se movem (119/119)",
+  "frequenciaPorCasa": {
+   "0,1": 13,
+   "1,-1": 18,
+   "-1,1": 14,
+   "0,-1": 16,
+   "-1,0": 16,
+   "1,1": 12,
+   "1,0": 10,
+   "-1,-1": 15
+  }
+ },
+ "formas": {
+  "feixe_l8s3": {
+   "regra": "nasce na casa ao lado do conjurador, aponta para o Knight; criatura na diagonal vira para o eixo X (leste/oeste); célula [x,y] canônica virada para leste, origem = conjurador",
+   "celulasLeste": [
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     4,
+     0
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     6,
+     0
+    ],
+    [
+     7,
+     0
+    ],
+    [
+     8,
+     0
+    ],
+    [
+     3,
+     -1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     -1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     5,
+     -1
+    ],
+    [
+     5,
+     1
+    ],
+    [
+     6,
+     -1
+    ],
+    [
+     6,
+     1
+    ],
+    [
+     7,
+     -1
+    ],
+    [
+     7,
+     1
+    ],
+    [
+     8,
+     -1
+    ],
+    [
+     8,
+     1
+    ],
+    [
+     6,
+     -2
+    ],
+    [
+     6,
+     2
+    ],
+    [
+     7,
+     -2
+    ],
+    [
+     7,
+     2
+    ],
+    [
+     8,
+     -2
+    ],
+    [
+     8,
+     2
+    ]
+   ],
+   "n": 26,
+   "quemPorPosicao": {
+    "-1,-1": "PSD",
+    "0,-1": "K",
+    "1,-1": "-",
+    "-1,0": "KPSD",
+    "1,0": "K",
+    "-1,1": "PSD",
+    "0,1": "K",
+    "1,1": "-"
+   },
+   "confirmado": "48/48 lançamentos"
+  },
+  "gfbfisico": {
+   "regra": "casa da frente F = conjurador + 1 passo na direção do Knight (diagonal → eixo X); dois losangos de raio 2 centrados em F ± 3 na perpendicular, cada um sem a ponta voltada para F; F e o Knight nunca são atingidos",
+   "celulasLeste": [
+    [
+     -1,
+     -3
+    ],
+    [
+     0,
+     -4
+    ],
+    [
+     0,
+     -3
+    ],
+    [
+     0,
+     -2
+    ],
+    [
+     1,
+     -5
+    ],
+    [
+     1,
+     -4
+    ],
+    [
+     1,
+     -3
+    ],
+    [
+     1,
+     -2
+    ],
+    [
+     2,
+     -4
+    ],
+    [
+     2,
+     -3
+    ],
+    [
+     2,
+     -2
+    ],
+    [
+     3,
+     -3
+    ],
+    [
+     -1,
+     3
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     1,
+     5
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   "n": 24,
+   "quemPorPosicao": {
+    "-1,-1": "-",
+    "0,-1": "PSD",
+    "1,-1": "-",
+    "-1,0": "-",
+    "1,0": "-",
+    "-1,1": "-",
+    "0,1": "PSD",
+    "1,1": "-"
+   },
+   "confirmado": "111/111"
+  },
+  "largeredring": {
+   "regra": "losango |dx|+|dy| ≤ 6 centrado no conjurador (85 casas)",
+   "n": 85,
+   "quemPorPosicao": {
+    "-1,-1": "KPSD",
+    "0,-1": "KPSD",
+    "1,-1": "KPSD",
+    "-1,0": "KPSD",
+    "1,0": "KPSD",
+    "-1,1": "KPSD",
+    "0,1": "KPSD",
+    "1,1": "KPSD"
+   },
+   "confirmado": "27/27"
+  },
+  "r7_alvo": {
+   "regra": "círculo de 73 casas centrado no ALVO (sempre o Knight); larguras por linha dy=0:±5, ±1:±4, ±2:±4, ±3:±3, ±4:±2, ±5:0",
+   "celulas": [
+    [
+     0,
+     -5
+    ],
+    [
+     -2,
+     -4
+    ],
+    [
+     -1,
+     -4
+    ],
+    [
+     0,
+     -4
+    ],
+    [
+     1,
+     -4
+    ],
+    [
+     2,
+     -4
+    ],
+    [
+     -3,
+     -3
+    ],
+    [
+     -2,
+     -3
+    ],
+    [
+     -1,
+     -3
+    ],
+    [
+     0,
+     -3
+    ],
+    [
+     1,
+     -3
+    ],
+    [
+     2,
+     -3
+    ],
+    [
+     3,
+     -3
+    ],
+    [
+     -4,
+     -2
+    ],
+    [
+     -3,
+     -2
+    ],
+    [
+     -2,
+     -2
+    ],
+    [
+     -1,
+     -2
+    ],
+    [
+     0,
+     -2
+    ],
+    [
+     1,
+     -2
+    ],
+    [
+     2,
+     -2
+    ],
+    [
+     3,
+     -2
+    ],
+    [
+     4,
+     -2
+    ],
+    [
+     -4,
+     -1
+    ],
+    [
+     -3,
+     -1
+    ],
+    [
+     -2,
+     -1
+    ],
+    [
+     -1,
+     -1
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     2,
+     -1
+    ],
+    [
+     3,
+     -1
+    ],
+    [
+     4,
+     -1
+    ],
+    [
+     -5,
+     0
+    ],
+    [
+     -4,
+     0
+    ],
+    [
+     -3,
+     0
+    ],
+    [
+     -2,
+     0
+    ],
+    [
+     -1,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     4,
+     0
+    ],
+    [
+     5,
+     0
+    ],
+    [
+     -4,
+     1
+    ],
+    [
+     -3,
+     1
+    ],
+    [
+     -2,
+     1
+    ],
+    [
+     -1,
+     1
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     -4,
+     2
+    ],
+    [
+     -3,
+     2
+    ],
+    [
+     -2,
+     2
+    ],
+    [
+     -1,
+     2
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     -3,
+     3
+    ],
+    [
+     -2,
+     3
+    ],
+    [
+     -1,
+     3
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     -2,
+     4
+    ],
+    [
+     -1,
+     4
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     0,
+     5
+    ]
+   ],
+   "n": 73,
+   "quemPorPosicao": "KPSD em qualquer posição",
+   "confirmado": "83/83"
+  },
+  "r4_alvo": {
+   "regra": "quadrado 5x5 sem cantos (21 casas) centrado no ALVO (Knight)",
+   "celulas": [
+    [
+     -2,
+     -1
+    ],
+    [
+     -2,
+     0
+    ],
+    [
+     -2,
+     1
+    ],
+    [
+     -1,
+     -2
+    ],
+    [
+     -1,
+     -1
+    ],
+    [
+     -1,
+     0
+    ],
+    [
+     -1,
+     1
+    ],
+    [
+     -1,
+     2
+    ],
+    [
+     0,
+     -2
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     -2
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     -1
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     2,
+     1
+    ]
+   ],
+   "n": 21,
+   "quemPorPosicao": "KP (D a 3 casas fica fora)",
+   "confirmado": "9/9"
+  },
+  "r4_proprio": {
+   "regra": "mesmo 5x5 sem cantos, centrado no CONJURADOR",
+   "celulas": [
+    [
+     -2,
+     -1
+    ],
+    [
+     -2,
+     0
+    ],
+    [
+     -2,
+     1
+    ],
+    [
+     -1,
+     -2
+    ],
+    [
+     -1,
+     -1
+    ],
+    [
+     -1,
+     0
+    ],
+    [
+     -1,
+     1
+    ],
+    [
+     -1,
+     2
+    ],
+    [
+     0,
+     -2
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     -2
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     -1
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     2,
+     1
+    ]
+   ],
+   "n": 21,
+   "quemPorPosicao": {
+    "-1,-1": "K",
+    "0,-1": "KP",
+    "1,-1": "KPD",
+    "-1,0": "K",
+    "1,0": "KPD",
+    "-1,1": "K",
+    "0,1": "KP",
+    "1,1": "KPD"
+   },
+   "confirmado": "7/7"
+  },
+  "r3_proprio": {
+   "regra": "3x3 centrado no CONJURADOR",
+   "celulas": [
+    [
+     -1,
+     -1
+    ],
+    [
+     -1,
+     0
+    ],
+    [
+     -1,
+     1
+    ],
+    [
+     0,
+     -1
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     -1
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "n": 9,
+   "quemPorPosicao": {
+    "-1,-1": "K",
+    "0,-1": "K",
+    "1,-1": "KP",
+    "-1,0": "K",
+    "1,0": "KP",
+    "-1,1": "K",
+    "0,1": "K",
+    "1,1": "KP"
+   },
+   "confirmado": "13/13"
+  },
+  "r1_alvo": {
+   "regra": "1 casa: a do alvo (Knight)",
+   "n": 1,
+   "quemPorPosicao": "K",
+   "confirmado": "5/5"
+  },
+  "alvo_unico": {
+   "regra": "sem área (missile/target sem cells): sempre o Knight",
+   "confirmado": "512 eventos casados pelo hp com o Knight, 0 com outro membro (101 ambíguos por regen no mesmo frame)"
+  }
+ },
+ "ataquesCriaturas": [
+  {
+   "criatura": "Angry Demon",
+   "ataque": "combat|COMBAT_ENERGYDAMAGE|missile5",
+   "wiki": {
+    "min": 210,
+    "max": 300,
+    "chancePct": 10
+   },
+   "forma": "alvo_unico",
+   "lancamentos": 31,
+   "taxaPorJanela2s": 0.102,
+   "porMembro": {
+    "K": {
+     "n": 31,
+     "min": 151,
+     "p10": 181,
+     "med": 250,
+     "p90": 279,
+     "max": 285,
+     "mean": 244.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Angry Demon",
+   "ataque": "combat|COMBAT_FIREDAMAGE|r7T",
+   "wiki": {
+    "min": 150,
+    "max": 250,
+    "chancePct": 20
+   },
+   "forma": "r7_alvo",
+   "lancamentos": 62,
+   "taxaPorJanela2s": 0.204,
+   "porMembro": {
+    "K": {
+     "n": 62,
+     "min": 101,
+     "p10": 141,
+     "med": 174,
+     "p90": 200,
+     "max": 214,
+     "mean": 172,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "P": {
+     "n": 62,
+     "min": 151,
+     "p10": 161,
+     "med": 194,
+     "p90": 219,
+     "max": 237,
+     "mean": 191.5,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "S": {
+     "n": 62,
+     "min": 122,
+     "p10": 131,
+     "med": 151,
+     "p90": 166,
+     "max": 184,
+     "mean": 149.4,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "D": {
+     "n": 62,
+     "min": 112,
+     "p10": 123,
+     "med": 147,
+     "p90": 172,
+     "max": 181,
+     "mean": 147.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Angry Demon",
+   "ataque": "heal",
+   "wiki": {
+    "min": 80,
+    "max": 250,
+    "chancePct": 15
+   },
+   "forma": "cura própria",
+   "lancamentos": 42,
+   "taxaPorJanela2s": 0.138,
+   "porMembro": {
+    "self": {
+     "n": 42,
+     "min": 98,
+     "p10": 119,
+     "med": 160,
+     "p90": 224,
+     "max": 243,
+     "mean": 163.6,
+     "zeros": 0
+    }
+   }
+  },
+  {
+   "criatura": "Angry Demon",
+   "ataque": "melee",
+   "wiki": {
+    "min": 0,
+    "max": 300,
+    "chancePct": 50
+   },
+   "forma": "corpo a corpo, só o Knight",
+   "lancamentos": 120,
+   "taxaPorJanela2s": 0.395,
+   "porMembro": {
+    "K": {
+     "n": 120,
+     "min": 1,
+     "p10": 24,
+     "med": 79,
+     "p90": 141,
+     "max": 204,
+     "mean": 81.8,
+     "zeros": 0
+    }
+   }
+  },
+  {
+   "criatura": "Angry Demon",
+   "ataque": "speed||r1T",
+   "wiki": "(não está na wiki do Tibidle; sem dano)",
+   "forma": "lentidão, sem dano",
+   "lancamentos": 50,
+   "taxaPorJanela2s": 0.165,
+   "porMembro": {}
+  },
+  {
+   "criatura": "Angry Demon",
+   "ataque": "speed||self",
+   "wiki": "(não está na wiki do Tibidle; sem dano)",
+   "forma": "lentidão, sem dano",
+   "lancamentos": 36,
+   "taxaPorJanela2s": 0.119,
+   "porMembro": {}
+  },
+  {
+   "criatura": "Demon",
+   "ataque": "combat|COMBAT_ENERGYDAMAGE|missile5",
+   "wiki": {
+    "min": 110,
+    "max": 500,
+    "chancePct": 10
+   },
+   "forma": "alvo_unico",
+   "lancamentos": 19,
+   "taxaPorJanela2s": 0.164,
+   "porMembro": {
+    "K": {
+     "n": 19,
+     "min": 107,
+     "p10": 116,
+     "med": 281,
+     "p90": 389,
+     "max": 407,
+     "mean": 269.7,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Demon",
+   "ataque": "combat|COMBAT_FIREDAMAGE|r7T",
+   "wiki": {
+    "min": 150,
+    "max": 350,
+    "chancePct": 20
+   },
+   "forma": "r7_alvo",
+   "lancamentos": 21,
+   "taxaPorJanela2s": 0.181,
+   "porMembro": {
+    "K": {
+     "n": 21,
+     "min": 169,
+     "p10": 173,
+     "med": 208,
+     "p90": 284,
+     "max": 286,
+     "mean": 225.9,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "P": {
+     "n": 21,
+     "min": 167,
+     "p10": 191,
+     "med": 237,
+     "p90": 299,
+     "max": 312,
+     "mean": 239.7,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "S": {
+     "n": 21,
+     "min": 121,
+     "p10": 162,
+     "med": 190,
+     "p90": 218,
+     "max": 253,
+     "mean": 190.7,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "D": {
+     "n": 21,
+     "min": 157,
+     "p10": 167,
+     "med": 187,
+     "p90": 234,
+     "max": 245,
+     "mean": 194.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Demon",
+   "ataque": "combat|COMBAT_MANADRAIN|self",
+   "wiki": {
+    "min": 0,
+    "max": 120,
+    "chancePct": 10
+   },
+   "forma": "alvo_unico (mana)",
+   "lancamentos": 11,
+   "taxaPorJanela2s": 0.095,
+   "porMembro": {
+    "K": {
+     "n": 11,
+     "min": 0,
+     "p10": 0,
+     "med": 0,
+     "p90": 0,
+     "max": 0,
+     "mean": 0,
+     "zeros": 11,
+     "razaoMediaWiki": null
+    },
+    "K_mana": {
+     "n": 11,
+     "min": 5,
+     "p10": 26,
+     "med": 70,
+     "p90": 87,
+     "max": 117,
+     "mean": 66.5,
+     "zeros": 0
+    }
+   }
+  },
+  {
+   "criatura": "Demon",
+   "ataque": "firefield||r1T",
+   "wiki": "(não está na wiki do Tibidle; sem dano)",
+   "forma": "campo de fogo no Knight, sem dano registrado",
+   "lancamentos": 12,
+   "taxaPorJanela2s": 0.104,
+   "porMembro": {}
+  },
+  {
+   "criatura": "Demon",
+   "ataque": "gfbfisico|COMBAT_PHYSICALDAMAGE|self",
+   "wiki": {
+    "min": 240,
+    "max": 440,
+    "chancePct": 100
+   },
+   "forma": "gfbfisico",
+   "lancamentos": 111,
+   "taxaPorJanela2s": 0.958,
+   "porMembro": {
+    "P": {
+     "n": 20,
+     "min": 231,
+     "p10": 274,
+     "med": 319,
+     "p90": 369,
+     "max": 374,
+     "mean": 314.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "S": {
+     "n": 20,
+     "min": 277,
+     "p10": 288,
+     "med": 338,
+     "p90": 395,
+     "max": 415,
+     "mean": 339.1,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "D": {
+     "n": 20,
+     "min": 259,
+     "p10": 261,
+     "med": 337,
+     "p90": 378,
+     "max": 401,
+     "mean": 322.5,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Demon",
+   "ataque": "heal",
+   "wiki": {
+    "min": 80,
+    "max": 250,
+    "chancePct": 15
+   },
+   "forma": "cura própria",
+   "lancamentos": 14,
+   "taxaPorJanela2s": 0.121,
+   "porMembro": {
+    "self": {
+     "n": 14,
+     "min": 160,
+     "p10": 165,
+     "med": 184,
+     "p90": 198,
+     "max": 212,
+     "mean": 183.2,
+     "zeros": 0
+    }
+   }
+  },
+  {
+   "criatura": "Demon",
+   "ataque": "melee",
+   "wiki": {
+    "min": 0,
+    "max": 450,
+    "chancePct": 100
+   },
+   "forma": "corpo a corpo, só o Knight",
+   "lancamentos": 105,
+   "taxaPorJanela2s": 0.906,
+   "porMembro": {
+    "K": {
+     "n": 105,
+     "min": 1,
+     "p10": 48,
+     "med": 117,
+     "p90": 237,
+     "max": 323,
+     "mean": 131.4,
+     "zeros": 0
+    }
+   }
+  },
+  {
+   "criatura": "Demon",
+   "ataque": "speed||self",
+   "wiki": "(não está na wiki do Tibidle; sem dano)",
+   "forma": "lentidão, sem dano",
+   "lancamentos": 16,
+   "taxaPorJanela2s": 0.138,
+   "porMembro": {}
+  },
+  {
+   "criatura": "Fury",
+   "ataque": "combat|COMBAT_DEATHDAMAGE|beam",
+   "wiki": {
+    "min": 120,
+    "max": 500,
+    "chancePct": 5
+   },
+   "forma": "feixe_l8s3",
+   "lancamentos": 1,
+   "taxaPorJanela2s": 0.022,
+   "porMembro": {}
+  },
+  {
+   "criatura": "Fury",
+   "ataque": "combat|COMBAT_DEATHDAMAGE|missile32",
+   "wiki": {
+    "min": 125,
+    "max": 250,
+    "chancePct": 10
+   },
+   "forma": "alvo_unico",
+   "lancamentos": 5,
+   "taxaPorJanela2s": 0.109,
+   "porMembro": {
+    "K": {
+     "n": 5,
+     "min": 171,
+     "p10": 171,
+     "med": 176,
+     "p90": 193,
+     "max": 193,
+     "mean": 180.4,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Fury",
+   "ataque": "combat|COMBAT_DEATHDAMAGE|r4",
+   "wiki": {
+    "min": 120,
+    "max": 200,
+    "chancePct": 10
+   },
+   "forma": "r4_proprio",
+   "lancamentos": 7,
+   "taxaPorJanela2s": 0.152,
+   "porMembro": {
+    "K": {
+     "n": 7,
+     "min": 97,
+     "p10": 97,
+     "med": 120,
+     "p90": 166,
+     "max": 166,
+     "mean": 128.9,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "P": {
+     "n": 3,
+     "min": 153,
+     "p10": 153,
+     "med": 158,
+     "p90": 168,
+     "max": 168,
+     "mean": 159.7,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "D": {
+     "n": 3,
+     "min": 141,
+     "p10": 141,
+     "med": 172,
+     "p90": 180,
+     "max": 180,
+     "mean": 164.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Fury",
+   "ataque": "combat|COMBAT_FIREDAMAGE|beam",
+   "wiki": {
+    "min": 200,
+    "max": 300,
+    "chancePct": 10
+   },
+   "forma": "feixe_l8s3",
+   "lancamentos": 6,
+   "taxaPorJanela2s": 0.13,
+   "porMembro": {
+    "P": {
+     "n": 1,
+     "min": 256,
+     "p10": 256,
+     "med": 256,
+     "p90": 256,
+     "max": 256,
+     "mean": 256,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "S": {
+     "n": 1,
+     "min": 196,
+     "p10": 196,
+     "med": 196,
+     "p90": 196,
+     "max": 196,
+     "mean": 196,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "D": {
+     "n": 1,
+     "min": 193,
+     "p10": 193,
+     "med": 193,
+     "p90": 193,
+     "max": 193,
+     "mean": 193,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Fury",
+   "ataque": "melee",
+   "wiki": {
+    "min": 140,
+    "max": 410,
+    "chancePct": 100
+   },
+   "forma": "corpo a corpo, só o Knight",
+   "lancamentos": 44,
+   "taxaPorJanela2s": 0.957,
+   "porMembro": {
+    "K": {
+     "n": 44,
+     "min": 33,
+     "p10": 87,
+     "med": 146,
+     "p90": 245,
+     "max": 260,
+     "mean": 153.6,
+     "zeros": 0
+    }
+   }
+  },
+  {
+   "criatura": "Fury",
+   "ataque": "speed||self",
+   "wiki": "(não está na wiki do Tibidle; sem dano)",
+   "forma": "lentidão, sem dano",
+   "lancamentos": 4,
+   "taxaPorJanela2s": 0.087,
+   "porMembro": {}
+  },
+  {
+   "criatura": "Hellhound",
+   "ataque": "combat|COMBAT_DEATHDAMAGE|missile32",
+   "wiki": {
+    "min": 195,
+    "max": 298,
+    "chancePct": 10
+   },
+   "forma": "alvo_unico",
+   "lancamentos": 10,
+   "taxaPorJanela2s": 0.142,
+   "porMembro": {
+    "K": {
+     "n": 10,
+     "min": 205,
+     "p10": 208,
+     "med": 238,
+     "p90": 257,
+     "max": 257,
+     "mean": 232.6,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Hellhound",
+   "ataque": "combat|COMBAT_EARTHDAMAGE|beam",
+   "wiki": {
+    "min": 200,
+    "max": 400,
+    "chancePct": 5
+   },
+   "forma": "feixe_l8s3",
+   "lancamentos": 4,
+   "taxaPorJanela2s": 0.057,
+   "porMembro": {
+    "P": {
+     "n": 3,
+     "min": 296,
+     "p10": 296,
+     "med": 297,
+     "p90": 318,
+     "max": 318,
+     "mean": 303.7,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "S": {
+     "n": 3,
+     "min": 220,
+     "p10": 220,
+     "med": 232,
+     "p90": 257,
+     "max": 257,
+     "mean": 236.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "D": {
+     "n": 3,
+     "min": 276,
+     "p10": 276,
+     "med": 282,
+     "p90": 294,
+     "max": 294,
+     "mean": 284,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "K": {
+     "n": 3,
+     "min": 234,
+     "p10": 234,
+     "med": 288,
+     "p90": 306,
+     "max": 306,
+     "mean": 276,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Hellhound",
+   "ataque": "combat|COMBAT_EARTHDAMAGE|missile15",
+   "wiki": {
+    "min": 100,
+    "max": 249,
+    "chancePct": 5
+   },
+   "forma": "alvo_unico",
+   "lancamentos": 4,
+   "taxaPorJanela2s": 0.057,
+   "porMembro": {
+    "K": {
+     "n": 4,
+     "min": 103,
+     "p10": 103,
+     "med": 164,
+     "p90": 223,
+     "max": 223,
+     "mean": 153,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Hellhound",
+   "ataque": "combat|COMBAT_FIREDAMAGE|beam",
+   "wiki": {
+    "min": 250,
+    "max": 360,
+    "chancePct": 10
+   },
+   "forma": "feixe_l8s3",
+   "lancamentos": 5,
+   "taxaPorJanela2s": 0.071,
+   "porMembro": {
+    "P": {
+     "n": 3,
+     "min": 251,
+     "p10": 251,
+     "med": 281,
+     "p90": 339,
+     "max": 339,
+     "mean": 290.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "S": {
+     "n": 3,
+     "min": 227,
+     "p10": 227,
+     "med": 249,
+     "p90": 256,
+     "max": 256,
+     "mean": 244,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "D": {
+     "n": 3,
+     "min": 217,
+     "p10": 217,
+     "med": 229,
+     "p90": 230,
+     "max": 230,
+     "mean": 225.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "K": {
+     "n": 2,
+     "min": 207,
+     "p10": 207,
+     "med": 230,
+     "p90": 230,
+     "max": 230,
+     "mean": 218.5,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Hellhound",
+   "ataque": "combat|COMBAT_FIREDAMAGE|r1T",
+   "wiki": {
+    "min": 100,
+    "max": 203,
+    "chancePct": 10
+   },
+   "forma": "r1_alvo",
+   "lancamentos": 5,
+   "taxaPorJanela2s": 0.071,
+   "porMembro": {
+    "K": {
+     "n": 5,
+     "min": 94,
+     "p10": 94,
+     "med": 140,
+     "p90": 166,
+     "max": 166,
+     "mean": 130.6,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Hellhound",
+   "ataque": "combat|COMBAT_LIFEDRAIN|beam",
+   "wiki": {
+    "min": 150,
+    "max": 276,
+    "chancePct": 10
+   },
+   "forma": "feixe_l8s3",
+   "lancamentos": 7,
+   "taxaPorJanela2s": 0.099,
+   "porMembro": {
+    "P": {
+     "n": 6,
+     "min": 177,
+     "p10": 177,
+     "med": 207,
+     "p90": 227,
+     "max": 227,
+     "mean": 206,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "S": {
+     "n": 6,
+     "min": 158,
+     "p10": 158,
+     "med": 236,
+     "p90": 259,
+     "max": 259,
+     "mean": 220.7,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "D": {
+     "n": 6,
+     "min": 201,
+     "p10": 201,
+     "med": 224,
+     "p90": 252,
+     "max": 252,
+     "mean": 224.2,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "K": {
+     "n": 2,
+     "min": 188,
+     "p10": 188,
+     "med": 239,
+     "p90": 239,
+     "max": 239,
+     "mean": 213.5,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Hellhound",
+   "ataque": "heal",
+   "wiki": {
+    "min": 220,
+    "max": 425,
+    "chancePct": 20
+   },
+   "forma": "cura própria",
+   "lancamentos": 13,
+   "taxaPorJanela2s": 0.184,
+   "porMembro": {
+    "self": {
+     "n": 13,
+     "min": 266,
+     "p10": 270,
+     "med": 308,
+     "p90": 358,
+     "max": 360,
+     "mean": 310.7,
+     "zeros": 0
+    }
+   }
+  },
+  {
+   "criatura": "Hellhound",
+   "ataque": "melee",
+   "wiki": {
+    "min": 120,
+    "max": 420,
+    "chancePct": 100
+   },
+   "forma": "corpo a corpo, só o Knight",
+   "lancamentos": 67,
+   "taxaPorJanela2s": 0.951,
+   "porMembro": {
+    "K": {
+     "n": 67,
+     "min": 18,
+     "p10": 81,
+     "med": 145,
+     "p90": 254,
+     "max": 315,
+     "mean": 155.9,
+     "zeros": 0
+    }
+   }
+  },
+  {
+   "criatura": "Hellhound",
+   "ataque": "speed||self",
+   "wiki": "(não está na wiki do Tibidle; sem dano)",
+   "forma": "lentidão, sem dano",
+   "lancamentos": 8,
+   "taxaPorJanela2s": 0.113,
+   "porMembro": {}
+  },
+  {
+   "criatura": "Juggernaut",
+   "ataque": "combat|COMBAT_PHYSICALDAMAGE|missile12",
+   "wiki": {
+    "min": 310,
+    "max": 780,
+    "chancePct": 15
+   },
+   "forma": "alvo_unico",
+   "lancamentos": 18,
+   "taxaPorJanela2s": 0.137,
+   "porMembro": {
+    "K": {
+     "n": 18,
+     "min": 210,
+     "p10": 303,
+     "med": 445,
+     "p90": 600,
+     "max": 635,
+     "mean": 431.9,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Juggernaut",
+   "ataque": "heal",
+   "wiki": {
+    "min": 400,
+    "max": 900,
+    "chancePct": 15
+   },
+   "forma": "cura própria",
+   "lancamentos": 15,
+   "taxaPorJanela2s": 0.114,
+   "porMembro": {
+    "self": {
+     "n": 15,
+     "min": 474,
+     "p10": 502,
+     "med": 622,
+     "p90": 851,
+     "max": 857,
+     "mean": 641.9,
+     "zeros": 0
+    }
+   }
+  },
+  {
+   "criatura": "Juggernaut",
+   "ataque": "largeredring|COMBAT_PHYSICALDAMAGE|self",
+   "wiki": {
+    "min": 150,
+    "max": 300,
+    "chancePct": 20
+   },
+   "forma": "largeredring",
+   "lancamentos": 27,
+   "taxaPorJanela2s": 0.205,
+   "porMembro": {
+    "K": {
+     "n": 27,
+     "min": 99,
+     "p10": 129,
+     "med": 163,
+     "p90": 213,
+     "max": 222,
+     "mean": 167.6,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "P": {
+     "n": 27,
+     "min": 147,
+     "p10": 170,
+     "med": 196,
+     "p90": 258,
+     "max": 267,
+     "mean": 206.8,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "S": {
+     "n": 27,
+     "min": 152,
+     "p10": 168,
+     "med": 231,
+     "p90": 260,
+     "max": 274,
+     "mean": 220.5,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "D": {
+     "n": 27,
+     "min": 158,
+     "p10": 181,
+     "med": 227,
+     "p90": 277,
+     "max": 298,
+     "mean": 229.6,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Juggernaut",
+   "ataque": "melee",
+   "wiki": {
+    "min": 220,
+    "max": 770,
+    "chancePct": 100
+   },
+   "forma": "corpo a corpo, só o Knight",
+   "lancamentos": 128,
+   "taxaPorJanela2s": 0.971,
+   "porMembro": {
+    "K": {
+     "n": 128,
+     "min": 119,
+     "p10": 180,
+     "med": 352,
+     "p90": 504,
+     "max": 572,
+     "mean": 342.9,
+     "zeros": 0
+    }
+   }
+  },
+  {
+   "criatura": "Juggernaut",
+   "ataque": "speed||self",
+   "wiki": "(não está na wiki do Tibidle; sem dano)",
+   "forma": "lentidão, sem dano",
+   "lancamentos": 19,
+   "taxaPorJanela2s": 0.144,
+   "porMembro": {}
+  },
+  {
+   "criatura": "Undead Dragon",
+   "ataque": "combat|COMBAT_DEATHDAMAGE|missile32",
+   "wiki": {
+    "min": 125,
+    "max": 300,
+    "chancePct": 10
+   },
+   "forma": "alvo_unico",
+   "lancamentos": 13,
+   "taxaPorJanela2s": 0.113,
+   "porMembro": {
+    "K": {
+     "n": 13,
+     "min": 99,
+     "p10": 130,
+     "med": 193,
+     "p90": 262,
+     "max": 283,
+     "mean": 187.5,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Undead Dragon",
+   "ataque": "combat|COMBAT_EARTHDAMAGE|beam",
+   "wiki": {
+    "min": 150,
+    "max": 290,
+    "chancePct": 10
+   },
+   "forma": "feixe_l8s3",
+   "lancamentos": 9,
+   "taxaPorJanela2s": 0.078,
+   "porMembro": {
+    "P": {
+     "n": 3,
+     "min": 199,
+     "p10": 199,
+     "med": 211,
+     "p90": 230,
+     "max": 230,
+     "mean": 213.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "S": {
+     "n": 3,
+     "min": 188,
+     "p10": 188,
+     "med": 202,
+     "p90": 252,
+     "max": 252,
+     "mean": 214,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "D": {
+     "n": 3,
+     "min": 173,
+     "p10": 173,
+     "med": 203,
+     "p90": 244,
+     "max": 244,
+     "mean": 206.7,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "K": {
+     "n": 6,
+     "min": 187,
+     "p10": 187,
+     "med": 226,
+     "p90": 240,
+     "max": 240,
+     "mean": 218.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Undead Dragon",
+   "ataque": "combat|COMBAT_EARTHDAMAGE|missile15",
+   "wiki": {
+    "min": 0,
+    "max": 180,
+    "chancePct": 15
+   },
+   "forma": "alvo_unico",
+   "lancamentos": 12,
+   "taxaPorJanela2s": 0.104,
+   "porMembro": {
+    "K": {
+     "n": 12,
+     "min": 11,
+     "p10": 19,
+     "med": 73,
+     "p90": 140,
+     "max": 147,
+     "mean": 75.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Undead Dragon",
+   "ataque": "combat|COMBAT_EARTHDAMAGE|r4T",
+   "wiki": {
+    "min": 100,
+    "max": 240,
+    "chancePct": 5
+   },
+   "forma": "r4_alvo",
+   "lancamentos": 3,
+   "taxaPorJanela2s": 0.026,
+   "porMembro": {
+    "K": {
+     "n": 3,
+     "min": 80,
+     "p10": 80,
+     "med": 150,
+     "p90": 177,
+     "max": 177,
+     "mean": 135.7,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "P": {
+     "n": 3,
+     "min": 125,
+     "p10": 125,
+     "med": 168,
+     "p90": 191,
+     "max": 191,
+     "mean": 161.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Undead Dragon",
+   "ataque": "combat|COMBAT_LIFEDRAIN|beam",
+   "wiki": {
+    "min": 200,
+    "max": 300,
+    "chancePct": 10
+   },
+   "forma": "feixe_l8s3",
+   "lancamentos": 16,
+   "taxaPorJanela2s": 0.139,
+   "porMembro": {
+    "K": {
+     "n": 13,
+     "min": 143,
+     "p10": 198,
+     "med": 242,
+     "p90": 278,
+     "max": 280,
+     "mean": 235.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "P": {
+     "n": 9,
+     "min": 202,
+     "p10": 202,
+     "med": 235,
+     "p90": 253,
+     "max": 253,
+     "mean": 229.8,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "S": {
+     "n": 9,
+     "min": 209,
+     "p10": 209,
+     "med": 243,
+     "p90": 271,
+     "max": 271,
+     "mean": 243.9,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "D": {
+     "n": 9,
+     "min": 220,
+     "p10": 220,
+     "med": 260,
+     "p90": 287,
+     "max": 287,
+     "mean": 258.1,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Undead Dragon",
+   "ataque": "combat|COMBAT_LIFEDRAIN|r3",
+   "wiki": {
+    "min": 100,
+    "max": 200,
+    "chancePct": 10
+   },
+   "forma": "r3_proprio",
+   "lancamentos": 13,
+   "taxaPorJanela2s": 0.113,
+   "porMembro": {
+    "K": {
+     "n": 13,
+     "min": 105,
+     "p10": 131,
+     "med": 142,
+     "p90": 156,
+     "max": 167,
+     "mean": 140.5,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "P": {
+     "n": 2,
+     "min": 133,
+     "p10": 133,
+     "med": 142,
+     "p90": 142,
+     "max": 142,
+     "mean": 137.5,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Undead Dragon",
+   "ataque": "combat|COMBAT_PHYSICALDAMAGE|r4T",
+   "wiki": {
+    "min": 100,
+    "max": 300,
+    "chancePct": 5
+   },
+   "forma": "r4_alvo",
+   "lancamentos": 6,
+   "taxaPorJanela2s": 0.052,
+   "porMembro": {
+    "K": {
+     "n": 6,
+     "min": 114,
+     "p10": 114,
+     "med": 154,
+     "p90": 217,
+     "max": 217,
+     "mean": 148.8,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    },
+    "P": {
+     "n": 6,
+     "min": 136,
+     "p10": 136,
+     "med": 215,
+     "p90": 261,
+     "max": 261,
+     "mean": 204.3,
+     "zeros": 0,
+     "razaoMediaWiki": null
+    }
+   }
+  },
+  {
+   "criatura": "Undead Dragon",
+   "ataque": "heal",
+   "wiki": {
+    "min": 200,
+    "max": 250,
+    "chancePct": 15
+   },
+   "forma": "cura própria",
+   "lancamentos": 16,
+   "taxaPorJanela2s": 0.139,
+   "porMembro": {
+    "self": {
+     "n": 16,
+     "min": 201,
+     "p10": 207,
+     "med": 230,
+     "p90": 239,
+     "max": 249,
+     "mean": 226.6,
+     "zeros": 0
+    }
+   }
+  },
+  {
+   "criatura": "Undead Dragon",
+   "ataque": "melee",
+   "wiki": {
+    "min": 100,
+    "max": 480,
+    "chancePct": 100
+   },
+   "forma": "corpo a corpo, só o Knight",
+   "lancamentos": 111,
+   "taxaPorJanela2s": 0.963,
+   "porMembro": {
+    "K": {
+     "n": 111,
+     "min": 18,
+     "p10": 68,
+     "med": 165,
+     "p90": 267,
+     "max": 329,
+     "mean": 164.1,
+     "zeros": 0
+    }
+   }
+  }
+ ],
+ "ritmoCriaturas": {
+  "intervaloMs": 2000,
+  "primeiraAcaoAposNascerMs": {
+   "min": 448,
+   "med": 739,
+   "max": 1220
+  },
+  "regra": "a cada 2 s cada ataque é sorteado independente com a chance da wiki (taxa observada por janela de 2 s ≈ chance); vários podem sair no mesmo tick"
+ },
+ "ondas": {
+  "lure2": {
+   "n": 5,
+   "ondas": 20,
+   "angryDemonPorOnda": {
+    "0": 3,
+    "1": 5,
+    "2": 5,
+    "3": 7
+   },
+   "regra": "as outras 5 espécies (Fury, Juggernaut, Hellhound, Demon, Undead Dragon) nunca repetem na onda; o resto é Angry Demon (0–3)",
+   "limpezaMs": {
+    "n": 20,
+    "min": 14434,
+    "p10": 14739,
+    "med": 16553,
+    "p90": 18646,
+    "max": 18812,
+    "media": 16756
+   }
+  },
+  "lure3": {
+   "n": 7,
+   "ondas": 2,
+   "composicao": "1 de cada uma das 5 espécies + 2 Angry Demon (2/2 ondas)",
+   "limpezaMs": {
+    "n": 2,
+    "min": 16535,
+    "p10": 16535,
+    "med": 18648,
+    "p90": 18648,
+    "max": 18648,
+    "media": 17591.5
+   }
+  },
+  "lure4_anterior": "3 Angry Demon + 1 de cada (análise de 04/11)",
+  "portal": {
+   "waveTimerMs": 10000,
+   "doUltimoAbateAteProximaOndaMs": {
+    "n": 21,
+    "min": 9911,
+    "p10": 9917,
+    "med": 10070,
+    "p90": 10096,
+    "max": 10110,
+    "media": 10043.1
+   },
+   "waveTimerAposUltimoAbateMs": "0–170 (mesmo tick ou o seguinte)"
+  },
+  "cicloMs": {
+   "n": 21,
+   "min": 24525,
+   "p10": 24693,
+   "med": 26640,
+   "p90": 28731,
+   "max": 28757,
+   "media": 26889.2
+  },
+  "xpPorAbate": {
+   "Fury": 285,
+   "Juggernaut": 165,
+   "Angry Demon": 1687,
+   "Undead Dragon": 68,
+   "Hellhound": 131,
+   "Demon": 341
+  },
+  "lista": [
+   {
+    "ord": 100,
+    "lure": 2,
+    "ms": 23928,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 496,
+      "nome": "Fury",
+      "pos": [
+       0,
+       1
+      ]
+     },
+     {
+      "id": 497,
+      "nome": "Angry Demon",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 498,
+      "nome": "Undead Dragon",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 499,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 500,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       0
+      ]
+     }
+    ],
+    "limpezaMs": 18646,
+    "portalMs": 9917,
+    "ordemMortes": [
+     496,
+     497,
+     500,
+     499,
+     498
+    ]
+   },
+   {
+    "ord": 101,
+    "lure": 2,
+    "ms": 52491,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 501,
+      "nome": "Angry Demon",
+      "pos": [
+       1,
+       1
+      ]
+     },
+     {
+      "id": 502,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 503,
+      "nome": "Fury",
+      "pos": [
+       1,
+       0
+      ]
+     },
+     {
+      "id": 504,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 505,
+      "nome": "Juggernaut",
+      "pos": [
+       1,
+       -1
+      ]
+     }
+    ],
+    "limpezaMs": 16522,
+    "portalMs": 9913,
+    "ordemMortes": [
+     503,
+     501,
+     502,
+     504,
+     505
+    ]
+   },
+   {
+    "ord": 102,
+    "lure": 2,
+    "ms": 79074,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 506,
+      "nome": "Undead Dragon",
+      "pos": [
+       0,
+       1
+      ]
+     },
+     {
+      "id": 507,
+      "nome": "Hellhound",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 508,
+      "nome": "Demon",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 509,
+      "nome": "Fury",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 510,
+      "nome": "Juggernaut",
+      "pos": [
+       1,
+       0
+      ]
+     }
+    ],
+    "limpezaMs": 16557,
+    "portalMs": 9959,
+    "ordemMortes": [
+     509,
+     507,
+     506,
+     508,
+     510
+    ]
+   },
+   {
+    "ord": 103,
+    "lure": 2,
+    "ms": 105712,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 511,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 512,
+      "nome": "Juggernaut",
+      "pos": [
+       1,
+       1
+      ]
+     },
+     {
+      "id": 513,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 514,
+      "nome": "Undead Dragon",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 515,
+      "nome": "Fury",
+      "pos": [
+       0,
+       1
+      ]
+     }
+    ],
+    "limpezaMs": 17733,
+    "portalMs": 9925,
+    "ordemMortes": [
+     515,
+     511,
+     513,
+     512,
+     514
+    ]
+   },
+   {
+    "ord": 104,
+    "lure": 2,
+    "ms": 133515,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 516,
+      "nome": "Fury",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 517,
+      "nome": "Demon",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 518,
+      "nome": "Undead Dragon",
+      "pos": [
+       1,
+       0
+      ]
+     },
+     {
+      "id": 519,
+      "nome": "Juggernaut",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 520,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       1
+      ]
+     }
+    ],
+    "limpezaMs": 18812,
+    "portalMs": 9945,
+    "ordemMortes": [
+     516,
+     517,
+     519,
+     520,
+     518
+    ]
+   },
+   {
+    "ord": 105,
+    "lure": 2,
+    "ms": 162272,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 521,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 522,
+      "nome": "Juggernaut",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 523,
+      "nome": "Demon",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 524,
+      "nome": "Angry Demon",
+      "pos": [
+       1,
+       1
+      ]
+     },
+     {
+      "id": 525,
+      "nome": "Fury",
+      "pos": [
+       -1,
+       -1
+      ]
+     }
+    ],
+    "limpezaMs": 14739,
+    "portalMs": 9954,
+    "ordemMortes": [
+     525,
+     521,
+     522,
+     523,
+     524
+    ]
+   },
+   {
+    "ord": 106,
+    "lure": 2,
+    "ms": 186965,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 526,
+      "nome": "Fury",
+      "pos": [
+       1,
+       0
+      ]
+     },
+     {
+      "id": 527,
+      "nome": "Hellhound",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 528,
+      "nome": "Demon",
+      "pos": [
+       0,
+       1
+      ]
+     },
+     {
+      "id": 529,
+      "nome": "Juggernaut",
+      "pos": [
+       1,
+       1
+      ]
+     },
+     {
+      "id": 530,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       -1
+      ]
+     }
+    ],
+    "limpezaMs": 16536,
+    "portalMs": 9913,
+    "ordemMortes": [
+     526,
+     527,
+     528,
+     530,
+     529
+    ]
+   },
+   {
+    "ord": 107,
+    "lure": 2,
+    "ms": 213558,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 531,
+      "nome": "Undead Dragon",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 532,
+      "nome": "Juggernaut",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 533,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 534,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 535,
+      "nome": "Demon",
+      "pos": [
+       -1,
+       -1
+      ]
+     }
+    ],
+    "limpezaMs": 15927,
+    "portalMs": 9944,
+    "ordemMortes": [
+     535,
+     531,
+     533,
+     532,
+     534
+    ]
+   },
+   {
+    "ord": 108,
+    "lure": 2,
+    "ms": 239581,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 536,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 537,
+      "nome": "Undead Dragon",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 538,
+      "nome": "Demon",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 539,
+      "nome": "Angry Demon",
+      "pos": [
+       1,
+       0
+      ]
+     },
+     {
+      "id": 540,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       1
+      ]
+     }
+    ],
+    "limpezaMs": 16530,
+    "portalMs": 9962,
+    "ordemMortes": [
+     536,
+     538,
+     539,
+     537,
+     540
+    ]
+   },
+   {
+    "ord": 109,
+    "lure": 2,
+    "ms": 266221,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 541,
+      "nome": "Hellhound",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 542,
+      "nome": "Demon",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 543,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 544,
+      "nome": "Juggernaut",
+      "pos": [
+       1,
+       1
+      ]
+     },
+     {
+      "id": 545,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       1
+      ]
+     }
+    ],
+    "limpezaMs": 14569,
+    "portalMs": 9929,
+    "ordemMortes": [
+     541,
+     542,
+     543,
+     545,
+     544
+    ]
+   },
+   {
+    "ord": 110,
+    "lure": 2,
+    "ms": 290860,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 546,
+      "nome": "Hellhound",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 547,
+      "nome": "Demon",
+      "pos": [
+       1,
+       1
+      ]
+     },
+     {
+      "id": 548,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 549,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       1
+      ]
+     },
+     {
+      "id": 550,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       -1
+      ]
+     }
+    ],
+    "limpezaMs": 16544,
+    "portalMs": 9914,
+    "ordemMortes": [
+     546,
+     547,
+     548,
+     550,
+     549
+    ]
+   },
+   {
+    "ord": 111,
+    "lure": 2,
+    "ms": 317472,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 551,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 552,
+      "nome": "Fury",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 553,
+      "nome": "Demon",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 554,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 555,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       1
+      ]
+     }
+    ],
+    "limpezaMs": 14434,
+    "portalMs": 9945,
+    "ordemMortes": [
+     552,
+     551,
+     554,
+     555,
+     553
+    ]
+   },
+   {
+    "ord": 112,
+    "lure": 2,
+    "ms": 341997,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 556,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 557,
+      "nome": "Hellhound",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 558,
+      "nome": "Undead Dragon",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 559,
+      "nome": "Juggernaut",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 560,
+      "nome": "Angry Demon",
+      "pos": [
+       1,
+       -1
+      ]
+     }
+    ],
+    "limpezaMs": 17446,
+    "portalMs": 9919,
+    "ordemMortes": [
+     556,
+     557,
+     560,
+     559,
+     558
+    ]
+   },
+   {
+    "ord": 113,
+    "lure": 2,
+    "ms": 369516,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 561,
+      "nome": "Demon",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 562,
+      "nome": "Hellhound",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 563,
+      "nome": "Fury",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 564,
+      "nome": "Juggernaut",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 565,
+      "nome": "Angry Demon",
+      "pos": [
+       1,
+       1
+      ]
+     }
+    ],
+    "limpezaMs": 18636,
+    "portalMs": 9954,
+    "ordemMortes": [
+     563,
+     562,
+     561,
+     565,
+     564
+    ]
+   },
+   {
+    "ord": 114,
+    "lure": 2,
+    "ms": 398251,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 566,
+      "nome": "Undead Dragon",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 567,
+      "nome": "Juggernaut",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 568,
+      "nome": "Hellhound",
+      "pos": [
+       0,
+       1
+      ]
+     },
+     {
+      "id": 569,
+      "nome": "Fury",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 570,
+      "nome": "Demon",
+      "pos": [
+       1,
+       1
+      ]
+     }
+    ],
+    "limpezaMs": 18467,
+    "portalMs": 9930,
+    "ordemMortes": [
+     569,
+     568,
+     566,
+     570,
+     567
+    ]
+   },
+   {
+    "ord": 115,
+    "lure": 2,
+    "ms": 426791,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 571,
+      "nome": "Demon",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 572,
+      "nome": "Fury",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 573,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 574,
+      "nome": "Juggernaut",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 575,
+      "nome": "Undead Dragon",
+      "pos": [
+       1,
+       0
+      ]
+     }
+    ],
+    "limpezaMs": 16677,
+    "portalMs": 9927,
+    "ordemMortes": [
+     572,
+     571,
+     573,
+     574,
+     575
+    ]
+   },
+   {
+    "ord": 116,
+    "lure": 2,
+    "ms": 453540,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 576,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 577,
+      "nome": "Hellhound",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 578,
+      "nome": "Fury",
+      "pos": [
+       1,
+       1
+      ]
+     },
+     {
+      "id": 579,
+      "nome": "Angry Demon",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 580,
+      "nome": "Angry Demon",
+      "pos": [
+       1,
+       0
+      ]
+     }
+    ],
+    "limpezaMs": 16553,
+    "portalMs": 9940,
+    "ordemMortes": [
+     578,
+     576,
+     577,
+     579,
+     580
+    ]
+   },
+   {
+    "ord": 117,
+    "lure": 2,
+    "ms": 480188,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 581,
+      "nome": "Hellhound",
+      "pos": [
+       0,
+       1
+      ]
+     },
+     {
+      "id": 582,
+      "nome": "Demon",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 583,
+      "nome": "Angry Demon",
+      "pos": [
+       1,
+       1
+      ]
+     },
+     {
+      "id": 584,
+      "nome": "Undead Dragon",
+      "pos": [
+       1,
+       0
+      ]
+     },
+     {
+      "id": 585,
+      "nome": "Juggernaut",
+      "pos": [
+       1,
+       -1
+      ]
+     }
+    ],
+    "limpezaMs": 16552,
+    "portalMs": 9911,
+    "ordemMortes": [
+     581,
+     582,
+     583,
+     585,
+     584
+    ]
+   },
+   {
+    "ord": 118,
+    "lure": 2,
+    "ms": 506651,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 586,
+      "nome": "Demon",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 587,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       1
+      ]
+     },
+     {
+      "id": 588,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 589,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 590,
+      "nome": "Hellhound",
+      "pos": [
+       -1,
+       0
+      ]
+     }
+    ],
+    "limpezaMs": 16692,
+    "portalMs": 9902,
+    "ordemMortes": [
+     586,
+     588,
+     590,
+     587,
+     589
+    ]
+   },
+   {
+    "ord": 119,
+    "lure": 2,
+    "ms": 533406,
+    "n": 5,
+    "criaturas": [
+     {
+      "id": 591,
+      "nome": "Juggernaut",
+      "pos": [
+       0,
+       1
+      ]
+     },
+     {
+      "id": 592,
+      "nome": "Fury",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 593,
+      "nome": "Undead Dragon",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 594,
+      "nome": "Demon",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 595,
+      "nome": "Hellhound",
+      "pos": [
+       1,
+       -1
+      ]
+     }
+    ],
+    "limpezaMs": 16547,
+    "portalMs": 9917,
+    "ordemMortes": [
+     592,
+     591,
+     595,
+     594,
+     593
+    ]
+   },
+   {
+    "ord": 120,
+    "lure": 3,
+    "ms": 559870,
+    "n": 7,
+    "criaturas": [
+     {
+      "id": 596,
+      "nome": "Angry Demon",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 597,
+      "nome": "Undead Dragon",
+      "pos": [
+       -1,
+       1
+      ]
+     },
+     {
+      "id": 598,
+      "nome": "Angry Demon",
+      "pos": [
+       1,
+       0
+      ]
+     },
+     {
+      "id": 599,
+      "nome": "Hellhound",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 600,
+      "nome": "Fury",
+      "pos": [
+       1,
+       1
+      ]
+     },
+     {
+      "id": 601,
+      "nome": "Juggernaut",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 602,
+      "nome": "Demon",
+      "pos": [
+       -1,
+       -1
+      ]
+     }
+    ],
+    "limpezaMs": 18648,
+    "portalMs": 9914,
+    "ordemMortes": [
+     600,
+     599,
+     596,
+     602,
+     598,
+     601,
+     597
+    ]
+   },
+   {
+    "ord": 121,
+    "lure": 3,
+    "ms": 588601,
+    "n": 7,
+    "criaturas": [
+     {
+      "id": 603,
+      "nome": "Juggernaut",
+      "pos": [
+       -1,
+       0
+      ]
+     },
+     {
+      "id": 604,
+      "nome": "Hellhound",
+      "pos": [
+       0,
+       1
+      ]
+     },
+     {
+      "id": 605,
+      "nome": "Angry Demon",
+      "pos": [
+       0,
+       -1
+      ]
+     },
+     {
+      "id": 606,
+      "nome": "Fury",
+      "pos": [
+       1,
+       -1
+      ]
+     },
+     {
+      "id": 607,
+      "nome": "Undead Dragon",
+      "pos": [
+       -1,
+       -1
+      ]
+     },
+     {
+      "id": 608,
+      "nome": "Angry Demon",
+      "pos": [
+       1,
+       1
+      ]
+     },
+     {
+      "id": 609,
+      "nome": "Demon",
+      "pos": [
+       1,
+       0
+      ]
+     }
+    ],
+    "limpezaMs": 16535,
+    "portalMs": null,
+    "ordemMortes": [
+     606,
+     604,
+     603,
+     605,
+     607,
+     608,
+     609
+    ]
+   }
+  ]
+ },
+ "alvoParty": {
+  "regra": "TODOS (ataque básico, golpes de alvo único e o centro das runas) miram a criatura viva de MENOR id",
+  "confirmacao": {
+   "basicoK": "189/189",
+   "basicoP": "188/188",
+   "basicoS": "185/185",
+   "basicoD": "184/184",
+   "golpesAlvoUnico": "19/19",
+   "runasCentradasNoMenorId": "333/333"
+  },
+  "maisPerto": "NÃO é critério: para P/S/D o menor id é também o mais perto só em 183/557 (33 %); para o Knight todas estão a 1 casa"
+ },
+ "danoRecebido": {
+  "corpoACorpo": {
+   "alvo": "sempre o Knight",
+   "modelo": "por janela de 2 s: sorteia a chance da wiki; dano = round(0,753 × U(min,max da wiki) − 46); se ≤ 0 o golpe some (não há evento mhit de 0)",
+   "rmse": 15.8,
+   "taxaObservadaPor2s": {
+    "Fury": 0.957,
+    "Hellhound": 0.951,
+    "Juggernaut": 0.971,
+    "Undead Dragon": 0.963,
+    "Demon": 0.906,
+    "Angry Demon": 0.395
+   },
+   "previstoPeloModelo": {
+    "Demon": "0,86 (chance 100 × fração >0)",
+    "Angry Demon": "0,395 (chance 50 × 0,79)"
+   },
+   "notaTaxa": "≈0,96 nas de chance 100 = viés de borda da janela (1º golpe ~0,7 s após nascer, morte no meio da janela); tratar como 100 %"
+  },
+  "multiplicadorMedioPorMembroElemento": {
+   "K|DEATH": {
+    "n": 35,
+    "razaoMediaSobreMediaWiki": 0.901
+   },
+   "K|PHYSICAL": {
+    "n": 51,
+    "razaoMediaSobreMediaWiki": 0.772
+   },
+   "P|PHYSICAL": {
+    "n": 53,
+    "razaoMediaSobreMediaWiki": 0.93
+   },
+   "S|PHYSICAL": {
+    "n": 47,
+    "razaoMediaSobreMediaWiki": 0.989
+   },
+   "D|PHYSICAL": {
+    "n": 47,
+    "razaoMediaSobreMediaWiki": 0.982
+   },
+   "K|LIFEDRAIN": {
+    "n": 28,
+    "razaoMediaSobreMediaWiki": 0.944
+   },
+   "P|LIFEDRAIN": {
+    "n": 17,
+    "razaoMediaSobreMediaWiki": 0.935
+   },
+   "S|LIFEDRAIN": {
+    "n": 15,
+    "razaoMediaSobreMediaWiki": 0.997
+   },
+   "D|LIFEDRAIN": {
+    "n": 15,
+    "razaoMediaSobreMediaWiki": 1.04
+   },
+   "K|ENERGY": {
+    "n": 50,
+    "razaoMediaSobreMediaWiki": 0.927
+   },
+   "K|FIRE": {
+    "n": 90,
+    "razaoMediaSobreMediaWiki": 0.868
+   },
+   "P|FIRE": {
+    "n": 87,
+    "razaoMediaSobreMediaWiki": 0.958
+   },
+   "S|FIRE": {
+    "n": 87,
+    "razaoMediaSobreMediaWiki": 0.755
+   },
+   "D|FIRE": {
+    "n": 87,
+    "razaoMediaSobreMediaWiki": 0.748
+   },
+   "P|EARTH": {
+    "n": 9,
+    "razaoMediaSobreMediaWiki": 0.983
+   },
+   "S|EARTH": {
+    "n": 6,
+    "razaoMediaSobreMediaWiki": 0.866
+   },
+   "D|EARTH": {
+    "n": 6,
+    "razaoMediaSobreMediaWiki": 0.944
+   },
+   "K|EARTH": {
+    "n": 28,
+    "razaoMediaSobreMediaWiki": 0.901
+   },
+   "P|DEATH": {
+    "n": 3,
+    "razaoMediaSobreMediaWiki": 0.998
+   },
+   "D|DEATH": {
+    "n": 3,
+    "razaoMediaSobreMediaWiki": 1.027
+   }
+  },
+  "observacaoDistribuicao": "os valores por alvo são sorteados separadamente (mesma magia dá números diferentes em cada membro); a dispersão é mais estreita que uniforme na faixa (q05–q95 cobre ~50–70 % da faixa escalada) → modelar como média = razão × média da wiki, desvio ~ (max−min)×0,2",
+  "totais": {
+   "segundosEmCombate": 395.7,
+   "K": {
+    "corpo": 102915,
+    "magia": 58328,
+    "dps": 407.5
+   },
+   "P": {
+    "magia": 37219,
+    "dps": 94.1
+   },
+   "S": {
+    "magia": 31802,
+    "dps": 80.4
+   },
+   "D": {
+    "magia": 32362,
+    "dps": 81.8
+   }
+  },
+  "porAtaqueEMembro": {
+   "Angry Demon|COMBAT_ENERGYDAMAGE|missile|K": {
+    "n": 31,
+    "mean": 244.3,
+    "min": 151,
+    "max": 285,
+    "wiki": [
+     210,
+     300
+    ],
+    "ratio": 0.958
+   },
+   "Angry Demon|COMBAT_FIREDAMAGE|r7T|D": {
+    "n": 62,
+    "mean": 147.3,
+    "min": 112,
+    "max": 181,
+    "wiki": [
+     150,
+     250
+    ],
+    "ratio": 0.736
+   },
+   "Angry Demon|COMBAT_FIREDAMAGE|r7T|K": {
+    "n": 62,
+    "mean": 172,
+    "min": 101,
+    "max": 214,
+    "wiki": [
+     150,
+     250
+    ],
+    "ratio": 0.86
+   },
+   "Angry Demon|COMBAT_FIREDAMAGE|r7T|P": {
+    "n": 62,
+    "mean": 191.5,
+    "min": 151,
+    "max": 237,
+    "wiki": [
+     150,
+     250
+    ],
+    "ratio": 0.957
+   },
+   "Angry Demon|COMBAT_FIREDAMAGE|r7T|S": {
+    "n": 62,
+    "mean": 149.4,
+    "min": 122,
+    "max": 184,
+    "wiki": [
+     150,
+     250
+    ],
+    "ratio": 0.747
+   },
+   "Demon|COMBAT_ENERGYDAMAGE|missile|K": {
+    "n": 19,
+    "mean": 269.7,
+    "min": 107,
+    "max": 407,
+    "wiki": [
+     110,
+     500
+    ],
+    "ratio": 0.884
+   },
+   "Demon|COMBAT_FIREDAMAGE|r7T|D": {
+    "n": 21,
+    "mean": 194.3,
+    "min": 157,
+    "max": 245,
+    "wiki": [
+     150,
+     350
+    ],
+    "ratio": 0.777
+   },
+   "Demon|COMBAT_FIREDAMAGE|r7T|K": {
+    "n": 21,
+    "mean": 225.9,
+    "min": 169,
+    "max": 286,
+    "wiki": [
+     150,
+     350
+    ],
+    "ratio": 0.903
+   },
+   "Demon|COMBAT_FIREDAMAGE|r7T|P": {
+    "n": 21,
+    "mean": 239.7,
+    "min": 167,
+    "max": 312,
+    "wiki": [
+     150,
+     350
+    ],
+    "ratio": 0.959
+   },
+   "Demon|COMBAT_FIREDAMAGE|r7T|S": {
+    "n": 21,
+    "mean": 190.7,
+    "min": 121,
+    "max": 253,
+    "wiki": [
+     150,
+     350
+    ],
+    "ratio": 0.763
+   },
+   "Demon|COMBAT_PHYSICALDAMAGE|gfb|D": {
+    "n": 20,
+    "mean": 322.5,
+    "min": 259,
+    "max": 401,
+    "wiki": [
+     240,
+     440
+    ],
+    "ratio": 0.949
+   },
+   "Demon|COMBAT_PHYSICALDAMAGE|gfb|P": {
+    "n": 20,
+    "mean": 314.3,
+    "min": 231,
+    "max": 374,
+    "wiki": [
+     240,
+     440
+    ],
+    "ratio": 0.924
+   },
+   "Demon|COMBAT_PHYSICALDAMAGE|gfb|S": {
+    "n": 20,
+    "mean": 339.1,
+    "min": 277,
+    "max": 415,
+    "wiki": [
+     240,
+     440
+    ],
+    "ratio": 0.997
+   },
+   "Fury|COMBAT_DEATHDAMAGE|missile|K": {
+    "n": 5,
+    "mean": 180.4,
+    "min": 171,
+    "max": 193,
+    "wiki": [
+     125,
+     250
+    ],
+    "ratio": 0.962
+   },
+   "Fury|COMBAT_DEATHDAMAGE|r4|D": {
+    "n": 3,
+    "mean": 164.3,
+    "min": 141,
+    "max": 180,
+    "wiki": [
+     120,
+     200
+    ],
+    "ratio": 1.027
+   },
+   "Fury|COMBAT_DEATHDAMAGE|r4|K": {
+    "n": 7,
+    "mean": 128.9,
+    "min": 97,
+    "max": 166,
+    "wiki": [
+     120,
+     200
+    ],
+    "ratio": 0.805
+   },
+   "Fury|COMBAT_DEATHDAMAGE|r4|P": {
+    "n": 3,
+    "mean": 159.7,
+    "min": 153,
+    "max": 168,
+    "wiki": [
+     120,
+     200
+    ],
+    "ratio": 0.998
+   },
+   "Fury|COMBAT_FIREDAMAGE|beam|D": {
+    "n": 1,
+    "mean": 193,
+    "min": 193,
+    "max": 193,
+    "wiki": [
+     200,
+     300
+    ],
+    "ratio": 0.772
+   },
+   "Fury|COMBAT_FIREDAMAGE|beam|P": {
+    "n": 1,
+    "mean": 256,
+    "min": 256,
+    "max": 256,
+    "wiki": [
+     200,
+     300
+    ],
+    "ratio": 1.024
+   },
+   "Fury|COMBAT_FIREDAMAGE|beam|S": {
+    "n": 1,
+    "mean": 196,
+    "min": 196,
+    "max": 196,
+    "wiki": [
+     200,
+     300
+    ],
+    "ratio": 0.784
+   },
+   "Hellhound|COMBAT_DEATHDAMAGE|missile|K": {
+    "n": 10,
+    "mean": 232.6,
+    "min": 205,
+    "max": 257,
+    "wiki": [
+     195,
+     298
+    ],
+    "ratio": 0.944
+   },
+   "Hellhound|COMBAT_EARTHDAMAGE|beam|D": {
+    "n": 3,
+    "mean": 284,
+    "min": 276,
+    "max": 294,
+    "wiki": [
+     200,
+     400
+    ],
+    "ratio": 0.947
+   },
+   "Hellhound|COMBAT_EARTHDAMAGE|beam|K": {
+    "n": 3,
+    "mean": 276,
+    "min": 234,
+    "max": 306,
+    "wiki": [
+     200,
+     400
+    ],
+    "ratio": 0.92
+   },
+   "Hellhound|COMBAT_EARTHDAMAGE|beam|P": {
+    "n": 3,
+    "mean": 303.7,
+    "min": 296,
+    "max": 318,
+    "wiki": [
+     200,
+     400
+    ],
+    "ratio": 1.012
+   },
+   "Hellhound|COMBAT_EARTHDAMAGE|beam|S": {
+    "n": 3,
+    "mean": 236.3,
+    "min": 220,
+    "max": 257,
+    "wiki": [
+     200,
+     400
+    ],
+    "ratio": 0.788
+   },
+   "Hellhound|COMBAT_EARTHDAMAGE|missile|K": {
+    "n": 4,
+    "mean": 153,
+    "min": 103,
+    "max": 223,
+    "wiki": [
+     100,
+     249
+    ],
+    "ratio": 0.877
+   },
+   "Hellhound|COMBAT_FIREDAMAGE|beam|D": {
+    "n": 3,
+    "mean": 225.3,
+    "min": 217,
+    "max": 230,
+    "wiki": [
+     250,
+     360
+    ],
+    "ratio": 0.739
+   },
+   "Hellhound|COMBAT_FIREDAMAGE|beam|K": {
+    "n": 2,
+    "mean": 218.5,
+    "min": 207,
+    "max": 230,
+    "wiki": [
+     250,
+     360
+    ],
+    "ratio": 0.716
+   },
+   "Hellhound|COMBAT_FIREDAMAGE|beam|P": {
+    "n": 3,
+    "mean": 290.3,
+    "min": 251,
+    "max": 339,
+    "wiki": [
+     250,
+     360
+    ],
+    "ratio": 0.952
+   },
+   "Hellhound|COMBAT_FIREDAMAGE|beam|S": {
+    "n": 3,
+    "mean": 244,
+    "min": 227,
+    "max": 256,
+    "wiki": [
+     250,
+     360
+    ],
+    "ratio": 0.8
+   },
+   "Hellhound|COMBAT_FIREDAMAGE|r1T|K": {
+    "n": 5,
+    "mean": 130.6,
+    "min": 94,
+    "max": 166,
+    "wiki": [
+     100,
+     203
+    ],
+    "ratio": 0.862
+   },
+   "Hellhound|COMBAT_LIFEDRAIN|beam|D": {
+    "n": 6,
+    "mean": 224.2,
+    "min": 201,
+    "max": 252,
+    "wiki": [
+     150,
+     276
+    ],
+    "ratio": 1.052
+   },
+   "Hellhound|COMBAT_LIFEDRAIN|beam|K": {
+    "n": 2,
+    "mean": 213.5,
+    "min": 188,
+    "max": 239,
+    "wiki": [
+     150,
+     276
+    ],
+    "ratio": 1.002
+   },
+   "Hellhound|COMBAT_LIFEDRAIN|beam|P": {
+    "n": 6,
+    "mean": 206,
+    "min": 177,
+    "max": 227,
+    "wiki": [
+     150,
+     276
+    ],
+    "ratio": 0.967
+   },
+   "Hellhound|COMBAT_LIFEDRAIN|beam|S": {
+    "n": 6,
+    "mean": 220.7,
+    "min": 158,
+    "max": 259,
+    "wiki": [
+     150,
+     276
+    ],
+    "ratio": 1.036
+   },
+   "Juggernaut|COMBAT_PHYSICALDAMAGE|missile|K": {
+    "n": 18,
+    "mean": 431.9,
+    "min": 210,
+    "max": 635,
+    "wiki": [
+     310,
+     780
+    ],
+    "ratio": 0.793
+   },
+   "Juggernaut|COMBAT_PHYSICALDAMAGE|ring|D": {
+    "n": 27,
+    "mean": 229.6,
+    "min": 158,
+    "max": 298,
+    "wiki": [
+     150,
+     300
+    ],
+    "ratio": 1.02
+   },
+   "Juggernaut|COMBAT_PHYSICALDAMAGE|ring|K": {
+    "n": 27,
+    "mean": 167.6,
+    "min": 99,
+    "max": 222,
+    "wiki": [
+     150,
+     300
+    ],
+    "ratio": 0.745
+   },
+   "Juggernaut|COMBAT_PHYSICALDAMAGE|ring|P": {
+    "n": 27,
+    "mean": 206.8,
+    "min": 147,
+    "max": 267,
+    "wiki": [
+     150,
+     300
+    ],
+    "ratio": 0.919
+   },
+   "Juggernaut|COMBAT_PHYSICALDAMAGE|ring|S": {
+    "n": 27,
+    "mean": 220.5,
+    "min": 152,
+    "max": 274,
+    "wiki": [
+     150,
+     300
+    ],
+    "ratio": 0.98
+   },
+   "Undead Dragon|COMBAT_DEATHDAMAGE|missile|K": {
+    "n": 13,
+    "mean": 187.5,
+    "min": 99,
+    "max": 283,
+    "wiki": [
+     125,
+     300
+    ],
+    "ratio": 0.882
+   },
+   "Undead Dragon|COMBAT_EARTHDAMAGE|beam|D": {
+    "n": 3,
+    "mean": 206.7,
+    "min": 173,
+    "max": 244,
+    "wiki": [
+     150,
+     290
+    ],
+    "ratio": 0.939
+   },
+   "Undead Dragon|COMBAT_EARTHDAMAGE|beam|K": {
+    "n": 6,
+    "mean": 218.3,
+    "min": 187,
+    "max": 240,
+    "wiki": [
+     150,
+     290
+    ],
+    "ratio": 0.992
+   },
+   "Undead Dragon|COMBAT_EARTHDAMAGE|beam|P": {
+    "n": 3,
+    "mean": 213.3,
+    "min": 199,
+    "max": 230,
+    "wiki": [
+     150,
+     290
+    ],
+    "ratio": 0.97
+   },
+   "Undead Dragon|COMBAT_EARTHDAMAGE|beam|S": {
+    "n": 3,
+    "mean": 214,
+    "min": 188,
+    "max": 252,
+    "wiki": [
+     150,
+     290
+    ],
+    "ratio": 0.973
+   },
+   "Undead Dragon|COMBAT_EARTHDAMAGE|missile|K": {
+    "n": 12,
+    "mean": 75.3,
+    "min": 11,
+    "max": 147,
+    "wiki": [
+     0,
+     180
+    ],
+    "ratio": 0.837
+   },
+   "Undead Dragon|COMBAT_EARTHDAMAGE|r4T|K": {
+    "n": 3,
+    "mean": 135.7,
+    "min": 80,
+    "max": 177,
+    "wiki": [
+     100,
+     240
+    ],
+    "ratio": 0.798
+   },
+   "Undead Dragon|COMBAT_EARTHDAMAGE|r4T|P": {
+    "n": 3,
+    "mean": 161.3,
+    "min": 125,
+    "max": 191,
+    "wiki": [
+     100,
+     240
+    ],
+    "ratio": 0.949
+   },
+   "Undead Dragon|COMBAT_LIFEDRAIN|beam|D": {
+    "n": 9,
+    "mean": 258.1,
+    "min": 220,
+    "max": 287,
+    "wiki": [
+     200,
+     300
+    ],
+    "ratio": 1.032
+   },
+   "Undead Dragon|COMBAT_LIFEDRAIN|beam|K": {
+    "n": 13,
+    "mean": 235.3,
+    "min": 143,
+    "max": 280,
+    "wiki": [
+     200,
+     300
+    ],
+    "ratio": 0.941
+   },
+   "Undead Dragon|COMBAT_LIFEDRAIN|beam|P": {
+    "n": 9,
+    "mean": 229.8,
+    "min": 202,
+    "max": 253,
+    "wiki": [
+     200,
+     300
+    ],
+    "ratio": 0.919
+   },
+   "Undead Dragon|COMBAT_LIFEDRAIN|beam|S": {
+    "n": 9,
+    "mean": 243.9,
+    "min": 209,
+    "max": 271,
+    "wiki": [
+     200,
+     300
+    ],
+    "ratio": 0.976
+   },
+   "Undead Dragon|COMBAT_LIFEDRAIN|r3|K": {
+    "n": 13,
+    "mean": 140.5,
+    "min": 105,
+    "max": 167,
+    "wiki": [
+     100,
+     200
+    ],
+    "ratio": 0.936
+   },
+   "Undead Dragon|COMBAT_LIFEDRAIN|r3|P": {
+    "n": 2,
+    "mean": 137.5,
+    "min": 133,
+    "max": 142,
+    "wiki": [
+     100,
+     200
+    ],
+    "ratio": 0.917
+   },
+   "Undead Dragon|COMBAT_PHYSICALDAMAGE|r4T|K": {
+    "n": 6,
+    "mean": 148.8,
+    "min": 114,
+    "max": 217,
+    "wiki": [
+     100,
+     300
+    ],
+    "ratio": 0.744
+   },
+   "Undead Dragon|COMBAT_PHYSICALDAMAGE|r4T|P": {
+    "n": 6,
+    "mean": 204.3,
+    "min": 136,
+    "max": 261,
+    "wiki": [
+     100,
+     300
+    ],
+    "ratio": 1.022
+   }
+  }
+ },
+ "regen": {
+  "tickMs": 1000,
+  "foraDeCombate": {
+   "K": {
+    "hpPorS": 20.1,
+    "manaPorS": 10.4,
+    "manaPorTick": 10
+   },
+   "P": {
+    "hpPorS": 20,
+    "manaPorS": 15.7,
+    "manaPorTick": 14
+   },
+   "S": {
+    "hpPorS": 21.4,
+    "manaPorS": 14.5,
+    "manaPorTick": 14
+   },
+   "D": {
+    "hpPorS": 22.5,
+    "manaPorS": 12.7,
+    "manaPorTick": 11
+   }
+  },
+  "emCombate": {
+   "K": {
+    "hpPorS": 26.1,
+    "manaPorS": 10.9
+   },
+   "P": {
+    "hpPorS": 22.1,
+    "manaPorS": 15
+   },
+   "S": {
+    "hpPorS": 23.5,
+    "manaPorS": 12.5,
+    "nota": "= 14/tick − 5 do wand of decay a cada básico"
+   },
+   "D": {
+    "hpPorS": 22.3,
+    "manaPorS": 2.7,
+    "nota": "= 11/tick − 17 do muck rod a cada básico"
+   }
+  },
+  "hp": "ticks de +10 (S +11); ~2 ticks/s → ~20 HP/s para os 4; o Knight ganha ~6 HP/s a mais em combate (life leech do básico)",
+  "custoManaBasico": {
+   "S": 5,
+   "D": 17,
+   "K": 0,
+   "P": 0
+  }
+ },
+ "pocoes": {
+  "manaPotion": {
+   "cura": "U(75,125)",
+   "porMembro": {
+    "K": {
+     "n": 332,
+     "min": 75,
+     "med": 98,
+     "max": 125,
+     "media": 98.8
+    },
+    "P": {
+     "n": 231,
+     "min": 75,
+     "med": 101,
+     "max": 125,
+     "media": 100.7
+    },
+    "S": {
+     "n": 139,
+     "min": 75,
+     "med": 100,
+     "max": 124,
+     "media": 99.9
+    },
+    "D": {
+     "n": 468,
+     "min": 75,
+     "med": 99,
+     "max": 125,
+     "media": 99.1
+    }
+   },
+   "gatilho": "bebe quando mana < 30 % (máx. antes da poção: 29,9–30,0 % nos 4; o config antigo era 30 % para todos)",
+   "intervaloMinMs": 881,
+   "notaIntervalo": "≈1 s de recarga (tick do servidor)"
+  },
+  "vida": "nenhuma poção de vida usada (supplyUsed não mudou); menor HP: K 48,6 %, P 61,3 %, S 47,2 %, D 28,4 % — o Druida ficou abaixo de 30 % sem beber (gatilho antigo desconhecido; possível exaustão compartilhada com a mana potion)"
+ },
+ "curas": {
+  "Mass Healing (D)": {
+   "n": 171,
+   "gatilho": "alguém da party < 90 % (máx. 89,8 %)",
+   "curaPorAlvoSemTeto": {
+    "n": 31,
+    "min": 506,
+    "med": 679,
+    "max": 846,
+    "media": 680
+   },
+   "cdMs": 2000,
+   "quemEstavaMaisBaixo": {
+    "K": 91,
+    "D": 51,
+    "S": 26,
+    "P": 3
+   }
+  },
+  "Heal Friend (D→K)": {
+   "n": 101,
+   "gatilho": "Knight < 80 % (máx. 79,9 %)",
+   "curaSemTeto": {
+    "n": 20,
+    "min": 827,
+    "med": 891,
+    "max": 1065,
+    "media": 908
+   }
+  },
+  "Intense Healing (S)": {
+   "n": 27,
+   "gatilho": "S ≤ 70 %",
+   "cura": {
+    "min": 273,
+    "med": 356,
+    "max": 412,
+    "media": 349
+   }
+  },
+  "Ultimate Healing (S)": {
+   "n": 3,
+   "gatilho": "S < 50 % (47–48 %)",
+   "cura": {
+    "n": 1,
+    "valor": 622
+   }
+  },
+  "Divine Healing (P)": {
+   "n": 1,
+   "antes": "59,2 %",
+   "cura": 531
+  },
+  "Intense Healing (D)": {
+   "n": 1,
+   "antes": "89,8 %"
+  },
+  "nota": "amount das curas é o efetivo (cortado no HP máximo); as faixas acima usam só curas que não bateram no teto"
+ },
+ "party": {
+  "relogio": "dois relógios de 2,0 s, os dois compartilhados pelos 4 membros (mesmo frame): magia de ataque (1ª ~0,5 s após a onda) e ataque básico (1º ~1,5 s após a onda; defasagem 0,6–2,4 s da magia)",
+  "intervalos": {
+   "basicoMs": {
+    "moda": 2000,
+    "faixa": "1900–2100"
+   },
+   "magiaMs": {
+    "moda": 2000,
+    "faixa": "1900–2100"
+   }
+  },
+  "escolhaMagia": "percorre o kit na ordem e lança a 1ª com recarga pronta, mana suficiente e criaturas vivas ≥ mínimo (9 exceções em ~700, todas no frame em que a última criatura morreu)",
+  "magias": {
+   "K|Fierce Berserk": {
+    "n": 67,
+    "area": "3x3 no Knight",
+    "alvosMedia": 4.51,
+    "alvosMin": 2,
+    "cdMs": 6000,
+    "intervaloMed": 6012
+   },
+   "K|Berserk": {
+    "n": 68,
+    "area": "3x3 no Knight",
+    "alvosMedia": 4.26,
+    "alvosMin": 2,
+    "cdMs": 4000
+   },
+   "K|Groundshaker": {
+    "n": 40,
+    "area": "círculo 37 casas no Knight",
+    "alvosMedia": 3.98,
+    "alvosMin": 2,
+    "cdMs": 8000
+   },
+   "K|Lesser Front Sweep": {
+    "n": 30,
+    "area": "3 casas na frente, virado para o alvo (diagonal → eixo X)",
+    "alvosMedia": 1.57,
+    "alvosMin": 1
+   },
+   "P|Divine Caldera": {
+    "n": 103,
+    "area": "círculo 37 casas no PALADINO",
+    "alvosMedia": 4.25,
+    "alvosMin": 2,
+    "cdMs": 4000
+   },
+   "P|avalanche rune": {
+    "n": 90,
+    "area": "círculo 37 casas no alvo (menor id)",
+    "alvosMedia": 4.2,
+    "alvosMin": 2
+   },
+   "P|Strong Ethereal Spear": {
+    "n": 9,
+    "alvos": 1,
+    "usadaSo": "com 1 criatura viva"
+   },
+   "P|burst arrow (básico)": {
+    "area": "3x3 no alvo",
+    "splashPorBasico": 1.4
+   },
+   "S|Energy Wave": {
+    "n": 59,
+    "area": "onda 11 casas para oeste, de x=−1 a −5 do Sorc",
+    "alvosMedia": 4.1,
+    "alvosMin": 1,
+    "cdMs": 8000
+   },
+   "S|Rage of the Skies": {
+    "n": 11,
+    "area": "85 casas no Sorc",
+    "alvosMedia": 5.18,
+    "alvosMin": 5,
+    "cdMs": 40000
+   },
+   "S|thunderstorm rune": {
+    "n": 112,
+    "area": "círculo 37 no alvo",
+    "alvosMedia": 3.97,
+    "alvosMin": 2
+   },
+   "S|Strong Energy Strike": {
+    "n": 4,
+    "alvos": 1,
+    "usadaSo": "com 1 criatura viva"
+   },
+   "D|Strong Ice Wave": {
+    "n": 56,
+    "area": "onda 10 casas para oeste",
+    "alvosMedia": 4.13,
+    "alvosMin": 1,
+    "cdMs": 8000
+   },
+   "D|Eternal Winter": {
+    "n": 1,
+    "area": "61 casas no Druida",
+    "alvos": 7,
+    "minimoInferido": 7
+   },
+   "D|avalanche rune": {
+    "n": 131,
+    "area": "círculo 37 no alvo",
+    "alvosMedia": 4.11,
+    "alvosMin": 2
+   },
+   "D|Strong Ice Strike": {
+    "n": 5,
+    "alvos": 1,
+    "usadaSo": "com 1 criatura viva"
+   }
+  },
+  "todasAsAreasPegamTodasAsVivas": "em todas as magias de área, atingidas = vivas (criaturas sempre no 3x3 do Knight)",
+  "basico": {
+   "K": {
+    "n": 189,
+    "media": 131,
+    "max": 392,
+    "zeros": 8
+   },
+   "P": {
+    "n": 188,
+    "media": 189,
+    "max": 308,
+    "splash": 264
+   },
+   "S": {
+    "n": 185,
+    "media": 24,
+    "max": 42,
+    "nota": "amount=0; o dano vem em elems (morte)"
+   },
+   "D": {
+    "n": 184,
+    "media": 70,
+    "max": 151,
+    "nota": "amount = parte física; elems = terra"
+   }
+  }
+ }
+}

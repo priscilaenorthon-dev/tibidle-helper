@@ -8219,3 +8219,16 @@ Dono, 08/12: "verificar o discord e preset, se entrou coisas novas" e depois "la
   Contra: mais partidas ruins (< 125: 3 → 5 de 40). O ranking guarda a melhor, então vale.
 - Passivas de par: Haste, Área, Recarga e Recovery. Sem teste ao vivo.
 - Ao vivo antes desta versão (2.75.0, XundaBr, 08/12): sem buff nem troca 78 e 85; 5 buffs 102 aos 6:55; 5 buffs + 3 trocas **137 aos 14:05 (109º → 55º)**.
+
+## Simulador de caçadas (09/12/2026) — fora do helper
+
+Pedido do dono: um ambiente de teste das caçadas que diga onde ganhar mais xp sem morrer, que peça comprar e onde cai cada item. Fica em
+`testes/simulador/` e o Claude roda a pedido; o helper não mudou (sem versão nova). Guia: `testes/simulador/LEIA.md`;
+relatório: `docs/simulador-relatorio-2026-12-09.md`.
+- Fórmulas do próprio código do jogo (chunk 8606, módulo 28606), monstros da `/wiki/database` + forma do OpenTibia (Canary), regras da wiki
+  (`docs/regras-combate-wiki.md`) e o que as gravações mostraram (alvo = menor id, relógios de 2 s, relógio de cada criatura…).
+- 7 gravações conferidas: abates/h e xp/h dentro de ~2,5 %, dano tomado ~±5 %; risco calibrado no Histórico (9 mortes reais × 5,4
+  previstas → risco mostrado ×2; "seguro" = 144 h simuladas sem morte).
+- Achados: chance de drop da wiki = chance real (Energy Portal: 7 gear wheels × 8,0 esperados); Shadow Nexus Extremo não é seguro para a
+  XundaBr com nenhum setup (o Druida morre no gfbfisico do Demon) e nenhum item do Mercado resolve; o 1º seguro é SN lure 2 com o
+  Pepsi Twist (462k previsto × 480k real); Magic Shield de um setup segue ativo até 200 s depois de trocar de setup.

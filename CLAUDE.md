@@ -16,6 +16,9 @@ Userscript de arquivo único (`tibidle-helper.user.js`, Tampermonkey, `@run-at d
 - `docs/teste-ao-vivo-2.35.md` — **roteiro do Log na nuvem** (2.35): quando o dono chegar em casa e atualizar os 3 navegadores,
   o Claude confere no Supabase (projeto `ysuiabhylwafhdsjqdjd`, schema `tibidle`, só leitura) as 3 contas, a carga, a batalha
   por minuto e começa a análise pelas mortes do Druida. Pendente desde 29/10.
+- `testes/simulador/` — **simulador de caçadas** (09/12; fora do helper, por decisão do dono): o dono pergunta, o Claude roda
+  (`consultas.js cacadas|item|drop --conta xunda …`). Guia em `testes/simulador/LEIA.md`, relatório em `docs/simulador-relatorio-2026-12-09.md`,
+  diário em `docs/plans/2026-12-09-simulador-progresso.md`. Os testes dele ficam fora do CI (precisam dos dados da conta em `.playwright-mcp/`).
 - `testes/*.test.js` — cerca de 860 testes em node puro (sem dependências), fixtures públicas em `testes/fixtures/` (os 5 de `int-calibracao` usam `data/scans-30-09.json`, dado da conta fora do git — sem ele, pulam).
 
 ## Comandos
