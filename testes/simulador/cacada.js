@@ -633,6 +633,7 @@ function simular(entrada) {
         S.ouro.pocoes += pt.custo * (r() * 100 < selo.sedentosPct ? 2 : 1);
     }
     let healParty = null;
+    const disputa = e.registrarDisputa ? {} : null;
     const logDano = e.registrarDano ? P.map(() => []) : null; /* [ms, dano na vida, 'criatura|ataque/tipo', id, vida depois] por membro (análise de rajadas) */
 
     /* ---------------------------------------------------------------- criaturas agem */
@@ -708,7 +709,17 @@ function simular(entrada) {
             if (temAlvo && nascOnda != null && t - nascOnda >= 600) for (const p of P) basico(p);
             proxBasico += 2000;
         }
-        for (const p of P) { if (p.proxSelf != null && t >= p.proxSelf) atualizarSelf(p); tentarSuporte(p); tentarCura(p); tentarMana(p); }
+        for (const p of P) {
+            if (p.proxSelf != null && t >= p.proxSelf) atualizarSelf(p);
+            /* disputa: poção pronta, vida ≤ gatilho da poção de vida e mana < gatilho da de mana — qual sai (G: teste da Supreme) */
+            const pv = disputa && p.pm && p.exausto <= t && p.mana < p.vm.maxMana * p.pm.pct / 100 ? p.curas.find((c) => c.pocao && pct(p) <= c.pct && naoCheio(p)) : null;
+            const nAntes = pv ? (S.membros[p.i].pocoes[pv.nome] || 0) : 0, mAntes = pv ? (S.membros[p.i].pocoes[p.pm.nome] || 0) : 0;
+            tentarSuporte(p); tentarCura(p); tentarMana(p);
+            if (pv) {
+                const d = disputa[p.voc] || (disputa[p.voc] = { vida: 0, mana: 0, nenhuma: 0 });
+                if ((S.membros[p.i].pocoes[pv.nome] || 0) > nAntes) d.vida++; else if ((S.membros[p.i].pocoes[p.pm.nome] || 0) > mAntes) d.mana++; else d.nenhuma++;
+            }
+        }
         for (const p of P) {
             if (t >= p.proxRegen) { p.hp = Math.min(p.vm.maxHp, p.hp + p.reg.vida); p.mana = Math.min(p.vm.maxMana, p.mana + p.reg.mana); p.proxRegen += 1000; }
             if (p.hot && t >= p.hot.prox && p.hot.prox <= p.hot.fim) { curar(p, p, p.hot.valor, p.hot.nome, p); p.hot.prox += p.hot.cada; }
@@ -765,6 +776,7 @@ function simular(entrada) {
     res.partyDetalhe = detalhe;
     if (logDano) res.logDano = logDano;
     if (logCura) res.logCura = logCura;
+    if (disputa) res.disputaPocao = disputa;
     return res;
 }
 
@@ -783,8 +795,10 @@ function simular(entrada) {
  * composição nova da lure 2: 9 mortes reais × 4,11 esperadas = 2,19 (motor antigo, mesmas horas: 9 × 4,71 = 1,91; a rodada curta de
  * 80 h dava 1,67 — a diferença é sorte do motor: as configs. da lure 2 têm 5–23 mortes em 240 h). Por lure: lure 2 3 × 0,33 (9×,
  * IC 95 % ~2–27×), lures 3–4 6 × 3,78 (1,6×). Nenhuma causa mecânica achada (regras de cura, chance, dano, rajadas e geometria
- * conferem; em aberto: a fila de trás apanha ~6 % a mais no real e a poção Supreme do Knight não aparece nas 4 mortes dele — ver o
- * diário), então o fator fica em 2: a razão nova (2,19, IC 95 % ~1,0–4,2 com 9 mortes) não se distingue dele. */
+ * conferem; em aberto: a fila de trás apanha ~6 % a mais no real — ver o diário), então o fator fica em 2: a razão nova (2,19,
+ * IC 95 % ~1,0–4,2 com 9 mortes) não se distingue dele. A Supreme ausente nas mortes do Knight foi explicada ao vivo em 09/12 (grav.
+ * sn-l3-supreme): com a poção atrás da Wound Cleansing na fila, a WC e a Mana Potion travam no mesmo tique e a recarga da poção vai
+ * sempre para a mana — é a regra que tentarCura/tentarMana já seguem (registrarDisputa mede). */
 const FATOR_RISCO = 2;
 /* limite superior de 95 % (unilateral) de uma taxa de Poisson com k eventos em h horas (Wilson–Hilferty; k = 0 → 3,0/h) */
 function poissonSup95(k, h) {

@@ -61,6 +61,10 @@ const GRAVACOES = {
     'sn-l2-paulo': { arquivo: 'grav-sn-l2-paulo-09-12.json', lure: 2, de: 40000, ate: Infinity, prey: PREY_SN_NOITE, nota: 'Médio (lure 2), setup Paulo pitzer (mural), noite de 09/12; 40 s–11 min, sem morte' },
     /* só risco: 174 s até a MORTE do Druida (Bashmu, largeicering de energia ~1.200) — curta demais para xp/h e dano/h */
     'salt-morte': { arquivo: 'grav-salt-morte-09-12.json', lure: 1, de: 0, ate: Infinity, prey: null, soRisco: true, nota: 'Salt Caves (250), setup Northon do helper; morte do Druida aos 174 s' },
+    /* teste da Supreme (09/12, 22:36 BRT): Paulo pitzer com a barra do Knight trocada ao vivo (envios: update_battle_config aos 3 s)
+     * por IR100/IWC40/WC55/SHP40, lure 2→3 aos 4 s; prey de todos já vencido (dano no Knight = motor sem prey); Knight morreu aos 96 s
+     * sem nenhuma Supreme — a WC e a Mana Potion travadas no mesmo tique (ver o diário) */
+    'sn-l3-supreme': { arquivo: 'grav-sn-l3-supreme-09-12.json', lure: 3, de: 4000, ate: Infinity, prey: null, soRisco: true, nota: 'Shadow Nexus lure 3, barra do teste da Supreme; morte do Knight aos 96 s' },
 };
 
 /* ===================================================================== leitura da gravação (real) */
@@ -139,6 +143,19 @@ function medirReal(nome) {
 
 /* ===================================================================== simulação equivalente */
 
+/* barra trocada ao vivo durante a gravação (envios: [[ms, {type:'update_battle_config', data:{who, heals, …}}]]): vale a última
+ * troca de cada membro até o início da janela */
+function kitsComEnvios(kits, envios, de) {
+    if (!kits || !Array.isArray(envios) || !envios.length) return kits;
+    const k = JSON.parse(JSON.stringify(kits));
+    for (const [ms, m] of envios) {
+        if (!m || m.type !== 'update_battle_config' || ms > (de || 0) || !m.data || m.data.who == null) continue;
+        const voc = V[m.data.who], d = Object.assign({}, m.data); delete d.who;
+        k[voc] = Object.assign({}, k[voc], d);
+    }
+    return k;
+}
+
 function entradaSim(nome, real) {
     const cfg = GRAVACOES[nome];
     const meta = real.meta;
@@ -149,7 +166,7 @@ function entradaSim(nome, real) {
     const prey = cfg.prey;
     const xpPct = XP_BASE_PCT; /* o prey de xp (Paladino 4 %) soma dentro de simular() */
     return {
-        party, kits: cfg.kits || (pr && pr.kits), formacao, cacadaId: meta.huntId, lure: cfg.lure,
+        party, kits: kitsComEnvios(cfg.kits || (pr && pr.kits), meta.envios, cfg.de), formacao, cacadaId: meta.huntId, lure: cfg.lure,
         modificadores: { bestiario: BESTIARIO_XUNDA_09_12, prey: prey || undefined, xpPct },
     };
 }

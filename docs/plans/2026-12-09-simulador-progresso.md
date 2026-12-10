@@ -236,3 +236,31 @@ Plano: `docs/plans/2026-12-09-simulador-de-cacadas.md`. Decisões do dono (09/12
     chance real × wiki, sessões do Histórico refeitas com poções e dano por membro. Opções novas no motor para análise:
     `registrarDano` agora traz [ms, dano, criatura|ataque/tipo, id, vida depois]; `registrarCuras` → `logCura` [ms, quem, alvo, nome,
     vida antes, vida depois]; validar aceita `EXTRA='{"faseCriatura":"sorteio"}'` (regras em A/B).
+
+## 09/12, 22:36 BRT — teste ao vivo da Supreme (lure 3), pedido do dono
+
+- **Como:** XundaBr no Shadow Nexus lure 2 com o Paulo pitzer; a barra do Knight trocada só na caçada (`update_battle_config`,
+  sem mexer no preset) pela das mortes de 12-08 (IR100 / IWC40 / WC55 / **SHP40 em 4º**) e `set_lure 3`. Gravação:
+  `.playwright-mcp/grav-sn-l3-supreme-09-12.json` (96 s; `validar.js` → `sn-l3-supreme`, com os `envios` aplicados à barra).
+- **Resultado:** o Knight morreu aos 96 s (era nível 207 com 31 %; voltou a 206 com 76 %, −1,17 M de xp, 7 bênçãos usadas).
+  Ficou ≤ 40 % em 4 trechos (até 1 %) e **não bebeu nenhuma Supreme**: em todas as 7 vezes que a recarga da poção liberou com
+  a vida ≤ 40 % e a mana < 70 %, saiu a **Mana Potion** — sempre no mesmo quadro da **Wound Cleansing** (88,1 / 89,0 / 90,0 / 91,1 /
+  92,0 / 93,1 / 94,1 / 95,0 s).
+- **A regra:** uma cura por tique, na ordem da fila (a WC de 1 s com gatilho 55 % vem antes da poção); a poção de mana entra
+  depois com a mesma recarga de 1 s. Quando a WC e a poção liberam no mesmo tique, ficam **travadas**: a WC pega a vez da cura e a
+  recarga da poção vai para a mana, a cada 1 s, enquanto a vida ficar ≤ 55 % e a mana < 70 %. É a regra que o motor já segue
+  (`tentarCura` → `tentarMana`); os 7 casos são um trecho só (n = 1 trava, não 7). Nas gravações:
+  poção de vida em **1º** na fila ganhou da mana em **100 de 100** disputas; na sn-l4 (SHP em 4º) a Supreme saiu nas 2 vezes
+  em que o grupo de cura estava em recarga (94–400 ms). No motor, as mesmas 3 ondas: K vida 324 × mana 221 nas disputas
+  (opção nova `registrarDisputa` → `disputaPocao`). Não há relógio comum entre magia e poção: Knight da Zao, cura por magia
+  junto com poção em 14 % (base 19 %).
+- **Conclusão para as barras:** poção de vida **em 1º** na fila (como o helper já monta e como o Paulo pitzer usa). Barra de
+  terceiro com a poção atrás de WC/UH de 1 s com gatilho maior = poção que some justo no aperto.
+- **Mesmas ondas, motor × jogo:** dano/s K 366 × 420 (96 s, o Knight morrendo), P 157 × 158, S 150 × 155, D 151 × 152 — o "dobro na
+  fila de trás" (motor com ondas sorteadas: 74–88) era a posição dos Demons (norte/sul do Knight) nessas 3 ondas. Motor nas mesmas
+  ondas sem prey: 60 mortes do Knight em 24 h (≈ 1 a cada 24 min).
+- **Prey:** o dano real no Knight (420/s) = motor **sem prey** (417/s; com defesa 32 %: 266/s). O welcome depois da morte: nenhum
+  prey nos 4, **0 wildcards** (a trava gastou a última). Usei os 2 sorteios grátis do dia (Knight e Druida): os dois deram
+  Loot 1 % (tier 1). A caçada voltou na lure 2 com a barra do preset (GHP50 em 1º). O Paulo pitzer foi escolhido por ser seguro
+  também sem prey (ranking de 09/12 à noite).
+- Testes: cacada.test 46 ok (novo: "fila de cura: poção em 1º sempre ganha…").

@@ -295,6 +295,29 @@ teste('roubo de mana (Void): soma dos imbuements vivos como o jogo (a8); 2× Voi
     assert.ok(Math.abs(b.xpH.media / a.xpH.media - 1) < 0.05);
 });
 
+teste('fila de cura: poção de vida em 1º sempre ganha da de mana; atrás da Wound Cleansing (1 s) ela perde quando as duas travam no mesmo tique', () => {
+    /* G (09/12, teste da Supreme na lure 3): com a poção de vida em 1º na fila ela ganhou 100 de 100 disputas nas gravações; com a
+     * Supreme em 4º, atrás da WC 55 %, a WC e a Mana Potion saíram juntas a cada 1 s e o Knight morreu sem nenhuma Supreme */
+    const arq = require('path').join(__dirname, '..', '..', '.playwright-mcp', 'grav-sn-l3-supreme-09-12.json');
+    if (!require('fs').existsSync(arq)) return;
+    const real = V.medirReal('sn-l3-supreme');
+    const ent = V.entradaSim('sn-l3-supreme', real);
+    assert.strictEqual(ent.kits.KNIGHT.heals[3].name, 'Supreme Health Potion'); /* a barra trocada ao vivo (envios) entrou */
+    const disputa = (heals) => {
+        const kits = JSON.parse(JSON.stringify(ent.kits)); kits.KNIGHT.heals = heals;
+        const tot = { vida: 0, mana: 0 };
+        for (let s = 0; s < 3; s++) {
+            const d = (C.simular(Object.assign({}, ent, { kits, ondasFixas: real.ondasFixas, duracaoMs: 1800e3, semente: 40 + s, registrarDisputa: true })).disputaPocao || {}).KNIGHT;
+            if (d) { tot.vida += d.vida; tot.mana += d.mana; }
+        }
+        return tot;
+    };
+    const h = ent.kits.KNIGHT.heals;
+    const atras = disputa(h), primeiro = disputa([h[3], h[0], h[1], h[2]]);
+    assert.ok(atras.mana > 0 && atras.vida > 0, JSON.stringify(atras));
+    assert.ok(primeiro.vida > 0 && primeiro.mana === 0, JSON.stringify(primeiro));
+});
+
 teste('geometria: ataques de área das criaturas = casas do jogo em 100 % (feixes, círculos do TFS, gfb, largeredring, raio no alvo)', () => {
     assert.ok(geo.criaturas[1] > 1500, 'poucos eventos: ' + geo.criaturas[1]);
     assert.strictEqual(geo.criaturas[0], geo.criaturas[1]);
