@@ -264,3 +264,5 @@ Plano: `docs/plans/2026-12-09-simulador-de-cacadas.md`. Decisões do dono (09/12
   Loot 1 % (tier 1). A caçada voltou na lure 2 com a barra do preset (GHP50 em 1º). O Paulo pitzer foi escolhido por ser seguro
   também sem prey (ranking de 09/12 à noite).
 - Testes: cacada.test 46 ok (novo: "fila de cura: poção em 1º sempre ganha…").
+- **Depois, dono: "Esquece prey."** `SIM_PREY` agora tem padrão `nenhum` (contas.js); `hoje`/`manha` só se pedirem. O teste de
+  contas confere o padrão sem prey e o filtro "prey só na caçada dele" com um prey injetado. consultas.test 10 ok.

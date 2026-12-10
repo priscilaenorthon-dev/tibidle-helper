@@ -96,11 +96,11 @@ const ROTULO_GRAV = {
 };
 
 /* prey da XundaBr (só vale na caçada dele, a 222). SIM_PREY escolhe (o env passa para os processos do consultas):
- *   hoje (padrão) — 09/12 noite: Knight defesa 32 %, Druid dano 36 %, Paladin e Sorcerer sem bônus;
- *   nenhum — sem prey (o que acontece quando as cartas acabam e as travas desligam);
+ *   nenhum (padrão desde 09/12 noite: o dono não usa mais prey — "esquece prey") — sem bônus;
+ *   hoje — 09/12 noite: Knight defesa 32 %, Druid dano 36 %, Paladin e Sorcerer sem bônus;
  *   manha — 09/12 manhã (validar.PREY_SN_DEPOIS: + Paladin xp 4 %, Sorcerer loot 1 %). */
 function preyXunda() {
-    const qual = String(process.env.SIM_PREY || 'hoje').toLowerCase();
+    const qual = String(process.env.SIM_PREY || 'nenhum').toLowerCase();
     const comCacada = (o) => Object.fromEntries(Object.entries(o).map(([v, p]) => [v, Object.assign({ huntId: 222 }, p)]));
     if (qual === 'nenhum') return { nome: 'nenhum', prey: {} };
     if (qual === 'manha') return { nome: 'manhã de 09/12', prey: comCacada(require('./validar.js').PREY_SN_DEPOIS) };

@@ -41,8 +41,10 @@ t('contas: XundaBr com 4 membros no formato do frame, ficha do shell e preset co
     assert.ok(conta.ilhas.includes('tibidle_island') && conta.ilhas.includes('the_inquisition'));
 });
 
-t('contas: o prey só entra na caçada dele (222); bestiário e xp em todas', () => {
-    const m222 = K.modificadoresPara(conta, 222), m233 = K.modificadoresPara(conta, 233);
+t('contas: sem prey por padrão (dono, 09/12: "esquece prey"); com SIM_PREY o prey só entra na caçada dele (222); bestiário e xp em todas', () => {
+    if (!process.env.SIM_PREY) assert.strictEqual(K.modificadoresPara(conta, 222).prey, undefined);
+    const comPrey = Object.assign({}, conta, { modificadores: Object.assign({}, conta.modificadores, { prey: { DRUID: { type: 'damage', percent: 36, huntId: 222 } } }) });
+    const m222 = K.modificadoresPara(comPrey, 222), m233 = K.modificadoresPara(comPrey, 233);
     assert.ok(m222.prey && m222.prey.DRUID.type === 'damage');
     assert.strictEqual(m233.prey, undefined);
     assert.ok(m233.bestiario && m233.bestiario.hpRegen > 0 && m233.xpPct === 10);
