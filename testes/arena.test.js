@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8');
 const i = src.indexOf('/* @@ARENA-PURO-INICIO'), f = src.indexOf('/* @@ARENA-PURO-FIM');
 assert(i > 0 && f > i, 'trecho @@ARENA-PURO não encontrado');
-const A = new Function(src.slice(i, f) + '\nreturn { SV_PAR, SV_CFG, svDecidir, svEscolherAlvo, svEscolherCarta, svNotaCarta, svPerigo, SV_BUFFS, svBuffsParaClicar, svParede, svQuerReroll, svBotaoUnico, svDesligarSozinho };')();
+const A = new Function(src.slice(i, f) + '\nreturn { SV_PAR, SV_CFG, svDecidir, svEscolherAlvo, svEscolherCarta, svNotaCarta, svPerigo, SV_BUFFS, svBuffsParaClicar, svParede, svQuerReroll, svBotaoUnico, svDesligarSozinho, svParedeVila, svMapaVila, svMissaoNatal };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 
@@ -219,6 +219,51 @@ t('2.65.0 — começo (até 4:00) mói com peso 3: fica perto do bicho em vez de
     assert.strictEqual(A.SV_CFG.pesoMoerCedo, 3); assert.strictEqual(A.SV_CFG.moerCedoMs, 240000);
     assert.deepStrictEqual(A.svDecidir(st(60000), {}, A.SV_CFG), [0, 0], 'aos 1:00 segura a moagem');
     assert.deepStrictEqual(A.svDecidir(st(300000), {}, A.SV_CFG), [1, 0], 'aos 5:00 vai à fogueira');
+});
+
+/* 2.77.0 — evento de Natal: vila com paredes, Papai Noel Renegado (`natalino`) e baú dentro da casa (`daCasa`) */
+const natal = { evento: { natal: { gelo: true, vila: true } } };
+const baulCasa = { id: 0, tipo: 'bau', x: 221, y: -6, daCasa: true };
+const noel = (x, y) => bicho(7, x, y, { ehBoss: true, natalino: { acordado: false, ronda: 1 } });
+t('2.77.0 vila: paredes iguais às do jogo, caminho para o baú passa pela porta (223, −3)', () => {
+    assert.ok(A.svParedeVila(219, -7) && A.svParedeVila(224, -7) && !A.svParedeVila(223, -3) && !A.svParedeVila(221, -6) && !A.svParedeVila(210, 1));
+    const m = A.svMapaVila(221, -6);
+    assert.strictEqual(m(221, -6), 0); assert.ok(m(223, -2) < 8, 'do lado de fora da porta é perto');
+    assert.ok(m(218, -6) > 8, 'atrás da parede (3 casas em linha reta) é longe: ' + m(218, -6));
+    assert.strictEqual(A.svMapaVila(0, 0), null, 'alvo fora da vila: linha reta, como antes');
+});
+t('2.77.0 com a missão: vai ao Papai Noel, não ao baú trancado; morto ele, pega o baú só se estiver perto', () => {
+    const C = A.SV_CFG;
+    const ini = estado(Object.assign({ bichos: [noel(214, 0)], itens: [baulCasa] }, natal));
+    assert.strictEqual(A.svEscolherAlvo(ini, C).id, 7);
+    const morto = (x) => estado(Object.assign({ knight: { x, y: 0, hp: 1000, maxHp: 1000 }, itens: [baulCasa] }, natal));
+    assert.strictEqual(A.svEscolherAlvo(morto(214), C).tipo, 'bau');
+    assert.strictEqual(A.svEscolherAlvo(morto(20), C), null, 'de longe o baú da casa não prende o robô');
+});
+t('2.77.0 contorna a casa: do lado de fora da parede, anda até entrar e chega ao baú', () => {
+    const st = estado(Object.assign({ knight: { x: 218, y: -6, hp: 1000, maxHp: 1000 }, itens: [baulCasa] }, natal)), B = {};
+    let passos = 0;
+    while ((st.knight.x !== 221 || st.knight.y !== -6) && passos++ < 60) {
+        const d = A.svDecidir(st, B, A.SV_CFG), x = st.knight.x + d[0], y = st.knight.y + d[1];
+        if (!A.svParedeVila(x, y)) { st.knight.x = x; st.knight.y = y; }
+        st.tempoMs += 300;
+    }
+    assert.ok(passos < 40, 'não chegou: ' + JSON.stringify(st.knight));
+});
+t('2.77.0 sai da casa: com o alvo longe, a oeste, contorna pela porta em vez de empurrar a parede', () => {
+    const st = estado(Object.assign({ knight: { x: 221, y: -6, hp: 1000, maxHp: 1000 }, fogueiras: [{ x: 180, y: -6 }] }, natal)), B = {};
+    let passos = 0;
+    while (st.knight.x > 215 && passos++ < 80) {
+        const d = A.svDecidir(st, B, A.SV_CFG), x = st.knight.x + d[0], y = st.knight.y + d[1];
+        if (!A.svParedeVila(x, y)) { st.knight.x = x; st.knight.y = y; }
+        st.tempoMs += 300;
+    }
+    assert.ok(passos < 45, 'ficou preso: ' + JSON.stringify(st.knight));
+});
+t('2.77.0 missão na aba: aceitar, receber ou só informar', () => {
+    assert.strictEqual(A.svMissaoNatal(null), null);
+    assert.strictEqual(A.svMissaoNatal({ situacao: 'disponivel' }).acao, 'aceitar'); assert.strictEqual(A.svMissaoNatal({ situacao: 'cumprida' }).acao, 'receber');
+    assert.strictEqual(A.svMissaoNatal({ situacao: 'aceita' }).acao, null); assert.strictEqual(A.svMissaoNatal({ situacao: 'feita' }).acao, null);
 });
 
 console.log(`\n${n} testes ok`);

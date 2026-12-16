@@ -8242,3 +8242,29 @@ relatório: `docs/simulador-relatorio-2026-12-09.md`.
 - Simulador no mesmo dia: roubo de mana/vida dos imbuements no motor (imbuements não se pagam na XundaBr com o Mercado de 09/12),
   ficha do nível 206 e o prey escolhível (`SIM_PREY`). XundaBr ficou com o setup do Paulo pitzer na SN lure 2 (1 morte em 576 h
   simuladas, com e sem prey).
+
+## 2.77.0 (15/12/2026) — o jogo trocou o nome do item por código; missão de Natal na ☠
+
+Jogo na 1.3.4 (assets v325). Lido no `/jornal` (com o worldToken: `/jornal`, `/jornal/patch/<versão>`), no cliente e ao vivo na XundaBr (nível 212).
+- **Código no lugar do nome**: roster, mochila, depósito, `analyzer.drops`, mercado, `/prices`, `/tradeable`, `/item-vocacoes` e o data-testid da venda
+  (`sell-check-<uuid>`) trazem o UUID do item. `/item/info`, `/hunt/lootTable`, `/buy-prices`, magias e poções da barra seguem com nome. Na 2.76.x a
+  lista "nunca vender" não reconhecia nada no painel, e Equip e Mercado ficavam sem casar as peças.
+- **Dicionário**: `GET /item-pilhas` = `{porUuid: {uuid: nome}, porNome: {nome: uuid}}` (19.871 códigos, 8.717 nomes; há códigos diferentes com o mesmo
+  nome, todos com o mesmo preço). `@@NOMES-PURO` traduz na entrada (socket, REST, fibra, painel) e devolve o código na saída (`equip`, `sell_loot`,
+  `depot_*`, `market_*`), usando o código exato da cópia (iid) ou da pilha vista por último. Campos `*uuid` ficam como vieram (o `use_item` agora pede
+  `{uuid, qty, requestId}`, não mais `itemId`). Até o dicionário chegar, as mensagens esperam na fila; se ele falhar, **a venda para**.
+- **Natal (15/12 a 04/01, 10:00)**: `natal_get/natal_aceitar/natal_receber` → `natal_state {situacao: disponivel|aceita|cumprida|feita|encerrado}`;
+  `run_missao` avisa a morte do boss. Uma missão por dia = 10 Candy Cane. Loja: `loja_abrir {lojaId: "natal_26"}` → `loja_estado`.
+- **Vila na Sobrevivência** (motor no chunk 9547, módulo 19547): x 200–224, y −9 a 9, paredes fixas; o Papai Noel Renegado nasce com a partida (bicho
+  `natalino`, boss, ~10 mil de vida na ameaça 70), faz ronda dormindo, acorda a 4 casas ou ao apanhar, e a caveira não o mata. Baú da casa = item
+  `daCasa`, só de dentro (porta em 223, −3). O robô ganhou as paredes, a rota pela porta e o baú só depois do boss morto.
+  Simulador (motor novo): robô 2.76.1 ficava preso fora da casa, ameaça 117 → 97 sem buff e 140 → 131 com 5; 2.77.0 matou em 108 de 108 partidas
+  (54 sem buff, boss morto em ~1:45; 54 com 5 buffs, ~1:28) com a mesma ameaça de uma partida sem evento. Ir depois dos 4:00 piora (23 de 36).
+- Aba ☠: situação da missão, ACEITAR e RECEBER; ▶ JOGAR aceita a missão sozinho se ela estiver disponível. "Trocar cartas" continua cobrando
+  (100, 150, 200 mil): para só fazer a missão, deixar em "nunca".
+- **Ao vivo**: Equip leu 133 peças e trocou 1 anel; Mercado avaliou 102 itens; Venda rápida na cidade e de dentro da caçada (Dragon Lair, 3 min);
+  missão cumprida a ~1:25, ameaça 112 aos 9:27 sem buff, 10 Candy Cane recebidos. Custo: 450 mil (3 trocas de carta).
+- **Outras novidades do jogo, sem mudança no helper**: Domínio (1.3.3/1.3.4: +100 % de XP e loot na caçada dominada, até 2 h por dia, com luta contra
+  outras contas; sair trava até as 10:00), catch-up de XP por faixa de nível (a XundaBr recebe 0), +10 % de XP até 04/01, boss por ouro no
+  Silas a partir do nível 300, Crystal vende até 100 pacotes por vez. Nenhum botão ou mensagem que o helper usa sumiu do cliente.
+- Testes: `testes/nomes.test.js` (7), `arena` +5, `autohunt` +2. Simulador: `.playwright-mcp/sim/natal.js` (fora do git).

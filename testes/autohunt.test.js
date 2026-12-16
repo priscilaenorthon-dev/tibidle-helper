@@ -171,6 +171,7 @@ await t('ao terminar: "ficar" só vale se escolhido; padrão volta como estava',
 });
 
 /* ------------------------------------------------------- 2. venda contra painel falso */
+const NOMES_SRC = trecho('/* @@NOMES-PURO-INICIO', '/* @@NOMES-PURO-FIM */');
 const VENDA_SRC = trecho('/* @@AUTOHUNT-VENDA-INICIO */', '/* @@AUTOHUNT-VENDA-FIM */');
 function montarVenda(itens, opc) {
     opc = opc || {};
@@ -232,6 +233,8 @@ function montarVenda(itens, opc) {
         const mkPedir = async (tipo, d) => { J.socket = (J.socket || []).concat([{ tipo, d }]); return { data: { goldCredited: 77 * d.items.length } }; };
         const estaProtegida = (p) => (opc.cadeado || []).includes(p.iid), mkMin = s => String(s || '').toLowerCase(), mkFmt = String, mkErroTexto = String;
         const RAR_PT = ['Comum', 'Incomum', 'Raro', 'Épico'], POTENCIA_BASE_ALTA = 400, RARIDADE_BASE_FORJA = 3, potenciaDe = p => Number(p.forja.potenciaBase) || 0;
+        ${NOMES_SRC}
+        const NOMES = nomesCriar(); if (opc.dic) NOMES.carregar(opc.dic);
         ${PURO}
         ${VENDA_SRC}
         return { venderNoNpc };
@@ -247,6 +250,20 @@ await t('venda: desmarca equipamento, material e a lista do dono; vende o resto'
     assert.deepStrictEqual(V.J.vendidos.sort(), ['goblin ear', 'orc tooth']);
     assert.strictEqual(r.total, 140 + 450, 'o total vendido é só o do lixo');
     assert.deepStrictEqual(r.guardados.map(g => g.nome).sort(), ['elvish bow', 'leather boots', 'vampire teeth', 'white mushroom']);
+});
+/* 2.77.0 — desde 15/12 o data-testid da venda traz o CÓDIGO do item (sell-check-<uuid>) */
+const COD = {}; loteIncidente().forEach((i, k) => { COD[i.nome] = '00000000-0000-4000-8000-' + String(k).padStart(12, '0'); });
+const DIC_VENDA = { porNome: COD, porUuid: Object.fromEntries(Object.entries(COD).map(([nm, u]) => [u, nm])) };
+await t('venda (2.77.0): com o código no lugar do nome, a lista "nunca vender" continua valendo', async () => {
+    const V = montarVenda(loteIncidente(), { ah: { nuncaVender: ['white mushroom'] }, testid: nome => 'sell-check-' + COD[nome], dic: DIC_VENDA });
+    const r = await V.venderNoNpc();
+    assert(r.ok && !r.erro, JSON.stringify(r));
+    assert.deepStrictEqual(V.J.vendidos.sort(), ['goblin ear', 'orc tooth']);
+});
+await t('venda (2.77.0): sem o dicionário dos nomes, NADA é vendido', async () => {
+    const V = montarVenda(loteIncidente(), { testid: nome => 'sell-check-' + COD[nome] });
+    const r = await V.venderNoNpc();
+    assert(/nomes dos itens/.test(r.erro || ''), JSON.stringify(r)); assert.strictEqual(V.J.vendidos, null);
 });
 /* 2.36.1 — dono, 30/10: "tem que vender item comum de equipamento, mesmo com potência alta". O painel vende por nome e guarda a linha;
  * depois, pelo socket e com o iid, saem só as cópias Comuns sem refino (potência alta ou não); forjada, refinada, cadeado, a que o Equip

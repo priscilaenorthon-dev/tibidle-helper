@@ -5,9 +5,10 @@ Userscript de arquivo único (`tibidle-helper.user.js`, Tampermonkey, `@run-at d
 
 ## Arquivos
 - `tibidle-helper.user.js` — o script inteiro. Seções testáveis entre marcadores `/* @@NOME-INICIO */ … /* @@NOME-FIM */`
-  (EQUIP-PURO, MAGIA, MODELOS, PROGRESSO, MERCADO, DIAGNOSTICO, ARMAZEM, PERFIS, ARENA-PURO, TREINADOR-PURO…). A aba Evento (Halloween 2026) saiu na 2.42.0.
+  (EQUIP-PURO, MAGIA, MODELOS, PROGRESSO, MERCADO, DIAGNOSTICO, ARMAZEM, PERFIS, ARENA-PURO, TREINADOR-PURO, NOMES-PURO…). A aba Evento (Halloween 2026) saiu na 2.42.0.
   Trilho (2.67.0): **▤ Progresso = o treinador** (10 especialistas + 3 próximos passos; era o Analisador) e **⚑ Rotina** (o Progresso
   antigo: Bestiário, Invasão, Offline, Prey).
+- **Itens chegam como código (UUID) desde 15/12/2026** (2.77.0): `NOMES` traduz na entrada e na saída; no resto do helper, item é sempre nome.
 - `docs/protocolo-treinador.md` — mensagens do socket das ações do treinador (prey, bênçãos, Selo, Silas, Invasão, ampulheta) e os
   `data-testid` das telas do jogo que ele abre.
 - `TIBIDLE.md` — base de conhecimento do jogo e histórico de versões (§13 protocolo WebSocket, §15 regras atuais da wiki,

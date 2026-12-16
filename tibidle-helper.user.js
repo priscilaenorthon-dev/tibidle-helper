@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.76.1
+// @version      2.77.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.76.1';
+    const VERSAO = '2.77.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -76,6 +76,99 @@
      * '***' ANTES de ser guardada — o que não fica guardado não vaza. */
     const CHAVE_SEGREDO = /(token|ticket|password|senha)$/i;
     const semSegredos = (o) => JSON.stringify(o, (k, v) => (typeof v === 'string' && CHAVE_SEGREDO.test(k)) ? '***' : v);
+    /* @@NOMES-PURO-INICIO — 2.77.0: CÓDIGO ↔ NOME DO ITEM; testes/nomes.test.js roda este trecho no node.
+     * Desde o patch de dezembro (assets v325, visto ao vivo em 15/12) o servidor manda o UUID no lugar do nome do item: roster, mochila,
+     * depósito, drops, mercado, /prices, /tradeable e o data-testid da venda. O helper inteiro casa item por NOME — sem traduzir, a lista
+     * "nunca vender" não reconhecia nada. O dicionário é do próprio jogo: GET /item-pilhas {porUuid: {uuid: nome}, porNome: {nome: uuid}}.
+     * Tudo que entra vira nome; o que sai nas mensagens de item volta a ser o código (o cliente devolve o mesmo código que recebeu). */
+    const RE_CODIGO = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(@[a-z]+)?$/i;
+    const ehCodigoItem = s => typeof s === 'string' && RE_CODIGO.test(s);
+    const temCodigo = txt => /"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}["@]/i.test(txt);
+    const SAIDA_ITEM = { equip: 'name', discard_item: 'name', protect_item: 'name', depot_withdraw: 'items', depot_store: 'items', sell_loot: 'items', city_sell_off: 'names',
+        market_create: 'itemName', market_list: 'itemName', market_stats: 'itemName', market_copies: 'itemName', market_history: 'item' };
+    function nomesCriar() {
+        let porUuid = null, porNome = null;
+        const porIid = new Map(), daBolsa = new Map(); // o código exato que o servidor mandou (há itens diferentes com o mesmo nome)
+        const min = s => String(s).trim().toLowerCase();
+        const nome = s => { if (!porUuid || typeof s !== 'string') return s; const m = RE_CODIGO.exec(s); if (!m) return s; const v = porUuid[m[1].toLowerCase()]; return v ? v + (m[2] || '') : s; };
+        function andar(x, campo, doServidor) {
+            if (typeof x === 'string') return /uuid$/i.test(campo) ? x : nome(x);
+            if (Array.isArray(x)) return x.map(v => andar(v, campo, doServidor));
+            if (!x || typeof x !== 'object') return x;
+            if (doServidor) {
+                const c = ehCodigoItem(x.itemName) ? x.itemName : ehCodigoItem(x.name) ? x.name : null;
+                if (c && x.iid) { if (porIid.size > 20000) porIid.clear(); porIid.set(String(x.iid), c); } else if (c && x.count != null) daBolsa.set(min(nome(c)), c);
+            }
+            const r = {}, dono = {};
+            for (const k of Object.keys(x)) {
+                const nk = nome(k), v = andar(x[k], k, doServidor);
+                if (nk !== k && doServidor) daBolsa.set(min(nk), k);
+                if (!Object.prototype.hasOwnProperty.call(r, nk)) { r[nk] = v; dono[nk] = k; continue; }
+                /* mesmo nome, dois códigos: quantidade soma (mochila, drops); numa tabela vale o código principal */
+                if (doServidor && typeof v === 'number' && typeof r[nk] === 'number') r[nk] += v;
+                else if (nk === k || (dono[nk] !== nk && porNome[min(nk)] === k)) { r[nk] = v; dono[nk] = k; }
+            }
+            return r;
+        }
+        const codigo = (n, iid, bolsa) => (!porNome || ehCodigoItem(n)) ? n : (iid && porIid.get(String(iid))) || (bolsa && daBolsa.get(min(n))) || porNome[min(n)] || n;
+        return {
+            pronto: () => !!porUuid,
+            carregar(j) {
+                if (!j || !j.porUuid || !j.porNome || !Object.keys(j.porUuid).length) throw new Error('/item-pilhas veio vazio ou noutro formato');
+                porUuid = j.porUuid; porNome = j.porNome;
+            },
+            nome,
+            entrada: o => porUuid ? Object.assign({}, o, { data: andar(o.data, '', !/^market_/.test(String(o.type))) }) : o,
+            tabela: o => porUuid ? andar(o, '', false) : o,
+            tela: o => porUuid ? andar(o, '', true) : o,
+            saida(m) {
+                const campo = porNome && m && m.data && SAIDA_ITEM[m.type]; if (!campo || m.data[campo] == null) return m;
+                const d = m.data, v = d[campo], bolsa = !/^market_(list|stats|copies|history)$/.test(m.type);
+                const novo = campo === 'items' ? v.map(i => Object.assign({}, i, { name: codigo(i.name, i.iid, true) })) : Array.isArray(v) ? v.map(x => codigo(x, null, true)) : codigo(v, d.iid, bolsa);
+                return Object.assign({}, m, { data: Object.assign({}, d, { [campo]: novo }) });
+            }
+        };
+    }
+    /* @@NOMES-PURO-FIM */
+    /* O dicionário desce no document-start, junto com o socket. Até ele chegar, a 1.ª mensagem com código segura a fila (a ordem importa);
+     * se falhar, a fila anda sem traduzir, a venda fica bloqueada (ehCodigoItem) e ele é pedido de novo a cada 30 s. */
+    const NOMES = nomesCriar();
+    const FILA_WS = [];
+    let _nomesFalhou = null, _nomesPedido = null;
+    function soltarFila() { while (FILA_WS.length) { const f = FILA_WS.shift(); try { f(); } catch (e) { falhou('fila do socket', e); } } }
+    function carregarNomes() {
+        if (NOMES.pronto()) return Promise.resolve(true);
+        if (_nomesPedido) return _nomesPedido;
+        _nomesPedido = (async () => {
+            try {
+                const AC = window.AbortController, ctl = typeof AC === 'function' ? new AC() : null, tm = ctl && setTimeout(() => ctl.abort(), 20000);
+                let j; try { const r = await fetch('https://play.tibidle.com/item-pilhas', ctl ? { signal: ctl.signal } : {}); if (!r.ok) throw new Error('HTTP ' + r.status); j = await r.json(); } finally { if (tm) clearTimeout(tm); }
+                NOMES.carregar(j); _nomesFalhou = null; _shellCache = { t: 0, v: null };
+                traduzirGuardados();
+                return true;
+            } catch (e) {
+                if (!_nomesFalhou) setTimeout(() => log('nomes dos itens (/item-pilhas) não vieram: ' + e.message + ' — venda bloqueada até carregar; tento de novo sozinho', 'erro'), 0);
+                _nomesFalhou = e.message || 'erro'; setTimeout(carregarNomes, 30000);
+                return false;
+            } finally { _nomesPedido = null; soltarFila(); }
+        })();
+        return _nomesPedido;
+    }
+    /* o que as versões até a 2.76.1 guardaram com código (foto do depósito, estoque da forja…) depois do patch */
+    function traduzirGuardados() {
+        let k = 0;
+        for (const c of Object.keys(localStorage)) {
+            if (!c.startsWith('tb_helper_')) continue;
+            try { const s = localStorage.getItem(c); if (!s || !temCodigo(s)) continue; const j = JSON.stringify(NOMES.tabela(JSON.parse(s))); if (j !== s) { localStorage.setItem(c, j); k++; } } catch { /* valor que não é JSON: não é nosso formato */ }
+        }
+        if (k) { try { MEMO.clear(); } catch { /* ainda subindo */ } }
+    }
+    setTimeout(carregarNomes, 0);
+    /* passo = função; corre já, ou entra na fila enquanto o dicionário não chega */
+    function naOrdem(txt, passo) {
+        if (!NOMES.pronto() && !_nomesFalhou && (FILA_WS.length || temCodigo(txt))) { FILA_WS.push(passo); return; }
+        passo();
+    }
     /* v2.11 — O GRAMPO NUNCA LANÇA PARA O JOGO. Ele roda dentro do send() e do
      * construtor do WebSocket do próprio jogo: uma exceção nossa ali derruba a
      * conexão do jogador. Tudo que é nosso fica em try e vai para falhou(); o
@@ -107,7 +200,7 @@
                 if (t === 'welcome' || t === 'resume') WS.socket = ws; // o socket do JOGO é este
                 WS.tipos[t] = (WS.tipos[t] || 0) + 1;
                 if (!WS.amostras[t]) WS.amostras[t] = semSegredos(o).slice(0, 400);
-                try { observarRecebido(o); } catch (e) { falhou('observarRecebido', e); }
+                naOrdem(dado, () => { try { observarRecebido(temCodigo(dado) ? NOMES.entrada(o) : o); } catch (e) { falhou('observarRecebido', e); } });
             };
             const ouvir = (ws) => {
                 try {
@@ -132,7 +225,7 @@
                 // o payload inteiro (menos os segredos): é ele que vira o molde do envio
                 const s = semSegredos(o);
                 WS.enviados[t].ultimo = s.length < 8000 ? s : s.slice(0, 8000);
-                try { observarEnviado(o); } catch (e) { falhou('observarEnviado', e); }
+                naOrdem(d, () => { try { observarEnviado(temCodigo(d) ? Object.assign({}, o, { data: NOMES.tabela(o.data) }) : o); } catch (e) { falhou('observarEnviado', e); } });
             };
             // pega dos DOIS lados: construtor (sockets novos) e send (o vivo)
             const OrigSend = WebSocket.prototype.send;
@@ -562,7 +655,11 @@
         return comPrazo(async (signal) => {
             const r = await fetch(API + caminho, signal ? { credentials: 'include', signal } : { credentials: 'include' });
             if (!r.ok) throw new Error(caminho + ' → HTTP ' + r.status);
-            return r.json();
+            const j = await r.json();
+            /* 2.77.0 — /prices e /tradeable têm o CÓDIGO como chave: sem o dicionário a tabela não serve para nada */
+            if (typeof NOMES === 'undefined' || !j || typeof j !== 'object' || Array.isArray(j) || !ehCodigoItem(Object.keys(j)[0])) return j;
+            if (!NOMES.pronto() && !(await carregarNomes())) throw new Error(caminho + ': os nomes dos itens não carregaram');
+            return NOMES.tabela(j);
         }, PRAZO_REDE_MS);
     }
 
@@ -578,7 +675,7 @@
      * por um tempo (v170 ainda servia items-by-name e spell-areas, mas imbuements já dava 404). Então: (1) só uma
      * versão MAIS NOVA que a guardada conta como patch — uma velha que respondeu não rebaixa nada; (2) os bosses
      * são baixados antes do spell-areas, porque a cena deles é a única pista de versão que o catálogo dá. */
-    const ASSETS_CONHECIDA = 'v196', ASSETS_ANTIGA = 'v185'; // antiga = último recurso: um arquivo que sumiu da versão nova pode seguir na velha
+    const ASSETS_CONHECIDA = 'v325', ASSETS_ANTIGA = 'v185'; // antiga = último recurso: um arquivo que sumiu da versão nova pode seguir na velha
     const numAssets = v => Number(String(v || '').replace(/\D/g, '')) || 0;
     function versoesAssets() {
         const vs = [];
@@ -4176,7 +4273,7 @@
     }
     function enviarWS(obj) {
         if (!socketAberto()) throw new Error('socket do jogo não está aberto');
-        WS.socket.send(JSON.stringify(obj)); // passa pelo grampo: conta em WS.enviados e observarEnviado
+        WS.socket.send(JSON.stringify(typeof NOMES !== 'undefined' ? NOMES.saida(obj) : obj)); // 2.77.0: nome → código do item; passa pelo grampo: conta em WS.enviados e observarEnviado
         if (obj && obj.type === 'profiles_set' && obj.data) espelharPerfilNaTela(obj.data.vocation, obj.data.profiles);
     }
     /* v2.29.3 — a TELA DE ATALHOS do jogo mostra e salva a barra a partir de um useState com os perfis dos 4, que só o welcome/resume
@@ -5409,6 +5506,7 @@
          * mas o servidor é quem MANDA estas três — ESTADO_WS.legado/loyalty/snap nunca enchiam (legacy_state visto ao vivo em 27/11). Mesmo formato. */
         if (o.type === 'legacy_state') { ESTADO_WS.legado = { ativo: d.ativo === true, personagens: Array.isArray(d.personagens) ? clonar(d.personagens) : [] }; return; }
         if (o.type === 'loyalty_update') { ESTADO_WS.loyalty = { points: Number(d.points) || 0, level: Number(d.level) || 0, bonus: Number(d.bonus) || 0, t: Date.now() }; return; }
+        if (o.type === 'natal_state') { ESTADO_WS.natal = Object.assign({ t: Date.now() }, clonar(d)); if (ABA === 'arena') renderizar(); return; } // 2.77.0 — missão do Papai Noel
         if (o.type === 'party_snapshot') { if (Array.isArray(d.members)) ESTADO_WS.snap = Object.assign({ t: Date.now(), huntId: ESTADO_WS.huntId }, clonar(d)); return; }
         if (o.type === 'depot_state' && Array.isArray(d.entries)) {
             ESTADO_WS.depot = { entries: clonar(d.entries), used: d.used, total: d.total }; ESTADO_WS.depot_t = Date.now();
@@ -5973,7 +6071,9 @@
         'issavi fragment', 'issavi token', 'marapur fragment', 'marapur token', 'spectral conch',
         /* v2.54.0 — ilha Dream Courts (/islands, 22/11): o Silas pede 10 Haunted Sigil + 15 milhões; o sigil cai dos Elites Hollow High Priest
          * (10,4 %, chave da Haunted Nexus Temple) e Wailing Matron (20,8 %, chave da Haunted Nexus Cellar) */
-        'haunted sigil', 'dream courts fragment', 'dream courts token'
+        'haunted sigil', 'dream courts fragment', 'dream courts token',
+        /* v2.77.0 — Natal: a moeda da missão e os itens de outfit/montaria da loja do Papai Noel */
+        'candy cane', 'christmas present', 'frozen chest', 'blue christmas bundle', 'red christmas bundle'
     ].map(normNomeItem);
     let _materiaisImbu = null;
     async function materiaisImbuement() {
@@ -5992,6 +6092,9 @@
         if (_nomesNormDe !== ids) { _nomesNorm = {}; for (const n of Object.keys(ids || {})) { _nomesNorm[normNomeItem(n)] = n; if (ids[n] != null && _nomesNorm[String(ids[n])] == null) _nomesNorm[String(ids[n])] = n; } _nomesNormDe = ids; }
         return _nomesNorm;
     }
+    /* 2.77.0 — o data-testid traz o código do item; sem o dicionário a venda PARA (nada seria reconhecido como "nunca vender") */
+    const nomeDaTela = s => (typeof NOMES !== 'undefined' ? NOMES.nome(s) : s);
+    const semNome = linhas => (typeof ehCodigoItem === 'function' && linhas.some(l => ehCodigoItem(l.nome)) ? 'os nomes dos itens ainda não carregaram (o jogo manda só o código) — nada vendido; tente de novo em 30 s' : null);
     /* Linhas do painel: cada sell-check-<item> (e sell-row-<item> de reserva).
      * Guarda o ELEMENTO e o índice entre iguais — dois "elvish bow" (iids
      * diferentes) teriam o mesmo data-testid e tid() só acha o primeiro. */
@@ -6001,9 +6104,9 @@
         const vistos = {};
         const linhas = checks.map(el => {
             const testid = el.getAttribute('data-testid'), idx = vistos[testid] = (vistos[testid] == null ? 0 : vistos[testid] + 1);
-            return { nome: testid.slice('sell-check-'.length), testid, idx, el };
+            return { nome: nomeDaTela(testid.slice('sell-check-'.length)), testid, idx, el };
         });
-        if (!checks.length) rows.forEach(el => { const t = el.getAttribute('data-testid'); linhas.push({ nome: t.slice('sell-row-'.length), testid: t, idx: 0, el: null }); });
+        if (!checks.length) rows.forEach(el => { const t = el.getAttribute('data-testid'); linhas.push({ nome: nomeDaTela(t.slice('sell-row-'.length)), testid: t, idx: 0, el: null }); });
         return { linhas, checks: checks.length, rows: rows.length };
     }
     const totalVenda = () => { const t = tid('sell-total'); const n = t ? parseInt((t.textContent || '').replace(/\D/g, '')) : NaN; return Number.isFinite(n) ? n : null; };
@@ -6153,6 +6256,7 @@
         const m = mochilaAgora();
         if (!m) return { erro: 'não li a mochila (nem pela tela do jogo nem pelo socket) — nada vendido' };
         const linhas = Object.entries(m.bag).filter(([, c]) => Number(c) > 0).map(([nome, c]) => ({ nome, count: Number(c) }));
+        if (semNome(linhas)) return { erro: semNome(linhas) };
         if (!linhas.length) { log('nada para vender (mochila vazia)', 'info'); return { ok: true, vazio: true, guardados: [] }; }
         let guardados = [], vender = [];
         if (opts.apenas) { for (const l of linhas) { if (opts.apenas.has(normNomeItem(l.nome))) vender.push(l.nome); else guardados.push(Object.assign({}, l, { motivo: 'não é sobra do Equip' })); } }
@@ -6221,6 +6325,7 @@
         let guardados = [];
         if (totalAntes > 0) {
             const lv = linhasDaVenda();
+            if (semNome(lv.linhas)) { fecharPainel(); await dorme(400); return { erro: semNome(lv.linhas) }; }
             if (!lv.linhas.length) { fecharPainel(); await dorme(400); return { erro: 'painel com total ' + totalAntes + ' mas sem linhas (sell-check-*/sell-row-*) — não sei o que ia vender, nada vendido' }; }
             if (opts.apenas) {
                 /* v2.15.0 — venda das SOBRAS do Equip: só o que está em `apenas` (nomes normalizados) fica marcado */
@@ -7186,7 +7291,11 @@
                 while (h && g2++ < 200) { olhar(h.memoizedState); if (h.memoizedState && typeof h.memoizedState === 'object') for (const v of Object.values(h.memoizedState)) olhar(v); h = h.next; }
                 if (x.child) pilha.push(x.child); if (x.sibling) pilha.push(x.sibling);
             }
-            return shell || null;
+            if (!shell) return null;
+            /* 2.77.0 — o estado do cliente guarda o código: cópia rasa, com nome só no que o helper lê */
+            const r = Object.assign({}, shell);
+            for (const c of ['roster', 'bag', 'bagInstances', 'depot']) if (r[c] && typeof r[c] === 'object') r[c] = NOMES.tela(r[c]);
+            return r;
         } catch (e) { return null; }
     }
     function lerRosterFibra() { const sh = lerShellFibra(); return sh && Array.isArray(sh.roster) ? clonar(sh.roster) : null; }
@@ -15603,7 +15712,8 @@
         /* 2.65.0 — ao vivo 26/11 (139 aos 15:12, vida 100 % no fim): ~6 de ameaça perdidos até 3:30 porque a cota não enchia.
          * Moer com peso 3 até 4:00 (simulador, 36 partidas novas, 5 buffs, 3 trocas): perda do começo 4,7 → 2,8; quem chega aos 15:00
          * fecha em 142,5 de média contra 141,0 (máx. 144). */
-        moerCedoMs: 240000, pesoMoerCedo: 3
+        moerCedoMs: 240000, pesoMoerCedo: 3,
+        noelDepois: 0, casaRaio: 40
     };
     const SV_DIRS = []; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (dx || dy) SV_DIRS.push([dx, dy]);
     /* 2.59.0 — árvores e pedras do chão bloqueiam o Knight (motor: nl/nc/nd + cfg.paletaDoChao, lido em 26/11). O robô não sabia:
@@ -15621,6 +15731,50 @@
         let t = svHashChao(x, y, 3) * SV_CHAO_PESO, id = SV_CHAO.decoracao[SV_CHAO.decoracao.length - 1][0];
         for (const [d, p] of SV_CHAO.decoracao) if ((t -= p) <= 0) { id = d; break; }
         return SV_CHAO.bloqueiam.includes(id);
+    }
+
+    /* 2.77.0 — VILA DE NATAL (evento de 15/12 a 04/01; motor v325, st.evento.natal.vila). Com a missão do dia aceita, a partida já nasce com o
+     * Papai Noel Renegado (bicho com `natalino`, boss) dormindo em ronda numa vila de 25 × 19 casas a 200 do começo, e um baú dentro da casa
+     * (`daCasa`: só se pega de DENTRO). Ele acorda a 4 casas ou quando apanha; a caveira não o mata. O robô não via as paredes: matava o Noel e
+     * ficava preso do lado de fora do baú pelo resto da partida (simulador: ameaça 117 → 97). Sem a vila na partida nada disto entra. */
+    const SV_VILA = {
+        x: 200, y: -9, w: 25, h: 19,
+        paredes: ['0000000000000000000000000', '1110000000000000000111111', '0010000000000000000100000', '0010000000111000000100000',
+            '0010100000000000000100000', '0010000000000000000100000', '0010100000000000000111100', '1110000000000000000000000',
+            '1110100001000000010000000', '0000000000000000000000000', '0000000000000000000000000', '0000000000000000000000000',
+            '0000000000101000011111100', '0000000000000000011100000', '0000000000000000010000000', '0000000000000000010000000',
+            '1100000000000000010000000', '0000000000000000011111111', '0000111001000000000100000'],
+        extras: [[0, 1], [-1, 1], [-1, 2], [-1, 3], [-1, 4], [-1, 5], [-1, 6], [-1, 7], [-1, 8], [0, 8], [24, 2], [24, 3], [24, 4], [24, 5], [24, 6], [24, 13], [24, 14], [24, 15], [24, 16], [24, 17]].map(e => e.join(','))
+    };
+    const svTemVila = st => !!(st.evento && st.evento.natal && st.evento.natal.vila);
+    /* grade pronta da vila e de 8 casas em volta (a conta roda 20× por segundo): 1 = parede */
+    const SV_GRADE = (() => {
+        const M = 8, x0 = SV_VILA.x - M, y0 = SV_VILA.y - M, L = SV_VILA.w + 2 * M, A = SV_VILA.h + 2 * M, g = new Uint8Array(L * A);
+        for (let y = 0; y < A; y++) {
+            for (let x = 0; x < L; x++) {
+                const a = x - M, b = y - M, naVila = a >= 0 && a < SV_VILA.w && b >= 0 && b < SV_VILA.h;
+                if (SV_VILA.extras.includes(a + ',' + b) || (naVila ? SV_VILA.paredes[b][a] === '1' : svParede(x + x0, y + y0))) g[y * L + x] = 1;
+            }
+        }
+        return { x0, y0, L, A, g };
+    })();
+    function svParedeVila(x, y) {
+        const G = SV_GRADE, a = x - G.x0, b = y - G.y0;
+        return a >= 0 && a < G.L && b >= 0 && b < G.A ? G.g[b * G.L + a] === 1 : svParede(x, y);
+    }
+    /* passos até o alvo contornando as paredes: busca em largura a partir DELE dentro da grade. null = alvo longe da vila */
+    function svMapaVila(ax, ay) {
+        const { x0, y0, L, A, g } = SV_GRADE, ini = (ay - y0) * L + ax - x0;
+        if (ax < x0 || ax >= x0 + L || ay < y0 || ay >= y0 + A) return null;
+        const d = new Int16Array(L * A).fill(-1), fila = [ini]; d[ini] = 0;
+        for (let i = 0; i < fila.length; i++) {
+            const c = fila[i], x = c % L, y = (c - x) / L;
+            for (const [dx, dy] of SV_DIRS) {
+                const nx = x + dx, ny = y + dy, k = ny * L + nx;
+                if (nx >= 0 && nx < L && ny >= 0 && ny < A && d[k] < 0 && !g[k]) { d[k] = d[c] + 1; fila.push(k); }
+            }
+        }
+        return (x, y) => { const a = x - x0, b = y - y0; if (a < 0 || a >= L || b < 0 || b >= A) return null; const v = d[b * L + a]; return v < 0 ? 999 : v; };
     }
 
     function svCasasDeAviso(st) {
@@ -15647,13 +15801,15 @@
         if (mags.length < 4) return true;
         return mags.some(m => !m.evoluiu && (pass.includes(SV_PAR[m.nome]) || pass.length < 4));
     }
+    /* o baú da casa da vila só entra na conta com o Papai Noel morto e o Knight por perto */
+    function svBauServe(st, it, C) { return !it.daCasa || (C.casaRaio > 0 && !st.bichos.some(b => b.natalino) && Math.max(Math.abs(it.x - st.knight.x), Math.abs(it.y - st.knight.y)) <= C.casaRaio); }
     function svEscolherAlvo(st, C) {
         const K = st.knight, hp = K.hp / K.maxHp;
         /* 2.61.0 — baú no chão vem antes de tudo (dono, 26/11: "nem que ande e volte, tem que pegar"). Antes ele tinha nota 100/(d+3)
          * contra cristais e perigo, e a moagem puxava o Knight para a multidão: no simulador, baú a 3 casas terminou a 150. */
         if (C.bauSempre !== false) {
             let bz = null, db = Infinity;
-            for (const it of st.itens) if (it.tipo === 'bau' && !it.voando) { const d = Math.max(Math.abs(it.x - K.x), Math.abs(it.y - K.y)); if (d < db) { db = d; bz = it; } }
+            for (const it of st.itens) if (it.tipo === 'bau' && !it.voando && svBauServe(st, it, C)) { const d = Math.max(Math.abs(it.x - K.x), Math.abs(it.y - K.y)); if (d < db) { db = d; bz = it; } }
             if (bz) return { x: bz.x, y: bz.y, v: 999, tipo: 'bau', id: bz.id };
         }
         const grade = new Map();
@@ -15671,7 +15827,7 @@
             if (it.voando) continue;
             let v = 0;
             if (it.tipo === 'orbe') v = 120;
-            else if (it.tipo === 'bau') v = 100;
+            else if (it.tipo === 'bau') v = svBauServe(st, it, C) ? 100 : 0;
             else if (it.tipo === 'caveira') v = 40 + st.bichos.length * 0.5;
             else if (it.tipo === 'comida') v = hp < 0.85 ? 150 * (1 - hp) : 1;
             else if (it.tipo === 'gelo') v = 15 + (hp < 0.5 ? 40 : 0);
@@ -15690,7 +15846,7 @@
             if (cj && !(melhor && ['bau', 'orbe'].includes(melhor.tipo) && Math.hypot(melhor.x - K.x, melhor.y - K.y) < 6)) return { x: cj.x, y: cj.y, v: 500, tipo: 'conj', id: cj.id };
         }
         if ((C.cacarBoss || (C.cacarComUlt && ultPronta)) && hp >= C.vidaCaca && (C.cacarSemUlt || svFaltaUltimate(st)) && !(!C.bossPrimeiro && melhor && ['bau', 'orbe', 'caveira'].includes(melhor.tipo) && Math.hypot(melhor.x - K.x, melhor.y - K.y) < 12)) {
-            const bosses = st.bichos.filter(b => b.ehBoss).sort((a, b) => a.hp - b.hp);
+            const bosses = st.bichos.filter(b => b.ehBoss && !(b.natalino && (C.noel === false || st.tempoMs < (C.noelDepois || 0)))).sort((a, b) => a.hp - b.hp);
             if (bosses.length) { const b = bosses[0]; return { x: b.x, y: b.y, v: 999, tipo: 'boss', id: b.id }; }
         }
         return melhor;
@@ -15787,8 +15943,9 @@
         const aviso = svCasasDeAviso(st);
         const ocupado0 = new Set(st.bichos.map(b => b.x + ',' + b.y));
         /* 2.59.0 — conferência: se o Knight estiver numa casa que a conta diz ser parede, a paleta do jogo mudou → para de usar */
-        if (!B.semParede && C.paredes !== false && svParede(K.x, K.y)) B.semParede = true;
-        const parede = (C.paredes === false || B.semParede) ? null : svParede;
+        const vila = svTemVila(st), ehParede = vila ? svParedeVila : svParede;
+        if (!B.semParede && C.paredes !== false && ehParede(K.x, K.y)) B.semParede = true;
+        const parede = (C.paredes === false || B.semParede) ? null : ehParede;
         if (C.fugaDura !== false && aviso.has(K.x + ',' + K.y)) {
             const s = (C.fugaRelogio !== false && svFugaComRelogio(st, ocupado0, parede, B, C)) || svSairDoAviso(st, aviso, ocupado0, parede);
             /* 2.62.0 — a fuga não apaga o baú (ao vivo 26/11: no fim há aviso quase sempre e o alvo piscava baú/—; 24 s para 49 casas) */
@@ -15807,6 +15964,17 @@
         const ocupado = new Set(st.bichos.map(b => b.x + ',' + b.y));
         /* 2.75.0 — a caminho do boss a moagem da multidão não puxa de volta; colado nele (raio das áreas) volta a valer */
         const indoAoBoss = !!(C.bossPrimeiro && B.alvo && B.alvo.tipo === 'boss' && Math.max(Math.abs(B.alvo.x - K.x), Math.abs(B.alvo.y - K.y)) > C.bossPerto);
+        /* 2.77.0 — alvo na vila: a distância é a do caminho pela porta, não a linha reta contra a parede */
+        let cam = null;
+        if (vila && parede && B.alvo) {
+            const bv = B.alvo.tipo === 'boss' ? st.bichos.find(b => b.id === B.alvo.id) || B.alvo : B.alvo, G = SV_GRADE;
+            /* Knight na vila e alvo longe dela: a rota vai até a borda do lado do alvo (senão ele empurra a parede da casa por dentro) */
+            const naVila = K.x >= G.x0 && K.x < G.x0 + G.L && K.y >= G.y0 && K.y < G.y0 + G.A;
+            const ax = naVila ? Math.max(G.x0, Math.min(G.x0 + G.L - 1, bv.x)) : bv.x, ay = naVila ? Math.max(G.y0, Math.min(G.y0 + G.A - 1, bv.y)) : bv.y, k = ax + ',' + ay;
+            if (B.camK !== k) { B.camK = k; B.cam = svMapaVila(ax, ay); }
+            cam = B.cam && B.cam(K.x, K.y) != null ? B.cam : null;
+        }
+        const ate = (x, y, ax, ay) => { const c = cam && cam(x, y); return c == null ? Math.hypot(ax - x, ay - y) : c; };
         let melhor = SV_DIRS[0], mn = -Infinity;
         /* 2.59.0 — ficar parado também é opção (antes sempre andava: numa casa segura entre dois avisos, entrava num deles) */
         for (const [dx, dy] of (C.ficar !== false ? [[0, 0], ...SV_DIRS] : SV_DIRS)) {
@@ -15846,11 +16014,11 @@
             if (B.alvo && B.alvo.tipo === 'boss') {
                 /* fica no anel de distância distBoss do boss (as áreas em volta do Knight pegam, o golpe dele nem sempre) */
                 const bb = st.bichos.find(b => b.id === B.alvo.id) || B.alvo, D = C.distBoss;
-                const d0 = Math.hypot(bb.x - K.x, bb.y - K.y), d1 = Math.hypot(bb.x - x1, bb.y - y1);
+                const d0 = ate(K.x, K.y, bb.x, bb.y), d1 = ate(x1, y1, bb.x, bb.y);
                 nota += C.pesoBoss * (Math.abs(d0 - D) - Math.abs(d1 - D));
                 /* o perigo do próprio boss alvo já foi contado: devolve parte dele */
                 if (d1 > 0) nota += pesoPerigo * 4 * (1 - C.medoDoAlvo) / Math.max(0.5, d1 * 2);
-            } else if (B.alvo) { const d0 = Math.hypot(B.alvo.x - K.x, B.alvo.y - K.y), d1 = Math.hypot(B.alvo.x - x1, B.alvo.y - y1); nota += (B.alvo.tipo === 'bau' && C.pesoBau ? C.pesoBau * (baixa ? 0.5 : 1) : pesoAlvo) * (d0 - d1); }
+            } else if (B.alvo) { const d0 = ate(K.x, K.y, B.alvo.x, B.alvo.y), d1 = ate(x1, y1, B.alvo.x, B.alvo.y); nota += (B.alvo.tipo === 'bau' && C.pesoBau ? C.pesoBau * (baixa ? 0.5 : 1) : pesoAlvo) * (d0 - d1); }
             if (B.proibida && B.proibida[0] === dx && B.proibida[1] === dy) nota -= 3;
             if (nota > mn) { mn = nota; melhor = [dx, dy]; }
         }
@@ -15952,6 +16120,17 @@
         if (!e.ligado || e.recomecar) return false;
         if (e.fimDaPartida) return true;
         return !e.partidaAberta && e.semPartidaMs >= 90000;
+    }
+    /* 2.77.0 — missão do Papai Noel na aba ☠. n = natal_state {situacao, eventoAberto, proximaMissaoEm?, lojaAte?}; null = sem evento */
+    function svMissaoNatal(n) {
+        if (!n || !n.situacao) return null;
+        switch (n.situacao) {
+            case 'disponivel': return { acao: 'aceitar', rotulo: 'ACEITAR MISSÃO', txt: 'Missão de hoje disponível: matar o Papai Noel Renegado (10 Candy Cane). ▶ JOGAR aceita sozinho.' };
+            case 'aceita': return { acao: null, txt: 'Missão aceita: o robô vai direto à vila, mata o Papai Noel e pega o baú da casa. Não precisa de buff (simulador: 96 de 96 sem buff).' };
+            case 'cumprida': return { acao: 'receber', rotulo: 'RECEBER RECOMPENSA', txt: 'Papai Noel morto: a recompensa está guardada.' };
+            case 'feita': return { acao: null, txt: 'Missão de hoje feita. Nova missão às 10:00.' };
+            default: return { acao: null, txt: 'O evento de Natal terminou; a loja ainda fica uns dias na cidade.' };
+        }
     }
     /* @@ARENA-PURO-FIM */
     /* @@CASCA-INICIO — geometria e contas puras da casca (sem DOM); testes/casca.test.js roda este trecho no node. */
@@ -24175,19 +24354,31 @@
                  `<div class="tb-mut">alvo: ${ARENA.B.alvo ? escHtml(ARENA.B.alvo.tipo) : '—'} · ${bos.length} boss(es) vivo(s) · ${st.itens.filter(i => i.tipo === 'cristal').length} cristais no chão · ${st.fogueiras.length} fogueira(s)${st.reaper ? ' · <span class="tb-ruim">Reaper chegou</span>' : ''}</div>` +
                  `<div class="tb-mut">magias: ${escHtml(st.baralho.magias.map(m => (m.evoluiu ? '★' : '') + m.nome + ' ' + m.nivel).join(', ') || '—')}<br>passivas: ${escHtml(st.baralho.passivas.map(x => (x.nome || x) + ' ' + (x.nivel || '')).join(', ') || '—')}</div></div>`;
         } else h += `<div class="tb-mut" style="margin-top:4px">${ARENA.ligado ? 'Abrindo a partida… (sem partida em 90 s, o robô se desliga sozinho)' : 'Robô desligado. ▶ JOGAR COM O ROBÔ começa uma partida e joga; com uma partida já aberta, o botão só liga o robô nela.'}</div>`;
+        const mn = svMissaoNatal(ESTADO_WS.natal);
+        if (mn) h += `<div class="tb-cx" style="margin-top:4px"><b>🎅 Natal</b> ${escHtml(mn.txt)}${mn.acao ? ` <button type="button" class="tb-bt" id="tb-sv-natal" data-acao="${mn.acao}">${mn.rotulo}</button>` : ''}</div>`;
         if (melhor) h += `<div class="tb-mut" style="margin-top:4px">Melhor partida guardada: ameaça <b>${melhor.ameaca}</b> aos ${mmss(melhor.s)} (nível ${melhor.nivel}).</div>`;
         if (ps.length) h += `<h4 style="margin:8px 0 2px">Últimas partidas</h4>` + ps.slice(0, 8).map(p => `<div class="tb-sb-lin" title="${escHtml(p.magias + ' · ' + p.passivas)}"><span class="tb-sb-n">${new Date(p.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ameaça <b>${p.ameaca}</b> aos ${mmss(p.s)} · nv ${p.nivel} · ${p.abates} abates</span></div>`).join('');
         h += aj('sv-ajuda', 'O robô lê a partida que o próprio jogo simula e aperta as setas e 1-2-3, como você. <b>Prioridades:</b> sair do aviso vermelho (o golpe cai 1 s depois); baú no chão; <b>matar todo boss do mapa</b>, um de cada vez, do de menos vida ao de mais (abaixo de 40 % de vida, recua); com vida acima de 30 %, ficar no meio dos bichos (a ameaça — a pontuação — é a inicial + 1 a cada 12 s vivo, desde que o dano encha a cota do nível: moer garante a cota e o xp das cartas); orbe, caveira e fogueira (comida cura 30 %); cristais. <b>Cartas:</b> 4 magias, e a vaga de passiva fica para o par de cada uma (Facas+Recarga, Aura+Recovery, Groundshaker+Área, Berserk+Blood Rage, Espadas+Haste, Whirlwind+Ímã, Lâminas+Sorte, Annihilation+Crítico): nível 8 com o par vira ultimate no baú do boss. <b>Buffs</b>: marque aqui; antes de cada partida o robô deixa a loja do jogo igual (no simulador, os 5 juntos deram +9 de ameaça média; Velocidade sozinha, +5). Sem ouro para os marcados, o jogo não cobra nada e a partida não começa. O Reaper chega aos 15:00 (fim da partida): o teto é a ameaça inicial + 75. <b>Ameaça inicial</b> (medido 27/11): é sempre o fim de um capítulo da escada (…, 65, 70, 75…), escolhido pela força do Knight: a arma vestida (ataque) pesa; mana, vida, escudo, armadura, potência e os outros 3 não. Começar com a party caçando deu força 183; na cidade, 174. <b>Trocar cartas</b>: oferta só com passiva que tomaria a vaga do par → aperta Trocar cartas (ouro).', 'como funciona');
         return h + `</div>`;
     }
+    function svNatalEnviar(acao) {
+        try { enviarWS({ type: acao === 'receber' ? 'natal_receber' : 'natal_aceitar', data: {} }); log('Natal: ' + (acao === 'receber' ? 'pedi a recompensa do Papai Noel' : 'missão do Papai Noel aceita'), 'ok'); return true; }
+        catch (e) { avisar('arena', 'Natal: não consegui enviar (' + e.message + ')', 'erro'); return false; }
+    }
     function ligarArena() {
+        const nt = $('#tb-sv-natal'); if (nt) nt.onclick = () => { nt.disabled = true; svNatalEnviar(nt.dataset.acao); };
         const l = $('#tb-sv-ligar');
         if (l) {
             l.onclick = () => {
                 const acao = svBotaoUnico({ ligado: ARENA.ligado, partidaAberta: !!document.querySelector('[data-testid="sobrevivencia-camada"]') }).acao;
                 if (acao === 'desligar') svLigar(false);
                 else if (acao === 'assumir') svLigar(true);
-                else { svLigar(true); ARENA.comecouEm = Date.now(); ARENA.recomecarEm = 0; ARENA.fimDe = null; svRecomecar(); setTimeout(svRecomecar, 2500); }
+                else {
+                    /* 2.77.0 — sem a missão aceita a vila não nasce na partida: aceita (de graça) antes de começar */
+                    const aceitar = !!(ESTADO_WS.natal && ESTADO_WS.natal.situacao === 'disponivel' && svNatalEnviar('aceitar'));
+                    svLigar(true); ARENA.comecouEm = Date.now(); ARENA.recomecarEm = 0; ARENA.fimDe = null;
+                    setTimeout(svRecomecar, aceitar ? 1200 : 0); setTimeout(svRecomecar, aceitar ? 3700 : 2500);
+                }
                 renderizar();
             };
         }

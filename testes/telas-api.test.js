@@ -553,7 +553,7 @@ const conectar = async (W) => {
     return ws;
 };
 const hojeDe = (W) => P.tpDiaChave(W.agora);
-const GETS_OK = /^(\/hunts\/select|\/spells|\/assets\/v\d+\/spell-areas\.json|\/buy-prices|\/bosses\/select|\/potions|\/ammo|\/hunt\/lootTable\?huntId=\d+|\/bestiary\/creature\?name=[^&]+|\/auth\/me|\/spell-numbers.*|raw)$/;
+const GETS_OK = /^(\/hunts\/select|\/spells|\/assets\/v\d+\/spell-areas\.json|\/buy-prices|\/bosses\/select|\/potions|\/ammo|\/hunt\/lootTable\?huntId=\d+|\/bestiary\/creature\?name=[^&]+|\/auth\/me|\/spell-numbers.*|\/item-pilhas|raw)$/; // 2.77.0: /item-pilhas = dicionário código → nome
 const caminhoGet = (u) => u.includes('raw.githubusercontent') ? 'raw' : u.replace('https://play.tibidle.com', '');
 
 t('Radar: ícone antes do Log, as 4 sub-abas desenham com o rodapé "só leitura"', async () => {
