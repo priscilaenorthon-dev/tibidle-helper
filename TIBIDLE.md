@@ -8287,3 +8287,19 @@ nível da XundaBr (212), lote '2.78.0', cada um com a formação do post. Discor
 
 - Nenhum foi testado ao vivo na conta. O simulador erra em mapa sem gravação (Throne of Bazir, 15/12: previa 268k raw, deu 169k em 5 min).
 - Gerador: `.playwright-mcp/mural-gerar-2-78.py` (fora do git). Teste: `testes/mural-2-78.test.js` (2).
+
+## 2.79.0 (16/12/2026) — ☠ "Começo da partida": a ameaça inicial entra no placar
+- Pedido do dono: ir mais longe na Sobrevivência sem trocar o equipamento. O placar é a ameaça inicial + 1 a cada 12 s vivo (15 min ≈ +75),
+  então quem começa mais alto termina mais alto. A inicial sai da foto do Cavaleiro que o servidor tira quando a partida começa.
+- **Medido ao vivo (ShamanBr, nível 305, melee 67)**: caçando com Blood Rage + Train Party, arma de ataque 50 → força 243, inicial 85.
+  Com arma de ataque 55 e amuleto de 3,4 % de dano físico pinados no "Equipamento da partida" → força 267, inicial 90.
+- A aba ☠ mostra, antes de jogar: ✓/✗ party caçando, Blood Rage e Train Party no suporte do Cavaleiro (`svChecarInicio`, lê o preset ativo).
+  Só leitura: o helper não mexe nos slots.
+- Aviso em vermelho com o gasto máximo por partida quando "recomeçar sozinho" está ligado com buffs/trocas (`svCustoPartida`; tudo marcado = 700 mil).
+- As últimas partidas mostram a ameaça inicial de cada uma.
+- **Imbuement não vale na Sobrevivência** (texto do próprio jogo).
+- Simulador, sem mudança no robô: o orbe que puxa cristais rende no máximo +2; fugir mais cedo e desistir do boss empataram com o robô de hoje
+  (60 partidas: 151,7 × 152,4 × 150,4); outro começo de partida piorou (129,3 → 125,0). Nada disso entrou.
+- Blood Rage só vale a pena se subir a inicial: o Cavaleiro perde a defesa e toma +15 %. Simulado no Cavaleiro da XundaBr (24 partidas): inicial 70 sem = 138,8;
+  80 com = 141,8; 85 com = 136,9. Não testado ao vivo nela.
+- Testes: 3 novos em `testes/arena.test.js`.

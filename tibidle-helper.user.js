@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.78.0
+// @version      2.79.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.78.0';
+    const VERSAO = '2.79.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -16188,6 +16188,26 @@
             default: return { acao: null, txt: 'O evento de Natal terminou; a loja ainda fica uns dias na cidade.' };
         }
     }
+    /* 2.79.0 — o que pesa na ameaça INICIAL (o servidor tira uma foto do Cavaleiro quando a partida começa, com os buffs da caçada;
+     * medido em 16/12: caçando, Blood Rage + Train Party = força 243, inicial 85; com arma de ataque 55 e +3,4 % de dano físico, 267 e 90).
+     * Só lê: quem põe a magia no slot é o dono. supports = suportes do Cavaleiro no preset ativo (null = ainda não lido). */
+    function svChecarInicio(e) {
+        const sup = Array.isArray(e.supports) ? e.supports.filter(Boolean) : null;
+        const itens = [{ id: 'caca', ok: !!e.cacando, txt: e.cacando ? 'party caçando' : 'party parada: comece uma caçada antes (os buffs só valem caçando)' }];
+        if (sup) {
+            for (const nome of ['Blood Rage', 'Train Party']) {
+                const ok = sup.includes(nome);
+                itens.push({ id: nome, ok, txt: ok ? nome + ' no suporte do Cavaleiro' : nome + ' fora do suporte do Cavaleiro' });
+            }
+        }
+        return { itens, lido: !!sup, pronto: !!sup && itens.every(i => i.ok), falta: itens.filter(i => !i.ok).map(i => i.id) };
+    }
+    /* custo máximo de uma partida: buffs marcados + trocas de carta (100 mil, 150 mil, 200 mil…) */
+    function svCustoPartida(buffs, trocas) {
+        let t = SV_BUFFS.filter(b => (buffs || []).includes(b.id)).reduce((x, b) => x + b.preco, 0);
+        for (let k = 0; k < (trocas || 0); k++) t += 100000 + 50000 * k;
+        return t;
+    }
     /* @@ARENA-PURO-FIM */
     /* @@CASCA-INICIO — geometria e contas puras da casca (sem DOM); testes/casca.test.js roda este trecho no node. */
     const CEL_MAX = 640, MARGEM = 8;
@@ -24404,6 +24424,18 @@
             h += `<div class="tb-linha" style="margin-top:2px;flex-wrap:wrap"><span class="tb-mut">Buffs a cada partida:</span> ` + SV_BUFFS.map(b => `<label class="tb-l" title="${numBR(b.preco)} de ouro por partida"><input type="checkbox" data-sv-buff="${b.id}" ${qb.includes(b.id) ? 'checked' : ''}> ${escHtml(b.nome)}</label>`).join(' ') +
                  ` <span class="tb-mut">${tot ? '≈ ' + numBR(tot) + ' de ouro por partida' : 'nenhum (sem gasto)'}</span></div>`;
         }
+        {
+            const custo = svCustoPartida(ler('sv_buffs', []), ARENA.trocas);
+            if (ARENA.recomecar && custo) h += `<div class="tb-ruim" style="margin-top:2px">⚠ "recomeçar sozinho" ligado: gasta até ${numBR(custo)} de ouro em CADA partida, uma atrás da outra.</div>`;
+        }
+        if (!st) {
+            const kit = kitAtivoDaConta(ESTADO_WS.presets, 'KNIGHT') || configAtiva('KNIGHT');
+            const ci = svChecarInicio({ cacando: ESTADO_WS.huntId != null && (ESTADO_WS.party || []).includes('KNIGHT'), supports: kit ? kit.supports || [] : null });
+            h += `<div class="tb-cx" style="margin-top:4px"><b>Começo da partida</b> <span class="tb-mut">(a ameaça inicial soma direto no placar)</span>` +
+                 ci.itens.map(i => `<div class="${i.ok ? 'tb-ok' : 'tb-ruim'}">${i.ok ? '✓' : '✗'} ${escHtml(i.txt)}</div>`).join('') +
+                 (ci.lido ? '' : '<div class="tb-mut">suportes do Cavaleiro ainda não lidos (recarregue o jogo)</div>') +
+                 `<div class="tb-mut">${ci.pronto ? 'Comece quando a Blood Rage estiver acesa na barra do Cavaleiro.' : 'O helper não mexe nos slots: ponha as magias pela tela do jogo.'} Com Blood Rage o Cavaleiro perde a defesa e toma +15 % também na caçada; começada a partida, pode tirar.</div></div>`;
+        }
         if (st) {
             const K = st.knight, t = Math.round(st.tempoMs / 1000), bos = st.bichos.filter(b => b.ehBoss);
             h += `<div class="tb-cx"><b>Partida</b> ${mmss(t)} · ameaça <b>${st.ameaca.nivel}</b> (início ${st.ameaca.inicial}) · nível ${st.nivel} · vida ${Math.round(100 * K.hp / K.maxHp)} % · ${st.abates} abates` +
@@ -24413,8 +24445,8 @@
         const mn = svMissaoNatal(ESTADO_WS.natal);
         if (mn) h += `<div class="tb-cx" style="margin-top:4px"><b>🎅 Natal</b> ${escHtml(mn.txt)}${mn.acao ? ` <button type="button" class="tb-bt" id="tb-sv-natal" data-acao="${mn.acao}">${mn.rotulo}</button>` : ''}</div>`;
         if (melhor) h += `<div class="tb-mut" style="margin-top:4px">Melhor partida guardada: ameaça <b>${melhor.ameaca}</b> aos ${mmss(melhor.s)} (nível ${melhor.nivel}).</div>`;
-        if (ps.length) h += `<h4 style="margin:8px 0 2px">Últimas partidas</h4>` + ps.slice(0, 8).map(p => `<div class="tb-sb-lin" title="${escHtml(p.magias + ' · ' + p.passivas)}"><span class="tb-sb-n">${new Date(p.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ameaça <b>${p.ameaca}</b> aos ${mmss(p.s)} · nv ${p.nivel} · ${p.abates} abates</span></div>`).join('');
-        h += aj('sv-ajuda', 'O robô lê a partida que o próprio jogo simula e aperta as setas e 1-2-3, como você. <b>Prioridades:</b> sair do aviso vermelho (o golpe cai 1 s depois); baú no chão; <b>matar todo boss do mapa</b>, um de cada vez, do de menos vida ao de mais (abaixo de 40 % de vida, recua); com vida acima de 30 %, ficar no meio dos bichos (a ameaça — a pontuação — é a inicial + 1 a cada 12 s vivo, desde que o dano encha a cota do nível: moer garante a cota e o xp das cartas); orbe, caveira e fogueira (comida cura 30 %); cristais. <b>Cartas:</b> 4 magias, e a vaga de passiva fica para o par de cada uma (Facas+Recarga, Aura+Recovery, Groundshaker+Área, Berserk+Blood Rage, Espadas+Haste, Whirlwind+Ímã, Lâminas+Sorte, Annihilation+Crítico): nível 8 com o par vira ultimate no baú do boss. <b>Buffs</b>: marque aqui; antes de cada partida o robô deixa a loja do jogo igual (no simulador, os 5 juntos deram +9 de ameaça média; Velocidade sozinha, +5). Sem ouro para os marcados, o jogo não cobra nada e a partida não começa. O Reaper chega aos 15:00 (fim da partida): o teto é a ameaça inicial + 75. <b>Ameaça inicial</b> (medido 27/11): é sempre o fim de um capítulo da escada (…, 65, 70, 75…), escolhido pela força do Knight: a arma vestida (ataque) pesa; mana, vida, escudo, armadura, potência e os outros 3 não. Começar com a party caçando deu força 183; na cidade, 174. <b>Trocar cartas</b>: oferta só com passiva que tomaria a vaga do par → aperta Trocar cartas (ouro).', 'como funciona');
+        if (ps.length) h += `<h4 style="margin:8px 0 2px">Últimas partidas</h4>` + ps.slice(0, 8).map(p => `<div class="tb-sb-lin" title="${escHtml(p.magias + ' · ' + p.passivas)}"><span class="tb-sb-n">${new Date(p.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ameaça <b>${p.ameaca}</b>${p.inicial ? ' (início ' + p.inicial + ')' : ''} aos ${mmss(p.s)} · nv ${p.nivel} · ${p.abates} abates</span></div>`).join('');
+        h += aj('sv-ajuda', 'O robô lê a partida que o próprio jogo simula e aperta as setas e 1-2-3, como você. <b>Prioridades:</b> sair do aviso vermelho (o golpe cai 1 s depois); baú no chão; <b>matar todo boss do mapa</b>, um de cada vez, do de menos vida ao de mais (abaixo de 40 % de vida, recua); com vida acima de 30 %, ficar no meio dos bichos (a ameaça — a pontuação — é a inicial + 1 a cada 12 s vivo, desde que o dano encha a cota do nível: moer garante a cota e o xp das cartas); orbe, caveira e fogueira (comida cura 30 %); cristais. <b>Cartas:</b> 4 magias, e a vaga de passiva fica para o par de cada uma (Facas+Recarga, Aura+Recovery, Groundshaker+Área, Berserk+Blood Rage, Espadas+Haste, Whirlwind+Ímã, Lâminas+Sorte, Annihilation+Crítico): nível 8 com o par vira ultimate no baú do boss. <b>Buffs</b>: marque aqui; antes de cada partida o robô deixa a loja do jogo igual (no simulador, os 5 juntos deram +9 de ameaça média; Velocidade sozinha, +5). Sem ouro para os marcados, o jogo não cobra nada e a partida não começa. O Reaper chega aos 15:00 (fim da partida): o teto é a ameaça inicial + 75. <b>Ameaça inicial</b> (medido 27/11): é sempre o fim de um capítulo da escada (…, 65, 70, 75…), escolhido pela força do Knight: a arma vestida (ataque) pesa; mana, vida, escudo, armadura, potência e os outros 3 não. Começar com a party caçando deu força 183; na cidade, 174. <b>Para começar mais alto</b> (medido 16/12): Blood Rage e Train Party acesas no Cavaleiro quando a partida começa; arma com mais ataque (o refino conta) e linhas de dano físico % — dá para escolher só para a partida em "Equipamento da partida", sem mexer no corpo da caçada. Com Blood Rage a defesa já é zero, então arma de 2 mãos custa pouco. Imbuement não vale na Sobrevivência. O orbe que puxa os cristais quase não muda o placar (no simulador, no máximo +2). <b>Trocar cartas</b>: oferta só com passiva que tomaria a vaga do par → aperta Trocar cartas (ouro).', 'como funciona');
         return h + `</div>`;
     }
     function svNatalEnviar(acao) {

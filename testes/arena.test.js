@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8');
 const i = src.indexOf('/* @@ARENA-PURO-INICIO'), f = src.indexOf('/* @@ARENA-PURO-FIM');
 assert(i > 0 && f > i, 'trecho @@ARENA-PURO não encontrado');
-const A = new Function(src.slice(i, f) + '\nreturn { SV_PAR, SV_CFG, svDecidir, svEscolherAlvo, svEscolherCarta, svNotaCarta, svPerigo, SV_BUFFS, svBuffsParaClicar, svParede, svQuerReroll, svBotaoUnico, svDesligarSozinho, svParedeVila, svMapaVila, svMissaoNatal };')();
+const A = new Function(src.slice(i, f) + '\nreturn { SV_PAR, SV_CFG, svDecidir, svEscolherAlvo, svEscolherCarta, svNotaCarta, svPerigo, SV_BUFFS, svBuffsParaClicar, svParede, svQuerReroll, svBotaoUnico, svDesligarSozinho, svParedeVila, svMapaVila, svMissaoNatal, svChecarInicio, svCustoPartida };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 
@@ -264,6 +264,19 @@ t('2.77.0 missão na aba: aceitar, receber ou só informar', () => {
     assert.strictEqual(A.svMissaoNatal(null), null);
     assert.strictEqual(A.svMissaoNatal({ situacao: 'disponivel' }).acao, 'aceitar'); assert.strictEqual(A.svMissaoNatal({ situacao: 'cumprida' }).acao, 'receber');
     assert.strictEqual(A.svMissaoNatal({ situacao: 'aceita' }).acao, null); assert.strictEqual(A.svMissaoNatal({ situacao: 'feita' }).acao, null);
+});
+t('2.79.0 começo da partida: caçando com Blood Rage e Train Party = pronto; o que falta aparece', () => {
+    assert.strictEqual(A.svChecarInicio({ cacando: true, supports: ['Blood Rage', 'Train Party'] }).pronto, true);
+    assert.deepStrictEqual(A.svChecarInicio({ cacando: true, supports: ['Train Party', null] }).falta, ['Blood Rage']);
+    assert.deepStrictEqual(A.svChecarInicio({ cacando: false, supports: [] }).falta, ['caca', 'Blood Rage', 'Train Party']);
+});
+t('2.79.0 suportes ainda não lidos: não acusa magia faltando nem diz que está pronto', () => {
+    const r = A.svChecarInicio({ cacando: true, supports: null });
+    assert.strictEqual(r.lido, false); assert.strictEqual(r.pronto, false); assert.deepStrictEqual(r.falta, []);
+});
+t('2.79.0 custo máximo da partida: 5 buffs + 3 trocas = 700 mil; nada marcado = 0', () => {
+    assert.strictEqual(A.svCustoPartida(A.SV_BUFFS.map(b => b.id), 3), 700000);
+    assert.strictEqual(A.svCustoPartida([], 0), 0); assert.strictEqual(A.svCustoPartida(null, 1), 100000);
 });
 
 console.log(`\n${n} testes ok`);
