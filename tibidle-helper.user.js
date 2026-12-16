@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.77.0
+// @version      2.78.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.77.0';
+    const VERSAO = '2.78.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -13112,7 +13112,63 @@
             KNIGHT: { defesa: [['Strong Health Potion', 30], ['Wound Cleansing', 75]], ataque: [['Berserk', 2], ['Lesser Front Sweep', 1]], suporte: ['Train Party'] },
             PALADIN: { defesa: [['Great Spirit Potion', 50], ['Divine Healing', 50], ['Salvation', 30], ['Intense Healing', 70], ['Light Healing', 85]], ataque: [['Divine Caldera', 3], ['Ethereal Spear', 1], ['great fireball rune', 2], ['Lesser Ethereal Spear', 1]], suporte: ['Protect Party'] },
             SORCERER: { defesa: [['Health Potion', 30], ['Ultimate Healing', 50], ['Intense Healing', 70], ['Light Healing', 85], ['Magic Patch', 60]], mana: ['Mana Potion', 30], ataque: [['Energy Wave', 2], ['Fire Wave', 2], ['great fireball rune', 2], ['Flame Strike', 1]], suporte: ['Enchant Party'] },
-            DRUID: { defesa: [['Health Potion', 30], ['Heal Friend', 60], ['Mass Healing', 40], ['Intense Healing', 70]], mana: ['Mana Potion', 30], ataque: [['Strong Ice Wave', 4], ['great fireball rune', 2], ['Flame Strike', 1]], suporte: ['Heal Party'] } } }
+            DRUID: { defesa: [['Health Potion', 30], ['Heal Friend', 60], ['Mass Healing', 40], ['Intense Healing', 70]], mana: ['Mana Potion', 30], ataque: [['Strong Ice Wave', 4], ['great fireball rune', 2], ['Flame Strike', 1]], suporte: ['Heal Party'] } } },
+        /* 2.78.0 — mural de 15/12 (79 posts novos desde 08/12; dono: "coloca os 6 setups e publica"): os 6 com melhor sessão real perto do
+         * nível dele — Hellgorak Seal, Green Belt ×2, Latrivan & Golgordan, Carnivora's Rocks e Otherworld Edron. */
+        { id: 'mural-212-xibara', hunt: 'Hellgorak Seal', huntId: 212, autor: 'Xibara', data: '15/12', titulo: 'Hellgorak (Xibara, nível 233, mural)',
+          fonte: 'mural do jogo', lote: '2.78.0', nivel: '233', obs: 'Mural "Presets da comunidade" do jogo (15/12), "Hellgorak" de Xibara (nível 233), sessão real de 76 min no nível 232: 715k xp/h (471k raw), +192k/h. Formação do post: D[3,0] P[2,0] S[4,0]. Munição fica a sua.',
+          estatisticas: { xpH: '715k (471k raw)', lucroH: '+192k', nivel: 232 },
+          formacao: { DRUID: [3, 0], PALADIN: [2, 0], SORCERER: [4, 0] },
+          chars: {
+            KNIGHT: { defesa: [['Wound Cleansing', 80], ['Intense Wound Cleansing', 40], ['Ultimate Health Potion', 50]], mana: ['Mana Potion', 50], ataque: [['Fierce Berserk', 4], ['Berserk', 2], ['Groundshaker', 2], ['Annihilation', 1]], suporte: ['Train Party'] },
+            PALADIN: { defesa: [['Salvation', 45], ['Intense Healing', 65], ['Great Spirit Potion', 45]], mana: ['Mana Potion', 30], ataque: [['Divine Caldera', 2], ['avalanche rune', 2], ['Strong Ethereal Spear', 1], ['Ethereal Spear', 1]], suporte: ['Protect Party'] },
+            SORCERER: { defesa: [['Intense Healing', 75], ['Ultimate Healing', 50], ['Health Potion', 50]], mana: ['Mana Potion', 50], ataque: [['Energy Wave', 2], ['thunderstorm rune', 2], ['Ultimate Energy Strike', 1], ['Strong Energy Strike', 1]], suporte: ['Enchant Party'] },
+            DRUID: { defesa: [['Mass Healing', 80], ['Heal Friend', 70], ['Ultimate Healing', 60], ['Health Potion', 54]], mana: ['Mana Potion', 50], ataque: [['Strong Ice Wave', 2], ['avalanche rune', 2], ['Ultimate Ice Strike', 1], ['Strong Ice Strike', 1]], suporte: ['Heal Party'] } } },
+        { id: 'mural-248-fss', hunt: 'Green Belt', huntId: 248, autor: 'fss', data: '13/12', titulo: 'Preset 1 (fss, nível 229, mural)',
+          fonte: 'mural do jogo', lote: '2.78.0', nivel: '229', obs: 'Mural "Presets da comunidade" do jogo (13/12), "Preset 1" de fss (nível 229), sessão real de 439 min no nível 228: 361k xp/h (300k raw), +189k/h. Formação do post: D[3,0] P[2,0] S[-4,0]. Munição fica a sua.',
+          estatisticas: { xpH: '361k (300k raw)', lucroH: '+189k', nivel: 228 },
+          formacao: { DRUID: [3, 0], PALADIN: [2, 0], SORCERER: [-4, 0] },
+          chars: {
+            KNIGHT: { defesa: [['Great Health Potion', 35], ['Wound Cleansing', 70]], mana: ['Mana Potion', 35], ataque: [['Fierce Berserk', 4], ['Groundshaker', 3], ['Berserk', 2], ['Brutal Strike', 1]], suporte: ['Train Party'] },
+            PALADIN: { defesa: [['Strong Health Potion', 50], ['Divine Healing', 55], ['Recovery', 40], ['Intense Healing', 70], ['Light Healing', 85]], mana: ['Mana Potion', 40], ataque: [['Divine Caldera', 3], ['thunderstorm rune', 2], ['Strong Ethereal Spear', 1], ['Divine Missile', 1]], suporte: ['Protect Party'] },
+            SORCERER: { defesa: [['Health Potion', 75], ['Ultimate Healing', 75], ['Intense Healing', 60], ['Light Healing', 70], ['Magic Patch', 85]], mana: ['Mana Potion', 50], ataque: [['Energy Wave', 3], ['thunderstorm rune', 2], ['Ultimate Energy Strike', 1], ['Energy Strike', 1]], suporte: ['Enchant Party'] },
+            DRUID: { defesa: [['Health Potion', 75], ['Heal Friend', 70], ['Mass Healing', 40], ['Ultimate Healing', 75], ['Intense Healing', 70]], mana: ['Mana Potion', 50], ataque: [['Strong Ice Wave', 3], ['thunderstorm rune', 2], ['Ultimate Ice Strike', 1], ['Energy Strike', 1]], suporte: ['Heal Party'] } } },
+        { id: 'mural-248-tassoex', hunt: 'Green Belt', huntId: 248, autor: 'Tassoex', data: '09/12', titulo: 'green belt (Tassoex, nível 133, mural)',
+          fonte: 'mural do jogo', lote: '2.78.0', nivel: '133', obs: 'Mural "Presets da comunidade" do jogo (09/12), "green belt" de Tassoex (nível 133), sessão real de 141 min no nível 131: 316k xp/h (223k raw), +199k/h. Formação do post: D[3,0] P[2,0] S[4,0]. Munição fica a sua.',
+          estatisticas: { xpH: '316k (223k raw)', lucroH: '+199k', nivel: 131 },
+          formacao: { DRUID: [3, 0], PALADIN: [2, 0], SORCERER: [4, 0] },
+          chars: {
+            KNIGHT: { defesa: [['Intense Wound Cleansing', 45], ['Wound Cleansing', 69], ['Ultimate Health Potion', 30], ['Intense Recovery', 85]], mana: ['Strong Mana Potion', 0], ataque: [['Fierce Berserk', 5], ['Berserk', 3], ['Front Sweep', 2], ['Lesser Front Sweep', 1]], suporte: ['Blood Rage', 'Train Party'] },
+            PALADIN: { defesa: [['Salvation', 40], ['Divine Healing', 55], ['Intense Healing', 70], ['Light Healing', 85], ['Great Spirit Potion', 50]], mana: ['Strong Mana Potion', 0], ataque: [['Divine Caldera', 4], ['thunderstorm rune', 2], ['Lesser Ethereal Spear', 1], ['sudden death rune', 1]], suporte: ['Sharpshooter', 'Protect Party'] },
+            SORCERER: { defesa: [['Ultimate Healing', 40], ['Intense Healing', 74], ['Light Healing', 93], ['Health Potion', 15]], mana: ['Ultimate Mana Potion', 0], ataque: [['Rage of the Skies', 7], ['Energy Wave', 2], ['Great Fire Wave', 2], ['thunderstorm rune', 2]], suporte: ['Enchant Party'] },
+            DRUID: { defesa: [['Mass Healing', 50], ['Ultimate Healing', 42], ['Intense Healing', 80], ['Heal Friend', 70], ['Health Potion', 10]], mana: ['Ultimate Mana Potion', 10], ataque: [['Eternal Winter', 7], ['Strong Ice Wave', 4], ['Ice Wave', 2], ['thunderstorm rune', 2]], suporte: ['Heal Party'] } } },
+        { id: 'mural-210-trytura', hunt: 'Latrivan & Golgordan Seal', huntId: 210, autor: 'trytura', data: '13/12', titulo: 'latrivan PROFIT (trytura, nível 255, mural)',
+          fonte: 'mural do jogo', lote: '2.78.0', nivel: '255', obs: 'Mural "Presets da comunidade" do jogo (13/12), "latrivan PROFIT" de trytura (nível 255), sessão real de 205 min no nível 255: 303k xp/h (189k raw), +586k/h. Formação do post: D[3,0] P[2,0] S[4,0]. Munição fica a sua.',
+          estatisticas: { xpH: '303k (189k raw)', lucroH: '+586k', nivel: 255 },
+          formacao: { DRUID: [3, 0], PALADIN: [2, 0], SORCERER: [4, 0] },
+          chars: {
+            KNIGHT: { defesa: [['Intense Wound Cleansing', 35], ['Ultimate Health Potion', 30]], mana: ['Mana Potion', 20], ataque: [['Fierce Berserk', 4], ['Berserk', 2], ['Groundshaker', 2], ['Lesser Front Sweep', 1]], suporte: ['Train Party'] },
+            PALADIN: { defesa: [['Salvation', 40], ['Divine Healing', 70], ['Ultimate Spirit Potion', 30]], mana: ['Mana Potion', 20], ataque: [['Divine Caldera', 3], ['thunderstorm rune', 2], ['Strong Ethereal Spear', 1], ['Divine Missile', 1]], suporte: ['Sharpshooter'] },
+            SORCERER: { defesa: [['Ultimate Healing', 40], ['Intense Healing', 70], ['Health Potion', 50]], mana: ['Mana Potion', 30], ataque: [['Energy Wave', 1], ['thunderstorm rune', 2], ['Ultimate Energy Strike', 1], ['Energy Strike', 1]], suporte: ['Enchant Party'] },
+            DRUID: { defesa: [['Heal Friend', 65], ['Mass Healing', 40], ['Ultimate Healing', 40], ['Health Potion', 50]], mana: ['Mana Potion', 40], ataque: [['Strong Ice Wave', 2], ['thunderstorm rune', 2], ['Energy Strike', 1]], suporte: ['Heal Party'] } } },
+        { id: 'mural-133-yaaaa', hunt: 'Carnivora\'s Rocks', huntId: 133, autor: 'Yaaaa', data: '14/12', titulo: 'ML lvl up all (Yaaaa, nível 168, mural)',
+          fonte: 'mural do jogo', lote: '2.78.0', nivel: '168', obs: 'Mural "Presets da comunidade" do jogo (14/12), "ML lvl up all" de Yaaaa (nível 168), sessão real de 720 min no nível 165: 290k xp/h (264k raw), +178k/h. Formação do post: D[-3,0] P[-2,0] S[-4,0]. Munição fica a sua.',
+          estatisticas: { xpH: '290k (264k raw)', lucroH: '+178k', nivel: 165 },
+          formacao: { DRUID: [-3, 0], PALADIN: [-2, 0], SORCERER: [-4, 0] },
+          chars: {
+            KNIGHT: { defesa: [['Health Potion', 55], ['Wound Cleansing', 69], ['Intense Wound Cleansing', 30]], mana: ['Mana Potion', 0], ataque: [['Fierce Berserk', 2], ['Berserk', 2], ['Lesser Front Sweep', 1], ['Brutal Strike', 1]] },
+            PALADIN: { defesa: [['Great Spirit Potion', 50], ['Salvation', 30], ['Light Healing', 70], ['Divine Healing', 41]], mana: ['Mana Potion', 30], ataque: [['Divine Caldera', 2], ['great fireball rune', 2], ['Strong Ethereal Spear', 1], ['Lesser Ethereal Spear', 1]], suporte: ['Protect Party'] },
+            SORCERER: { defesa: [['Health Potion', 50], ['Intense Healing', 60], ['Light Healing', 65], ['Ultimate Healing', 39]], mana: ['Mana Potion', 50], ataque: [['Great Fire Wave', 2], ['Energy Wave', 2], ['Fire Wave', 1], ['Strong Flame Strike', 1]], suporte: ['Enchant Party'] },
+            DRUID: { defesa: [['Health Potion', 50], ['Heal Friend', 69], ['Light Healing', 75], ['Ultimate Healing', 65]], mana: ['Mana Potion', 50], ataque: [['Eternal Winter', 4], ['Strong Ice Wave', 2], ['Ice Wave', 2], ['Ice Strike', 1]] } } },
+        { id: 'mural-230-max-doido', hunt: 'Otherworld Edron', huntId: 230, autor: 'Max Doido', data: '09/12', titulo: 'Edron Otherworld (Max Doido, nível 222, mural)',
+          fonte: 'mural do jogo', lote: '2.78.0', nivel: '222', obs: 'Mural "Presets da comunidade" do jogo (09/12), "Edron Otherworld" de Max Doido (nível 222), sessão real de 255 min no nível 222: 222k xp/h (201k raw), +206k/h. Formação do post: D[4,0] P[-4,-1] S[-4,0]. Munição fica a sua.',
+          estatisticas: { xpH: '222k (201k raw)', lucroH: '+206k', nivel: 222 },
+          formacao: { DRUID: [4, 0], PALADIN: [-4, -1], SORCERER: [-4, 0] },
+          chars: {
+            KNIGHT: { defesa: [['Ultimate Health Potion', 55], ['Intense Recovery', 100]], ataque: [['Fierce Berserk', 5], ['Berserk', 4], ['Lesser Front Sweep', 1]], suporte: ['Train Party'] },
+            PALADIN: { defesa: [['Great Spirit Potion', 50], ['Divine Healing', 85], ['Salvation', 30], ['Intense Recovery', 85]], ataque: [['stone shower rune', 2], ['Divine Missile', 1]], suporte: ['Protect Party', 'Sharpshooter'] },
+            SORCERER: { defesa: [['Health Potion', 50], ['Ultimate Healing', 50], ['Intense Healing', 70], ['Light Healing', 85]], mana: ['Mana Potion', 50], ataque: [['Great Fire Wave', 3], ['stone shower rune', 2], ['Terra Strike', 1]], suporte: ['Enchant Party'] },
+            DRUID: { defesa: [['Health Potion', 50], ['Mass Healing', 80], ['Heal Friend', 70], ['Ultimate Healing', 50], ['Intense Healing', 85]], mana: ['Mana Potion', 50], ataque: [['Terra Wave', 3], ['stone shower rune', 2], ['Terra Strike', 1]], suporte: ['Heal Party'] } } }
     ];
     /* v2.36.9 — post de jogador (todo setup que não é "Northon - <mapa>") aplica a barra inteira, poções incluídas; os gerados
      * pelo helper só com `pocaoDoMapa` (Draken Walls, Shadow Nexus) */

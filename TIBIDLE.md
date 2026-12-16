@@ -8268,3 +8268,22 @@ Jogo na 1.3.4 (assets v325). Lido no `/jornal` (com o worldToken: `/jornal`, `/j
   outras contas; sair trava até as 10:00), catch-up de XP por faixa de nível (a XundaBr recebe 0), +10 % de XP até 04/01, boss por ouro no
   Silas a partir do nível 300, Crystal vende até 100 pacotes por vez. Nenhum botão ou mensagem que o helper usa sumiu do cliente.
 - Testes: `testes/nomes.test.js` (7), `arena` +5, `autohunt` +2. Simulador: `.playwright-mcp/sim/natal.js` (fora do git).
+
+## 2.78.0 (15/12/2026) — 6 setups novos do mural
+
+Dono: "coloca os 6 setups e publica no github". Mural lido ao vivo: 395 posts, 79 novos desde 08/12; entraram os 6 com melhor sessão real perto do
+nível da XundaBr (212), lote '2.78.0', cada um com a formação do post. Discord: nada novo nos tópicos de guias lidos.
+- Simulador com a ficha de hoje (48 h por linha; xp raw/h · saldo/h · mortes). Referência: Shadow Nexus lure 2 com a barra dela = 356k · −35k · 0
+  (ao vivo, 5 min: 364k raw).
+
+| Mapa | Autor (nível) | Sessão real do autor | Simulado na XundaBr |
+|---|---|---|---|
+| Hellgorak Seal | Xibara (233) | 471k raw · +192k | 380k · −111k · **4 mortes** |
+| Green Belt | fss (229) | 300k raw · +189k | 283k · +71k · 0 |
+| Green Belt | Tassoex (133) | 223k raw · +199k | 219k · +67k · 0 |
+| Latrivan & Golgordan Seal | trytura (255) | 189k raw · +586k | 156k · +107k · 0 |
+| Otherworld Edron (lure 4) | Max Doido (222) | 201k raw · +206k | 195k · +172k · 0 |
+| Carnivora's Rocks | Yaaaa (168) | 264k raw · +178k | ilha Dream Courts fechada na conta |
+
+- Nenhum foi testado ao vivo na conta. O simulador erra em mapa sem gravação (Throne of Bazir, 15/12: previa 268k raw, deu 169k em 5 min).
+- Gerador: `.playwright-mcp/mural-gerar-2-78.py` (fora do git). Teste: `testes/mural-2-78.test.js` (2).
