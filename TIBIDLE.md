@@ -8334,3 +8334,12 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   - xp 1,04; dano causado 0,98; abates 1,04; gasto 1,05;
   - dano tomado 1,17 e cura 1,23 (pessimista).
   Dream Talisman (255) com a ficha real: 25–53 mortes/h em qualquer formação.
+
+## 2.81.1 (18/12) — RELATÓRIO P/ SIMULADOR baixa de verdade
+- No Chrome do dono o botão não baixava nada: o relatório (~7 MB) era montado antes do "Salvar como", o gesto do clique expirava e o
+  Chrome recusava a janela; o link de reserva `data:` passa de 2 MB e o Chrome o ignora sem erro. Agora o "Salvar como" abre já no
+  clique (nome por `simNomeArquivo`) e o relatório é montado depois; a reserva de `relBaixar` usa Blob (vale para todos os relatórios).
+- Simulador (fora do helper): `validar.js` mede a mana absorvida pelo Magic Shield (`hits[].manaShield`); `cacada.js` ganhou
+  `registrarAbates` (análise). Calibração de 18/12: geometria 100 %, ordem de abate 98 %, magias/custos/regen/preços iguais;
+  exatidão nas 8 gravações: ritmo 99 %, gasto 97 %, dano tomado 96 %, poções de mana 95 %. "mana leech" de atributo da arma não dá
+  mana no jogo (medido).

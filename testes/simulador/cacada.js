@@ -437,7 +437,7 @@ function simular(entrada) {
             const fase0 = e.faseCriatura === 'sorteio' ? Math.floor(r() * 2000) : (700 * (idReal != null ? idReal : id)) % 2000;
             const proxAt = primeirasRolagens(c, fase0, r).map((x) => t + x);
             const fase = (iv) => t + ATRASO_1A_ROLAGEM + Math.floor(r() * (iv || 2000));
-            return { id, nome, c, mon, hp: c.base.maxHp, maxHp: c.base.maxHp, pos, prox: proxAt, proxCura: c.curas.map((h) => fase(h.intervalo)) };
+            return { id, idReal, nome, c, mon, hp: c.base.maxHp, maxHp: c.base.maxHp, pos, prox: proxAt, proxCura: c.curas.map((h) => fase(h.intervalo)) };
         });
         nascOnda = t;
         S.ondas++;
@@ -452,7 +452,9 @@ function simular(entrada) {
         S.xpRaw += xb;
         S.xp += Math.floor(xb * ((100 + xpPct) / 100)); /* (100+%)/100 como o jogo: 300 × 1,14 = 341,999… → 341 (G) */
         ultimoAbate = t;
+        if (logAbate) logAbate.push([ondaFixa - 1, c.idReal != null ? c.idReal : c.id, c.nome, t - nascOnda]);
     }
+    const logAbate = e.registrarAbates ? [] : null; /* [índice da onda fixa, id (do jogo na repetição), criatura, ms desde o nascimento] (análise) */
     const detalhe = {}; /* "V|magia" → [lançamentos, alvos, dano] (o dano conta inteiro, como o evento do jogo) */
     const regDet = (p, n, lanc, alvos, dano) => { const k = p.voc[0] + '|' + n; const x = detalhe[k] || (detalhe[k] = [0, 0, 0]); x[0] += lanc; x[1] += alvos; x[2] += dano; };
     let nomeAtual = null;
@@ -775,6 +777,7 @@ function simular(entrada) {
     const res = resumo(S, t, { cac, lure, xpPct, lootPreyPct, selo, P, fatorRisco: e.fatorRisco == null ? FATOR_RISCO : e.fatorRisco });
     res.partyDetalhe = detalhe;
     if (logDano) res.logDano = logDano;
+    if (logAbate) res.logAbate = logAbate;
     if (logCura) res.logCura = logCura;
     if (disputa) res.disputaPocao = disputa;
     return res;

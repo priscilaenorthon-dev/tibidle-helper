@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.81.0
+// @version      2.81.1
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.81.0';
+    const VERSAO = '2.81.1';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -16727,10 +16727,15 @@
             welcome: w ? { t: new Date(SIM.welcome.t).toISOString(), tipo: SIM.welcome.tipo, data: w } : null,
             medidas, gravacao, avisos,
         });
-        const conta = String(rel.conta.nome || 'conta').normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 24) || 'conta';
+        return { nome: simNomeArquivo(agora), texto: JSON.stringify(rel), avisos };
+    }
+    /* 2.81.1 — nome do arquivo sem montar o relatório (o "Salvar como" abre antes, ainda dentro do clique) */
+    function simNomeArquivo(agora) {
+        agora = agora || new Date();
+        const nomeConta = (CONTA && CONTA.nome) || (ESTADO_WS.conta && ESTADO_WS.conta.nome) || 'conta';
+        const conta = String(nomeConta).normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 24) || 'conta';
         const p2 = (x) => String(x).padStart(2, '0');
-        const nome = `tibidle-sim-${conta}-${agora.getFullYear()}-${p2(agora.getMonth() + 1)}-${p2(agora.getDate())}-${p2(agora.getHours())}${p2(agora.getMinutes())}.json`;
-        return { nome, texto: JSON.stringify(rel), avisos };
+        return `tibidle-sim-${conta}-${agora.getFullYear()}-${p2(agora.getMonth() + 1)}-${p2(agora.getDate())}-${p2(agora.getHours())}${p2(agora.getMinutes())}.json`;
     }
     function telaEstado() {
         garantirCssTelas();
@@ -16792,10 +16797,20 @@
         const sr = $('#tb-sim-rel');
         if (sr) { sr.onclick = async () => { /* 2.81.0 — clique direto: o "Salvar como" do navegador abre com o nome certo */
             if (_simRelatorio) return;
+            /* 2.81.1 — o "Salvar como" abre JÁ no clique: montar ~7 MB antes estourava o tempo do gesto e o Chrome recusava a
+             * janela; o link de reserva (data:) passa de 2 MB e o Chrome o ignora calado — nada baixava */
+            let fh = null;
+            if (typeof window.showSaveFilePicker === 'function') {
+                try { fh = await window.showSaveFilePicker({ suggestedName: simNomeArquivo(), types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] }); }
+                catch (e) { if (e && e.name === 'AbortError') return; fh = null; }
+            }
             _simRelatorio = true; renderizar();
             try {
+                await new Promise(res => setTimeout(res, 30)); /* deixa o "montando…" aparecer */
                 const r = relatorioSimulador();
-                const ok = await relBaixar(r.nome, r.texto, true, 'estado');
+                let ok;
+                if (fh) { const w = await fh.createWritable(); await w.write(r.texto); await w.close(); ok = true; r.nome = fh.name || r.nome; }
+                else ok = await relBaixar(r.nome, r.texto, false, 'estado');
                 if (ok) avisar('estado', `relatório p/ simulador: ${r.nome} (${numBR(Math.round(r.texto.length / 1024))} KB${r.avisos.length ? ' · ' + r.avisos.join(' · ') : ''})`, r.avisos.length ? 'info' : 'ok');
             } catch (e) { avisar('estado', 'relatório p/ simulador estourou: ' + ((e && e.message) || e), 'erro'); }
             finally { _simRelatorio = false; renderizar(); }
@@ -18152,9 +18167,12 @@
             } catch (e) { if (e && e.name === 'AbortError') return false; } // cancelou o "Salvar como": nada a fazer; outro erro: cai no link
         }
         try {
+            /* 2.81.1 — Blob em vez de data: (o Chrome ignora calado link data: acima de ~2 MB) */
             const a = document.createElement('a');
-            a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(texto); a.download = nome; a.rel = 'noopener'; a.style.display = 'none';
-            (document.body || document.documentElement).appendChild(a); a.click(); setTimeout(() => a.remove(), 3000);
+            let url = null;
+            try { url = URL.createObjectURL(new Blob([texto], { type: 'application/json' })); } catch { url = null; }
+            a.href = url || ('data:application/json;charset=utf-8,' + encodeURIComponent(texto)); a.download = nome; a.rel = 'noopener'; a.style.display = 'none';
+            (document.body || document.documentElement).appendChild(a); a.click(); setTimeout(() => { a.remove(); if (url) URL.revokeObjectURL(url); }, 60000);
             return true;
         } catch (e) { avisar(aba, 'o navegador não deixou baixar — use "copiar" ou a caixa abaixo', 'erro'); return false; }
     }

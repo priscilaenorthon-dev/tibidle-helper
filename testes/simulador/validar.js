@@ -89,7 +89,7 @@ function medirReal(nome) {
     const xpBase = Object.fromEntries(dados.monstros.map((m) => [m.nome, m.xp]));
     const nomes = {};
     const ondas = []; let cur = null;
-    const m = V.map(() => ({ danoVida: 0, pocoesMana: 0, curas: 0, vidaMinPct: 1, heals: {} }));
+    const m = V.map(() => ({ danoVida: 0, escudo: 0, pocoesMana: 0, curas: 0, vidaMinPct: 1, heals: {} }));
     let party0 = null, an0 = null, an1 = null;
     /* fim da janela de medida = nascimento da ÚLTIMA onda da janela: as horas (T abaixo) só contam ciclos completos, então o dano,
      * as poções, as curas e a vida mínima também param ali. Até 09/12 a última onda (incompleta, 6–17 s depois do nascimento)
@@ -112,7 +112,8 @@ function medirReal(nome) {
             const vale = (w, hp) => { if (typeof hp === 'number' && party0) m[w].vidaMinPct = Math.min(m[w].vidaMinPct, Math.max(0, hp) / party0[w].maxHp); };
             if (e.kind === 'mhit') { m[0].danoVida += e.amount; vale(0, e.hp); }
             if (e.kind === 'mcast') {
-                if (e.hits) for (const h of e.hits) { m[h.who].danoVida += h.amount; vale(h.who, h.hp); }
+                /* golpe no Magic Shield: amount 0 e a mana absorvida em hits[].manaShield (18/12) */
+                if (e.hits) for (const h of e.hits) { m[h.who].danoVida += h.amount; m[h.who].escudo += h.manaShield || 0; vale(h.who, h.hp); }
                 else if (e.type !== 'COMBAT_MANADRAIN') { m[0].danoVida += e.amount || 0; if (e.amount > 0) vale(0, e.hp); }
             }
             if (e.kind === 'manapotion') m[e.who].pocoesMana++;
@@ -134,7 +135,7 @@ function medirReal(nome) {
     return {
         ondas: completas.length, horas: h, abatesH: kills / h, xpH: xp / h, xpRawH: xpRaw / h, xpPorRaw: xp / xpRaw,
         limpezaMediaMs: limp.reduce((a, b) => a + b, 0) / limp.length, cicloMedioMs: ciclos.reduce((a, b) => a + b, 0) / ciclos.length,
-        membros: m.map((x, i) => ({ voc: V[i], danoTomadoH: x.danoVida / h, pocoesManaMin: x.pocoesMana / h / 60, curasMin: x.curas / h / 60, vidaMinPct: x.vidaMinPct, heals: x.heals })),
+        membros: m.map((x, i) => ({ voc: V[i], danoTomadoH: x.danoVida / h, escudoMin: x.escudo / h / 60, pocoesManaMin: x.pocoesMana / h / 60, curasMin: x.curas / h / 60, vidaMinPct: x.vidaMinPct, heals: x.heals })),
         ouroH: an0 && an1 && an1.el > an0.el ? (an1.sg - an0.sg) / ((an1.el - an0.el) / 3600e3) : null,
         lootH: an0 && an1 && an1.el > an0.el ? (an1.lg - an0.lg) / ((an1.el - an0.el) / 3600e3) : null,
         party0, meta, ondasFixas: ondas.map((o) => o.criaturas).filter(Boolean),
@@ -186,7 +187,7 @@ function validar(nome, opcoes) {
         abatesH: e.abatesH.media, xpH: e.xpH.media, xpRawH: e.xpRawH.media, limpezaMediaMs: e.limpezaMediaMs.media, cicloMedioMs: e.cicloMedioMs.media,
         mortesH: e.mortesH.media, horas: e.horasSimuladas, ouroH: e.ouroH, lootH: e.lootH,
         membros: V.map((v, i) => ({
-            voc: v, danoTomadoH: avgM(i, (m) => m.danoTomadoH),
+            voc: v, danoTomadoH: avgM(i, (m) => m.danoTomadoH), escudoMin: avgM(i, (m) => m.absorvidoManaH / 60),
             pocoesManaMin: avgM(i, (m) => Object.entries(m.pocoesPorMin).filter(([n]) => /Mana Potion/.test(n)).reduce((a, [, x]) => a + x, 0)),
             curasMin: avgM(i, (m) => Object.entries(m.curas).filter(([n]) => !C.POCOES[n] && n !== 'Heal Party').reduce((a, [, c]) => a + c.porMin, 0)),
             vidaMinPct: (() => { const v = rodadas.flatMap((r) => r.membros[i].vidaMinPorJanela); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : avgM(i, (m) => m.vidaMinPct); })(),
@@ -203,7 +204,9 @@ function validar(nome, opcoes) {
     ];
     for (let i = 0; i < 4; i++) {
         const a = real.membros[i], b = sim.membros[i], v = V[i][0];
-        linhas.push([v + ' dano tomado/h', a.danoTomadoH, b.danoTomadoH], [v + ' poções de mana/min', a.pocoesManaMin, b.pocoesManaMin],
+        linhas.push([v + ' dano tomado/h', a.danoTomadoH, b.danoTomadoH]);
+        if (a.escudoMin || b.escudoMin > 1) linhas.push([v + ' mana no escudo/min', a.escudoMin, b.escudoMin]);
+        linhas.push([v + ' poções de mana/min', a.pocoesManaMin, b.pocoesManaMin],
             [v + ' curas/min', a.curasMin, b.curasMin], [v + ' vida mínima % (janela)', 100 * a.vidaMinPct, 100 * b.vidaMinPct],
             [v + ' percentil da vida mín.', null, b.percentilVidaMin == null ? null : 100 * b.percentilVidaMin]);
     }
