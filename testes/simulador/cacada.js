@@ -65,7 +65,7 @@ const J = require('./jogo.js');
 const G = require('./geometria.js');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const CHUNK = process.env.TIBIDLE_CHUNK || path.join(RAIZ, '.playwright-mcp', 'b8606-08-12.js');
+const CHUNK = require('./jogo.js').chunkPadrao(RAIZ); /* o mais novo de .playwright-mcp (TIBIDLE_CHUNK manda) */
 const PASSO = 100;
 const VOCS = ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID'];
 
@@ -941,9 +941,17 @@ if (require.main === module) {
         /* a mesma situação de uma gravação de validação (ficha, kit, formação, bestiário e prey da conta naquele dia), sem repetir as ondas */
         const Vd = require('./validar.js');
         ent = Vd.entradaSim(arg('como'), Vd.medirReal(arg('como')));
+    } else if (arg('conta')) {
+        /* a conta montada por contas.js (relatório do helper "RELATÓRIO P/ SIMULADOR", ou as fontes antigas) — precisa de --cacada */
+        const K = require('./contas.js');
+        const conta = K.carregar(arg('conta'));
+        console.log(K.descrever(conta).split('\n').slice(0, 2).join('\n'));
+        for (const a of conta.avisos || []) console.log('  aviso: ' + a);
+        if (!arg('cacada')) { console.log('--conta pede --cacada <id> (e --lure n)'); process.exit(1); }
+        ent = K.entradaPara(conta, { cacadaId: +arg('cacada'), lure: +arg('lure', '1') });
     } else if (arg('grav')) ent = entradaDaGravacao(path.resolve(arg('grav')));
     else if (arg('entrada')) ent = JSON.parse(fs.readFileSync(path.resolve(arg('entrada')), 'utf8'));
-    else { console.log('uso: node testes/simulador/cacada.js --como sn|sn-l4|draken-l4|zao-l4 | --grav <gravação.json> | --entrada <entrada.json> [--cacada id] [--lure n] [--horas h] [--sementes n] [--xp pct] [--json]'); process.exit(1); }
+    else { console.log('uso: node testes/simulador/cacada.js --como sn|sn-l4|draken-l4|zao-l4 | --conta <nome|relatório.json> | --grav <gravação.json> | --entrada <entrada.json> [--cacada id] [--lure n] [--horas h] [--sementes n] [--xp pct] [--json]'); process.exit(1); }
     if (arg('cacada')) ent.cacadaId = +arg('cacada');
     if (arg('lure')) ent.lure = +arg('lure');
     ent.duracaoMs = +(arg('horas', '1')) * 3600e3;

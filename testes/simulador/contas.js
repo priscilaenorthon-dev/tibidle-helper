@@ -20,8 +20,12 @@
  *     caçada 222 (o jogo só aplica o prey na caçada dele); xpPct 10 (kill.xp das gravações: floor(xp × 1,10) sem prey); Legado ligado.
  * u2tag (27/11): o resume real de testes/fixtures/treinador-welcome-u2tag.json (party, presets, meta.huntBestiary, preyBuffs) — ficha
  *   APROXIMADA (12 dias antes); bestiário pelo /hunts/select de 19/09 (data/lib-hunts-select-v006.json, 67 caçadas: parcial).
- * ShamanBr: só há a foto sintética de testes/fixtures/treinador-shamanbr.json (sem frame) — não simula até haver gravação/ficha.
- * Para outra conta: grave 10 min (grav-*.json com presets) e baixe o shell (shell-<conta>-DD-MM.json) e acrescente em CONTAS.
+ * QUALQUER conta (18/12, helper 2.81.0): o botão "RELATÓRIO P/ SIMULADOR" da aba Status baixa tibidle-sim-<conta>-AAAA-MM-DD-HHMM.json
+ *   (state.party CRU do frame + roster do shell + presets + meta + medidas + os últimos 3 min de frames). carregar('<conta>') usa o
+ *   relatório mais novo dessa conta em .playwright-mcp/ ou em ~/Downloads (vale mais que as fontes antigas abaixo; SIM_FONTE=antiga
+ *   volta a elas) e carregar('caminho/arquivo.json') usa aquele. Bestiário: /hunts/select de 09/12 (135 caçadas); xpPct medido nos
+ *   abates da gravação do relatório (kill.xp ÷ xp da criatura), senão 10.
+ * ShamanBr: sem relatório, só há a foto sintética de testes/fixtures/treinador-shamanbr.json (sem frame) — não simula.
  * Node puro.
  */
 const fs = require('fs');
@@ -192,16 +196,129 @@ const CONTAS = {
         nome: 'ShamanBr', apelidos: ['shamanbr', 'shaman'],
         montar() {
             throw new Error('contas: a ShamanBr só tem a foto sintética de testes/fixtures/treinador-shamanbr.json (sem frame: sem vida/mana máximas, ' +
-                'kit nem Forja completa). Grave 10 min de caçada (grav-*.json) e baixe o shell dela para simular.');
+                'kit nem Forja completa). Logado na ShamanBr e caçando, aperte "RELATÓRIO P/ SIMULADOR" (aba Status do helper 2.81.0) e salve o .json em Downloads.');
         },
     },
 };
 
+/* ===================================================================== relatório do helper (formato 1, 2.81.0) */
+
+const RE_RELATORIO = /^tibidle-sim-(.+)-(\d{4})-(\d\d)-(\d\d)-(\d{4})\.json$/;
+const normConta = (x) => String(x || '').normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+function pastasDeRelatorio() {
+    return [PW, process.env.TIBIDLE_RELATORIOS, path.join(os.homedir(), 'Downloads')].filter(Boolean);
+}
+/* relatórios de uma conta (nomes normalizados aceitos), do mais novo ao mais velho */
+function relatoriosDe(nomes) {
+    const quer = new Set(nomes.map(normConta));
+    const achados = [];
+    for (const dir of pastasDeRelatorio()) {
+        let fs_ = []; try { fs_ = fs.readdirSync(dir); } catch (e) { continue; }
+        for (const f of fs_) {
+            const m = RE_RELATORIO.exec(f);
+            if (m && quer.has(normConta(m[1]))) achados.push({ arq: path.join(dir, f), quando: m.slice(2).join('') });
+        }
+    }
+    return achados.sort((a, b) => b.quando.localeCompare(a.quando)).map((x) => x.arq);
+}
+/* xpPct pelos abates gravados: kill.xp = floor(xp × (1 + pct/100)) → a mediana de (kill.xp / xp − 1) */
+function xpPctDaGravacao(grav, avisos) {
+    if (!grav || !Array.isArray(grav.frames)) return null;
+    let mon = {};
+    try { const M = require('./dados/monstros.json'); for (const x of Object.values(M.monstros || M)) if (x && x.nome) mon[x.nome.toLowerCase()] = x.xp; } catch (e) { return null; }
+    const nomes = {}, razoes = [];
+    for (const [, txt] of grav.frames) {
+        let d; try { d = JSON.parse(txt).data; } catch (e) { continue; }
+        for (const a of (d.state && d.state.active) || []) if (a && a.id != null && a.name) nomes[a.id] = a.name;
+        for (const ev of d.events || []) {
+            if (ev && ev.kind === 'spawn' && ev.id != null && ev.name) nomes[ev.id] = ev.name;
+            if (ev && ev.kind === 'kill' && ev.xp > 0) { const n = nomes[ev.id], base = n && mon[n.toLowerCase()]; if (base > 0) razoes.push(ev.xp / base - 1); }
+        }
+    }
+    if (razoes.length < 5) return null;
+    razoes.sort((a, b) => a - b);
+    const pct = Math.round(razoes[Math.floor(razoes.length / 2)] * 100);
+    avisos.push(`xpPct ${pct} medido em ${razoes.length} abates da gravação do relatório`);
+    return pct;
+}
+/* o relatório vira uma conta no mesmo formato das outras */
+function montarDeRelatorio(arq) {
+    const rel = lerJson(arq);
+    if (!rel || rel.relatorio !== 'tibidle-helper simulador') throw new Error('contas: ' + arq + ' não é um relatório p/ simulador do helper');
+    const avisos = (rel.avisos || []).map((a) => 'helper: ' + a);
+    const sh = rel.shell || {};
+    const fr = (rel.frameParty && rel.frameParty.party) || (rel.welcome && rel.welcome.data && rel.welcome.data.state && rel.welcome.data.state.party) || [];
+    if (!rel.frameParty) avisos.push('relatório sem frame de caçada: kit/recargas/poções do frame ficam de fora (os kits do preset valem)');
+    const party = VOCS.map((voc) => {
+        const f = fr.find((p) => p && p.vocation === voc);
+        const ro = (sh.roster || []).find((p) => p && p.vocation === voc);
+        if (f) return membroComRoster(f, ro);
+        if (!ro) throw new Error('contas: o relatório não tem o ' + VOC_PT[voc]);
+        const m = { name: ro.name, vocation: voc, level: ro.level, maxHp: ro.maxHp, maxMana: ro.maxMana, skills: JSON.parse(JSON.stringify(ro.skillsProgress || ro.skills || {})), equipment: JSON.parse(JSON.stringify(ro.equipment || {})) };
+        m.hp = m.maxHp; m.mana = m.maxMana;
+        return m;
+    });
+    const pres = rel.presets || (rel.welcome && rel.welcome.data && rel.welcome.data.presets);
+    const lista = (pres && pres.list) || [];
+    const ativo = lista[pres && pres.active >= 0 ? pres.active : 0];
+    const formacaoDoFrame = () => { const o = {}; for (const m of party) if (m.vocation !== 'KNIGHT' && Array.isArray(m.pos)) o[m.vocation] = m.pos; return Object.keys(o).length ? o : null; };
+    const preset = ativo ? { id: 'rel:' + path.basename(arq, '.json'), nome: 'preset ativo: ' + (ativo.name || '?'), kits: ativo.kits, formacao: ativo.formation || formacaoDoFrame(), origem: path.basename(arq) }
+        : { id: 'rel:' + path.basename(arq, '.json') + ':barra', nome: 'barra em uso (battleConfigs)', kits: rel.battleConfigs || null, formacao: formacaoDoFrame(), origem: path.basename(arq) };
+    if (!ativo) avisos.push('relatório sem presets: kits = battleConfigs, formação = posições do frame');
+    const presetsGravados = lista.map((p, i) => ({ id: 'rel:preset' + i, nome: p.name || 'preset ' + (i + 1), kits: p.kits, formacao: p.formation, origem: path.basename(arq) }));
+    const meta = rel.meta || (rel.welcome && rel.welcome.data && rel.welcome.data.meta) || {};
+    let bestiario;
+    try {
+        const J = garantirJogo();
+        const arqSel = [path.join(PW, 'sim-cache', 'hunts-select.json'), path.join(RAIZ, 'data', 'lib-hunts-select-v006.json')].find((f) => fs.existsSync(f));
+        let sel = lerJson(arqSel); if (!Array.isArray(sel)) sel = sel.hunts || sel.data || Object.values(sel);
+        bestiario = J.bestiario(meta.huntBestiary || {}, sel, meta.eliteBestiary || {}, []);
+        if (meta.eliteBestiary && Object.keys(meta.eliteBestiary).length) avisos.push('bestiário das elites fora (sem catálogo de marcos das elites)');
+    } catch (e) { avisos.push('bestiário fora (' + e.message + ')'); }
+    const prey = {};
+    for (const [voc, p] of Object.entries(meta.preyBuffs || {})) {
+        if (!p || !p.bonus) continue;
+        if (p.huntId == null) { avisos.push(`prey do ${VOC_PT[voc] || voc} (${p.bonus.type} ${p.bonus.percent} %) sem caçada — não aplicado`); continue; }
+        prey[voc] = { type: p.bonus.type, percent: p.bonus.percent, huntId: p.huntId };
+    }
+    /* comida ativa (build de 18/12): meta.comidas vem do jogo; o bônus (comidaBonus) só entra quando o frame o trouxer pronto */
+    if (Array.isArray(meta.comidas) && meta.comidas.length && !party.some((m) => m.comidaBonus)) avisos.push('comida ativa no relatório (' + meta.comidas.length + ') sem comidaBonus no frame: o bônus da comida fica de fora');
+    let xpPct = xpPctDaGravacao(rel.gravacao, avisos);
+    if (xpPct == null) { xpPct = 10; avisos.push('xpPct 10 (padrão: o relatório não trouxe abates para medir)'); }
+    const nivel = (sh.character && sh.character.level) || rel.nivel || Math.max(...party.map((m) => m.level || 0));
+    const premiumAte = sh.account && sh.account.premiumUntil;
+    const ilhas = sh.unlockedIslands || (rel.welcome && rel.welcome.data && rel.welcome.data.unlockedIslands) || [];
+    return {
+        nome: (rel.conta && rel.conta.nome) || path.basename(arq), chave: normConta(rel.conta && rel.conta.nome), data: rel.geradoEm,
+        fontes: [path.basename(arq) + ' (relatório do helper ' + rel.versao + ', ' + rel.geradoEm + ')'],
+        nivel, premium: !!(premiumAte && Date.parse(premiumAte) > Date.parse(rel.geradoEm)),
+        ilhas: [ILHA_SEMPRE].concat(ilhas.filter((x) => x !== ILHA_SEMPRE)), ouro: sh.wallet && sh.wallet.gold, loyalty: sh.loyalty || rel.loyalty,
+        party, preset, presetsGravados,
+        modificadores: { bestiario, prey, xpPct, legado: !(rel.legado && rel.legado.ativo === false) },
+        gravacao: rel.gravacao || null, medidas: rel.medidas || null, relatorio: arq,
+        aproximada: false, avisos,
+    };
+}
+
 const cache = new Map();
 function carregar(nome) {
-    const k = String(nome || 'xunda').toLowerCase();
+    const bruto = String(nome || 'xunda');
+    if (/\.json$/i.test(bruto) && fs.existsSync(bruto)) {
+        const k = path.resolve(bruto);
+        if (!cache.has(k)) cache.set(k, montarDeRelatorio(k));
+        return cache.get(k);
+    }
+    const k = bruto.toLowerCase();
     const def = Object.entries(CONTAS).find(([chave, c]) => chave === k || c.apelidos.includes(k));
-    if (!def) throw new Error('contas: conta "' + nome + '" desconhecida (' + Object.keys(CONTAS).join(', ') + ')');
+    /* relatório do helper desta conta vale mais que as fontes antigas (SIM_FONTE=antiga volta a elas) */
+    if (String(process.env.SIM_FONTE || '').toLowerCase() !== 'antiga') {
+        const rels = relatoriosDe(def ? [def[0], def[1].nome].concat(def[1].apelidos) : [k]);
+        if (rels.length) {
+            if (!cache.has(rels[0])) cache.set(rels[0], montarDeRelatorio(rels[0]));
+            return cache.get(rels[0]);
+        }
+    }
+    if (!def) throw new Error('contas: conta "' + nome + '" desconhecida (' + Object.keys(CONTAS).join(', ') + ') e sem relatório tibidle-sim-' + k + '-*.json em ' + pastasDeRelatorio().join(' / '));
     if (!cache.has(def[0])) cache.set(def[0], def[1].montar());
     return cache.get(def[0]);
 }
@@ -276,4 +393,4 @@ if (require.main === module) {
     else console.log(descrever(c));
 }
 
-module.exports = { garantirJogo, carregar, podeEntrar, modificadoresPara, entradaPara, comPeca, comPecas, descrever, resumoDaGravacao, membroComRoster, CONTAS, VOCS, VOC_PT };
+module.exports = { garantirJogo, carregar, montarDeRelatorio, relatoriosDe, xpPctDaGravacao, podeEntrar, modificadoresPara, entradaPara, comPeca, comPecas, descrever, resumoDaGravacao, membroComRoster, CONTAS, VOCS, VOC_PT };

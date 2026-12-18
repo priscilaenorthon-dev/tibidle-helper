@@ -8310,3 +8310,27 @@ alcance (boss 1 casa além do Cavaleiro) → magos em x ±2, encostados no cerco
 As 26 formações de boss/elite do mural (SETUPS_BOSS) põem os três do mesmo lado do boss, atrás dele, y 0: Paladino 2, Druida 3,
 Feiticeiro 4. Agora: perigo medido primeiro; empate → lado do boss (atrás dele) → casa do mural da vocação → fica onde está.
 Sem a posição do boss, vale a do mural ([1,0]). `testes/formacao.test.js` 8 testes. Sem teste ao vivo.
+
+## 2.81.0 (18/12) — Relatório p/ simulador (aba Status) e simulador no build novo do jogo
+Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; magias, dano, skills, tudo, para o simulador rodar fiel".
+- **Botão RELATÓRIO P/ SIMULADOR** (Status, embaixo de Finalizar hunt/DIAGNÓSTICO). Só leitura; baixa
+  `tibidle-sim-<conta>-AAAA-MM-DD-HHMM.json` com:
+  - o `state.party` cru do último frame: equipamento com attrs, Forja e imbuements; skills {value, bonus}; kit com mana e recarga; cds; poções; posição;
+  - o roster/conta/ilhas/carteira do shell, presets, battleConfigs, profiles e o meta do welcome (bestiário, prey, comidas, xpBoost);
+  - Legado, Loyalty e as medidas do helper (danos, regen, dano por mapa, skills vistas);
+  - os últimos 3 min de frames, no formato das grav-*.json (`SIM.fita`, sem equipamento: a ficha vai no 1º e no último frame).
+  Token, e-mail e sessão saem (`simLimpo`). Embaixo do botão: "pronto · caçada gravada: X min (até 3 min)". Gerar caçando.
+- **Simulador** (`testes/simulador/`):
+  - `contas.js` lê o relatório mais novo da conta em `.playwright-mcp/` ou `~/Downloads` (`SIM_FONTE=antiga` volta às gravações/shell antigos).
+    O bestiário sai do /hunts/select de 09/12 (135 caçadas). O xpPct é medido nos abates da gravação.
+  - `cacada.js --conta <nome> --cacada <id> --lure n` simula direto.
+  - Novo `relatorio.test.js`: o relatório da XundaBr dá a mesma party e a mesma simulação que as fontes antigas.
+- **Jogo 17–18/12**: a biblioteca de regras saiu do chunk 8606 (módulo 28606) e foi para o chunk 9547 (módulo 19547).
+  - `jogo.js` acha o módulo sozinho e usa o `b*-DD-MM.js` mais novo. Ganchos `danoMagia`/`buffsProprios` ajustados.
+  - Novidade: **comida** (`comidaBonus`: skills, dano/redução por elemento, proteção mágica, vida, mana, regen), passada à ficha quando vier.
+  - Hunts, monstros e magias iguais aos de 09/12.
+  - O teste de Salt Caves foi para 4 sementes: com 2, a troca de build já mudava o sorteio. Com 8 sementes os builds empatam: 23,4 × 21,3 mortes/h.
+- **Teste ao vivo (ShamanBr, nível 314, Shadow Nexus lure 4, 2,2 min)**: botão baixou 7,5 MB, sem segredos. Simulado ÷ real:
+  - xp 1,04; dano causado 0,98; abates 1,04; gasto 1,05;
+  - dano tomado 1,17 e cura 1,23 (pessimista).
+  Dream Talisman (255) com a ficha real: 25–53 mortes/h em qualquer formação.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.80.0
+// @version      2.81.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.80.0';
+    const VERSAO = '2.81.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -4212,6 +4212,20 @@
                         rosterFull: null, rosterFull_t: 0, depot: null, depot_t: 0, conta: null, ultimoEnded: null,
                         /* v2.22.0 — lido do cliente do jogo: Legado ativo, Loyalty, caçada offline, lure salvo por mapa, cooldown dos bosses, relógio das chaves, snapshot do grupo */
                         legado: null, loyalty: null, offline: null, lureTierByHunt: null, bossCooldowns: null, keyClock: null, snap: null };
+    /* 2.81.0 — RELATÓRIO P/ SIMULADOR (aba Status). Só memória: guarda o último state.party CRU do frame (equipamento com attrs,
+     * Forja e imbuements; skills {value,bonus}; kit com mana/recarga; cds; poções; posição; buffs e comida, se vierem), o último
+     * welcome/resume e os últimos 3 min de frames SEM equipamento/aparência (a ficha vai uma vez só, no 1º e no último frame).
+     * Nada sai do navegador sem o botão. */
+    const SIM_FITA_MS = 3 * 60 * 1000;
+    const SIM = { partyBruta: null, welcome: null, fita: [] };
+    function simGravarFrame(d, st) {
+        const t = Date.now();
+        if (Array.isArray(st.party) && st.party.length && st.party.some(p => p && p.equipment)) SIM.partyBruta = { t, huntId: ESTADO_WS.huntId, lureTier: st.lureTier != null ? st.lureTier : null, party: st.party };
+        const leve = Object.assign({}, st, { party: Array.isArray(st.party) ? st.party.map(p => { if (!p || typeof p !== 'object') return p; const q = Object.assign({}, p); delete q.equipment; delete q.outfit; return q; }) : st.party });
+        SIM.fita.push([t, { state: leve, events: d.events, analyzer: d.analyzer }]);
+        let i = 0; while (i < SIM.fita.length && t - SIM.fita[i][0] > SIM_FITA_MS) i++;
+        if (i) SIM.fita.splice(0, i);
+    }
     const VOCS = ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID'];
     const FRAME_FRESCO_MS = 5000;
     const frameFresco = () => !!(ESTADO_WS.frame && Date.now() - ESTADO_WS.frame.t < FRAME_FRESCO_MS);
@@ -5557,6 +5571,7 @@
                            suppliesGold: Number(p.suppliesGold) || 0, supplyUsed: p.supplyUsed || {},
                            dist: p.skills && p.skills.distance ? Number(p.skills.distance.value) + (Number(p.skills.distance.bonus) || 0) : null })).filter(Boolean) : []
             };
+            try { simGravarFrame(d, st); } catch (e) { falhou('simulador (frame)', e); } // 2.81.0
             if (Array.isArray(st.party) && st.party.length) {
                 ESTADO_WS.party = vocsPorPosicao(st.party);
                 try { razaoVitais(RAZAO, st.party, d.events, st.active, razaoConfigs()); } catch (e) { falhou('livro-razão (vitais)', e); }
@@ -5593,6 +5608,7 @@
                 }
             }
             if (typeof d.worldToken === 'string' && d.worldToken) ESTADO_WS.worldToken = d.worldToken;
+            SIM.welcome = { t: Date.now(), tipo: o.type, d }; // 2.81.0 — relatório p/ simulador (o token sai na hora de exportar)
             /* v2.22.0 — meta do welcome/resume: lure salvo por mapa, cooldown dos bosses, e o que a conta rendeu offline */
             try {
                 const meta = d.meta && typeof d.meta === 'object' ? d.meta : null;
@@ -16633,13 +16649,88 @@
      * parece saldo zerado); botões de "avançado" com estado de ocupado no
      * estado (Auto-sell, Confirmar hunt, Aprender dano, Rebaixar catálogos);
      * DIAGNÓSTICO ao lado de Finalizar hunt; resultado na faixa (avisar). */
-    let _autoSellEmCurso = false, _rebaixandoCat = false, _diagnosticando = false;
+    let _autoSellEmCurso = false, _rebaixandoCat = false, _diagnosticando = false, _simRelatorio = false;
     /* saldo do frame (fresco) ou do HUD; null = não lido (login, lobby, sem frame) */
     function ouroNaTela() {
         const f = ESTADO_WS.frame;
         if (frameFresco() && f.balance != null && isFinite(f.balance)) return Number(f.balance);
         const el = tid('hud-gold') || tid('mobile-hud-gold'), t = el ? (el.textContent || '').replace(/\D/g, '') : ''; // v2.35.7 — celular
         return t ? parseInt(t, 10) : null;
+    }
+    /* 2.81.0 — o que falta para o relatório sair completo (mostrado embaixo do botão) */
+    function simAviso() {
+        const falta = [];
+        if (!SIM.partyBruta) falta.push('entre numa caçada (a ficha completa vem do frame)');
+        else if (Date.now() - SIM.partyBruta.t > 10 * 60000) falta.push('ficha de ' + Math.round((Date.now() - SIM.partyBruta.t) / 60000) + ' min atrás');
+        if (!SIM.welcome) falta.push('sem welcome/resume (F5 com o helper ativo)');
+        const fita = SIM.fita.length ? Math.round((SIM.fita[SIM.fita.length - 1][0] - SIM.fita[0][0]) / 1000) : 0;
+        return `<div class="tb-mut tb-nota">${falta.length ? escHtml(falta.join(' · ')) : 'pronto'} · caçada gravada: ${fita ? Math.floor(fita / 60) + ' min ' + (fita % 60) + ' s' : '—'} (até 3 min)</div>`;
+    }
+    /* cópia sem segredos (token, e-mail, sessão…): o relatório é para o simulador, não para logar */
+    function simLimpo(o) {
+        const fora = /token|secret|senha|password|email|e-mail|cookie|session|auth/i;
+        const r = (v) => {
+            if (Array.isArray(v)) return v.map(r);
+            if (!v || typeof v !== 'object') return v;
+            const x = {};
+            for (const [k, w] of Object.entries(v)) if (!fora.test(k)) x[k] = r(w);
+            return x;
+        };
+        return r(JSON.parse(JSON.stringify(o == null ? null : o)));
+    }
+    /* RELATÓRIO P/ SIMULADOR (formato 1) — o simulador (testes/simulador/contas.js) lê este arquivo como uma conta:
+     *   frameParty.party   state.party CRU do último frame (a ficha completa de cada personagem, como o jogo manda)
+     *   shell              roster/character/account/ilhas/carteira/loyalty do cliente (a tela de Status do jogo)
+     *   presets, battleConfigs, profiles, meta (bestiário, prey, xpBoost…), legado, loyalty
+     *   medidas            danos de /spell-numbers e medidos, regen medida, dano por mapa (livro-razão), skills vistas
+     *   gravacao           os últimos 3 min no formato das grav-*.json (frames [[ms, texto]]) — calibração/validação */
+    function relatorioSimulador() {
+        const avisos = [];
+        const agora = new Date();
+        const w = SIM.welcome && SIM.welcome.d ? SIM.welcome.d : null;
+        if (!SIM.partyBruta) avisos.push('sem ficha de caçada (entre numa caçada e gere de novo)');
+        if (!w) avisos.push('sem welcome/resume');
+        let sh = null; try { sh = lerShellFibra(); } catch { sh = null; }
+        if (!sh) avisos.push('shell do jogo não lido');
+        const shell = sh ? {
+            character: sh.character || null, roster: sh.roster || null, unlockedIslands: sh.unlockedIslands || (w && w.unlockedIslands) || null,
+            wallet: sh.wallet || null, loyalty: sh.loyalty || ESTADO_WS.loyalty || null,
+            account: sh.account ? { name: sh.account.name, mainVocation: sh.account.mainVocation, premiumUntil: sh.account.premiumUntil } : (w && w.account ? { name: w.account.name, premiumUntil: w.account.premiumUntil } : null),
+            depot: sh.depot || null, bagInstances: sh.bagInstances || null,
+        } : null;
+        const medidas = { danos: {}, regen: {}, skillsVistas: null, danoMapa: null };
+        for (const v of VOCS) { try { medidas.danos[v] = ler('danos_' + v) || null; } catch { } try { medidas.regen[v] = ler('regen_' + v) || null; } catch { } }
+        try { medidas.skillsVistas = ler('skills_vistas') || null; } catch { }
+        try { medidas.danoMapa = ler('dano_mapa') || null; } catch { }
+        let gravacao = null;
+        if (SIM.fita.length) {
+            const pb = SIM.partyBruta ? SIM.partyBruta.party : null;
+            const n = SIM.fita.length;
+            const frames = SIM.fita.map(([ms, dd], i) => {
+                const data = (pb && (i === 0 || i === n - 1)) ? Object.assign({}, dd, { state: Object.assign({}, dd.state, { party: pb }) }) : dd;
+                return [ms, JSON.stringify({ type: 'frame', data })];
+            });
+            const pr = ESTADO_WS.presets;
+            gravacao = { gravado: agora.toISOString(), conta: CONTA && CONTA.nome, huntId: ESTADO_WS.huntId, lureTier: SIM.partyBruta ? SIM.partyBruta.lureTier : null,
+                         nota: 'relatório p/ simulador (helper ' + VERSAO + '): últimos ' + Math.round((SIM.fita[n - 1][0] - SIM.fita[0][0]) / 1000) + ' s', presets: pr || null, frames };
+        }
+        const h = huntAtual();
+        const rel = simLimpo({
+            relatorio: 'tibidle-helper simulador', formato: 1, versao: VERSAO, geradoEm: agora.toISOString(),
+            conta: { nome: (CONTA && CONTA.nome) || (ESTADO_WS.conta && ESTADO_WS.conta.nome) || null, mundo: (CONTA && CONTA.mundo) || null },
+            nivel: nivelAtual(), huntId: ESTADO_WS.huntId, mapa: h ? h.title : null, boss: ESTADO_WS.boss || null,
+            frameParty: SIM.partyBruta ? { t: new Date(SIM.partyBruta.t).toISOString(), huntId: SIM.partyBruta.huntId, lureTier: SIM.partyBruta.lureTier, party: SIM.partyBruta.party } : null,
+            shell,
+            presets: ESTADO_WS.presets || (w && w.presets) || null, battleConfigs: ESTADO_WS.battleConfigs || (w && w.battleConfigs) || null, profiles: ESTADO_WS.profiles || null,
+            meta: (w && w.meta) || null, metaProgresso: (typeof PROG !== 'undefined' && PROG.meta) || null,
+            legado: ESTADO_WS.legado || null, loyalty: ESTADO_WS.loyalty || null, lureTierByHunt: ESTADO_WS.lureTierByHunt || null,
+            welcome: w ? { t: new Date(SIM.welcome.t).toISOString(), tipo: SIM.welcome.tipo, data: w } : null,
+            medidas, gravacao, avisos,
+        });
+        const conta = String(rel.conta.nome || 'conta').normalize('NFD').replace(/[^A-Za-z0-9]/g, '').slice(0, 24) || 'conta';
+        const p2 = (x) => String(x).padStart(2, '0');
+        const nome = `tibidle-sim-${conta}-${agora.getFullYear()}-${p2(agora.getMonth() + 1)}-${p2(agora.getDate())}-${p2(agora.getHours())}${p2(agora.getMinutes())}.json`;
+        return { nome, texto: JSON.stringify(rel), avisos };
     }
     function telaEstado() {
         garantirCssTelas();
@@ -16663,6 +16754,8 @@
             <button type="button" class="tb-bt" id="tb-finalizar" ${_cicloEmCurso || !dentro ? 'disabled' : ''} title="${dentro ? 'encerra a caçada e fecha o resumo' : 'só dentro de uma caçada'}">Finalizar hunt</button>
             <button type="button" class="tb-bt" id="tb-diagnostico" ${_diagnosticando ? 'disabled' : ''} title="confere o socket, os catálogos, os perfis e o estado do helper e mostra o que falta">${_diagnosticando ? 'conferindo…' : 'DIAGNÓSTICO'}</button>
           </div>
+          <button type="button" class="tb-bt tb-larga" id="tb-sim-rel" ${_simRelatorio ? 'disabled' : ''} title="baixa um .json com tudo da conta para o simulador de caçadas: os 4 personagens (vida, mana, skills, equipamento com Forja e imbuements), magias e barra, presets e formação, bestiário, prey, legado, loyalty, danos medidos e os últimos 3 min da caçada">${_simRelatorio ? 'montando…' : 'RELATÓRIO P/ SIMULADOR'}</button>
+          ${simAviso()}
           ${aj('estado-ajuda', 'Venda rápida: encerra a caçada (se estiver nela — pede confirmação) → purifica todos → vende no NPC → guarda no depot, e fica na cidade. Finalizar hunt: só encerra e fecha o resumo. DIAGNÓSTICO: confere o que o helper precisa (socket, catálogos, perfis) e diz o que falta.')}
           <details class="tb-aj" data-k="estado-av"><summary>avançado</summary><div>
             <div class="tb-cx">
@@ -16696,6 +16789,17 @@
         const vr = $('#tb-venda-rapida'); if (vr) ligarDoisToques(vr, 'venda', 'confirmar: encerrar e vender?', () => { if (!_cicloEmCurso) cicloDeVenda('venda'); }, emHunt);
         const bat = $('#tb-bt-atualizar'); if (bat) bat.onclick = abrirAtualizacao;
         const fh = $('#tb-finalizar'); if (fh) fh.onclick = () => { if (!_cicloEmCurso) cicloDeVenda('finalizar'); };
+        const sr = $('#tb-sim-rel');
+        if (sr) { sr.onclick = async () => { /* 2.81.0 — clique direto: o "Salvar como" do navegador abre com o nome certo */
+            if (_simRelatorio) return;
+            _simRelatorio = true; renderizar();
+            try {
+                const r = relatorioSimulador();
+                const ok = await relBaixar(r.nome, r.texto, true, 'estado');
+                if (ok) avisar('estado', `relatório p/ simulador: ${r.nome} (${numBR(Math.round(r.texto.length / 1024))} KB${r.avisos.length ? ' · ' + r.avisos.join(' · ') : ''})`, r.avisos.length ? 'info' : 'ok');
+            } catch (e) { avisar('estado', 'relatório p/ simulador estourou: ' + ((e && e.message) || e), 'erro'); }
+            finally { _simRelatorio = false; renderizar(); }
+        }; }
         const dg = $('#tb-diagnostico');
         if (dg) { dg.onclick = async () => {
             if (_diagnosticando) return;
@@ -18038,12 +18142,13 @@
     /* v2.36.2 — no Chrome do dono o link blob: saía com o nome do próprio link (um UUID, sem .json): o `download` foi ignorado.
      * Agora: o botão "baixar .json" (clique direto) abre o "Salvar como" do navegador (showSaveFilePicker) com o nome certo; o
      * download automático usa um link data: (o Chrome respeita o `download` nele) e o link fica na página até o download sair. */
-    async function relBaixar(nome, texto, gesto) {
+    async function relBaixar(nome, texto, gesto, aba) {
+        aba = aba || 'equip';
         if (gesto && typeof window.showSaveFilePicker === 'function') {
             try {
                 const fh = await window.showSaveFilePicker({ suggestedName: nome, types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] });
                 const w = await fh.createWritable(); await w.write(texto); await w.close();
-                avisar('equip', 'relatório salvo: ' + (fh.name || nome), 'ok'); return true;
+                avisar(aba, 'relatório salvo: ' + (fh.name || nome), 'ok'); return true;
             } catch (e) { if (e && e.name === 'AbortError') return false; } // cancelou o "Salvar como": nada a fazer; outro erro: cai no link
         }
         try {
@@ -18051,7 +18156,7 @@
             a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(texto); a.download = nome; a.rel = 'noopener'; a.style.display = 'none';
             (document.body || document.documentElement).appendChild(a); a.click(); setTimeout(() => a.remove(), 3000);
             return true;
-        } catch (e) { avisar('equip', 'o navegador não deixou baixar — use "copiar" ou a caixa abaixo', 'erro'); return false; }
+        } catch (e) { avisar(aba, 'o navegador não deixou baixar — use "copiar" ou a caixa abaixo', 'erro'); return false; }
     }
     function relCopiar(texto) {
         let p; try { p = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(texto) : Promise.reject(new Error('sem clipboard')); } catch (e) { p = Promise.reject(e); }

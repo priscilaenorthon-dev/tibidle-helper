@@ -30,7 +30,7 @@ const fs = require('fs');
  */
 const GANCHOS = {
     /* dano de magia/runa de ataque: fórmula → sorteio normal → crítico → bônus da Forja → Legado → armadura (blockArmor) → elemento */
-    danoMagia: { tipo: 'funcao', trecho: /"return \[".concat\(\w+\.formula\.min/ },
+    danoMagia: { tipo: 'funcao', trecho: /\.combatType\|\|"COMBAT_PHYSICALDAMAGE",\w+=Math\.round\(\w+\.normal\(/ },
     /* {min,max} da fórmula de uma magia para um personagem (nível, ML com todos os bônus, skill, ataque) — interna do danoMagia */
     faixaDaFormula: { tipo: 'anonima', trecho: /"return \[".concat\(\w+\.formula\.min/ },
     /* ataque básico (arma de corpo a corpo, distância com munição, wand/rod) */
@@ -62,7 +62,8 @@ const GANCHOS = {
     bestiarioPorAbates: { tipo: 'funcao', trecho: /0!==\w+&&\(\w+\[\w+\.bonus\]=/ },
     somaDeBestiarios: { tipo: 'funcao', trecho: /0!==\w+&&\(\w+\[\w+\]=\w+\)\}return \w+\}/ },
     bonusDoBestiario: { tipo: 'nome', trecho: /(\w+)=\(\w+,\w+\)=>\{var \w+,\w+;return null!=\(\w+=null==\(\w+=\w+\.bestiaryBonus\)/ },
-    buffsProprios: { tipo: 'literal', trecho: /Object\.fromEntries\(Object\.values\((?=\{"support\/)/ },
+    /* até 08/12: Object.fromEntries(Object.values({…})); desde 18/12: let X={…} — vale o literal que começa em {"support/ */
+    buffsProprios: { tipo: 'literal', trecho: /(?:Object\.fromEntries\(Object\.values\(|=)(?=\{"support\/)/ },
 };
 
 /* ===================================================================== leitura do código (chaves, strings, regex) */
@@ -138,8 +139,12 @@ let I = null; /* funções internas do jogo, pelos nomes dos GANCHOS */
 
 function carregar(caminhoDoChunk) {
     const src = fs.readFileSync(caminhoDoChunk, 'utf8');
-    const ini = src.indexOf('28606:(');
-    if (ini < 0) throw new Error('jogo.js: módulo 28606 não está em ' + caminhoDoChunk);
+    /* o id do módulo muda quando o build reagrupa os chunks (28606 no chunk 8606 até 08/12; 19547 no chunk 9547 em 18/12):
+       vale o primeiro módulo do arquivo — o chunk da biblioteca de regras só tem ele */
+    const mId = /\[\[\d+\],\{(\d+):\(/.exec(src);
+    const MOD = mId ? mId[1] : '28606';
+    const ini = src.indexOf(MOD + ':(');
+    if (ini < 0) throw new Error('jogo.js: módulo ' + MOD + ' não está em ' + caminhoDoChunk);
     const abreCorpo = src.indexOf('{', src.indexOf('=>', ini));
     const fimCorpo = fechamento(src, abreCorpo);
     const corpo = src.slice(abreCorpo, fimCorpo);
@@ -149,9 +154,9 @@ function carregar(caminhoDoChunk) {
     const fila = [];
     let recebidos = null;
     new Function('self', '__ganchos', novo)({ webpackChunk_N_E: { push: (x) => fila.push(x) } }, (o) => { recebidos = o; });
-    const fab = fila[0][1][28606];
+    const fab = fila[0][1][MOD];
     const mod = { exports: {} };
-    const req = function () { throw new Error('jogo.js: require inesperado no módulo 28606'); };
+    const req = function () { throw new Error('jogo.js: require inesperado no módulo ' + MOD); };
     req.d = (exp, defs) => { for (const k of Object.keys(defs)) Object.defineProperty(exp, k, { enumerable: true, get: defs[k] }); };
     req.r = () => {}; req.n = (m) => () => m; req.o = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
     fab(mod, mod.exports, req);
@@ -284,6 +289,10 @@ function fichaDe(m, opcoes) {
     const ativos = o.buffs || buffsAtivosDoFrame(m);
     const sm = selfModsDe(ativos);
     if (sm) ch.selfMods = sm;
+    /* comida (build de 18/12): o jogo lê ch.comidaBonus {danoPct, reducaoPct, danoElementalPct{el}, reducaoElementalPct{el},
+       protecaoMagicaPct, vidaMaxima, manaMaxima, regenVida, regenMana, skills{melee,distance,magic}} — opcoes.comida manda */
+    const comida = o.comida !== undefined ? o.comida : (m.comidaBonus || null);
+    if (comida) ch.comidaBonus = comida;
     ch.legacyOn = o.legado !== false; /* o Legado é permanente para todos (wiki /legado); legado:false desliga */
     if (o.municao) ch.municao = o.municao; /* não é campo do jogo: danoBasico passa como `ammo` */
     const prey = o.prey && (o.prey.bonus || o.prey);
@@ -318,8 +327,9 @@ function fichaDe(m, opcoes) {
 /* bônus de skill que as funções do jogo já somam sozinhas a partir da ficha (itens, Forja, imbuement, buff próprio, bestiário) */
 function bonusConhecido(ch, s) {
     const J = exigir();
-    if (s === 'magic') return J.skillDosImbuements(ch, 'magic') + J.mlDosItens(ch) + J.skillDoBuff(ch, 'magic') + J.bonusDoBestiario(ch, 'magicLevel');
-    return J.skillDosImbuements(ch, s) + J.skillDosItens(ch, s) + J.skillDoBuff(ch, s) + J.bonusDoBestiario(ch, s);
+    const comida = num(ch.comidaBonus && ch.comidaBonus.skills && ch.comidaBonus.skills[s]); /* o jogo soma à parte (tW) */
+    if (s === 'magic') return J.skillDosImbuements(ch, 'magic') + J.mlDosItens(ch) + J.skillDoBuff(ch, 'magic') + J.bonusDoBestiario(ch, 'magicLevel') + comida;
+    return J.skillDosImbuements(ch, s) + J.skillDosItens(ch, s) + J.skillDoBuff(ch, s) + J.bonusDoBestiario(ch, s) + comida;
 }
 
 /*
@@ -475,7 +485,23 @@ function regen(ficha) {
 function mitigacao(ficha) { return exigir().mitigacao(ficha); }
 function protecao(ficha, tipo) { return exigir().protecaoDoElemento(ficha, tipo); }
 
+/* chunk de regras mais novo em .playwright-mcp (b<id>-DD-MM.js, pela data do arquivo); TIBIDLE_CHUNK manda */
+function chunkPadrao(raiz) {
+    if (process.env.TIBIDLE_CHUNK) return process.env.TIBIDLE_CHUNK;
+    const dir = require('path').join(raiz, '.playwright-mcp');
+    let melhor = null;
+    try {
+        for (const f of fs.readdirSync(dir)) {
+            if (!/^b\d+-\d\d-\d\d\.js$/.test(f)) continue;
+            const t = fs.statSync(require('path').join(dir, f)).mtimeMs;
+            if (!melhor || t > melhor.t) melhor = { f, t };
+        }
+    } catch (e) { /* sem a pasta: cai no nome antigo */ }
+    return require('path').join(dir, melhor ? melhor.f : 'b8606-08-12.js');
+}
+
 module.exports = {
+    chunkPadrao,
     carregar, fichaDe, monstro, danoMagia, danoBasico, curaMagia, danoRecebido, vidaMana, regen,
     /* extras para o simulador e os testes */
     bestiario, rng, rngExtremo, faixaDaMagia, skillEfetiva, passarTempo, mitigacao, protecao, selfModsDe,

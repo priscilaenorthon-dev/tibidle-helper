@@ -17,7 +17,7 @@ const I = require('./itens.js');
 const J = require('./jogo.js');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const CHUNK = process.env.TIBIDLE_CHUNK || path.join(RAIZ, '.playwright-mcp', 'b8606-08-12.js');
+const CHUNK = require('./jogo.js').chunkPadrao(RAIZ); /* o mais novo de .playwright-mcp (TIBIDLE_CHUNK manda) */
 const GRAV = process.env.TIBIDLE_GRAV_ITENS || path.join(RAIZ, '.playwright-mcp', 'grav-sn-l4-09-12.json');
 const existe = (f) => { try { return fs.statSync(f).size > 0; } catch (e) { return false; } };
 

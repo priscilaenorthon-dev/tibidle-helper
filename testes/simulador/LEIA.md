@@ -17,7 +17,22 @@ node testes/simulador/consultas.js drop --item "soul orb" --conta xunda
 
 # Uma simulação avulsa
 node testes/simulador/cacada.js --cacada 233 --lure 4 --horas 2 --sementes 5
+node testes/simulador/cacada.js --conta shamanbr --cacada 255 --lure 1 --horas 0.5 --sementes 3
 ```
+
+## Qualquer conta: o relatório do helper (18/12, 2.81.0)
+
+Na aba **Status** do helper, o botão **RELATÓRIO P/ SIMULADOR** baixa `tibidle-sim-<conta>-AAAA-MM-DD-HHMM.json`. Gere caçando, para o arquivo levar a ficha do frame e os últimos 3 min. O arquivo traz:
+- o `state.party` cru do frame: equipamento com Forja e imbuements, skills com bônus, kit com mana e recarga, cds, poções, posição;
+- o roster do shell, os presets, o battleConfigs e o meta (bestiário, prey, xpBoost);
+- Legado, Loyalty e as medidas do helper (danos, regen, dano por mapa);
+- uma gravação no formato `grav-*.json`.
+
+O `contas.js` procura o mais novo de cada conta em `.playwright-mcp/`, em `~/Downloads` e em `TIBIDLE_RELATORIOS`, e prefere esse relatório às fontes antigas. `SIM_FONTE=antiga` volta às fontes antigas. `--conta caminho.json` usa um arquivo específico. O `relatorio.test.js` confere que o relatório da XundaBr dá a mesma party e a mesma simulação que as fontes antigas.
+
+O chunk de regras é o mais novo de `.playwright-mcp/b<id>-DD-MM.js`. Em 18/12 a biblioteca saiu do chunk 8606 (módulo 28606) e foi para o chunk 9547 (módulo 19547): o `jogo.js` acha o id sozinho. O build de 18/12 trouxe duas mudanças:
+- a comida (`comidaBonus`: skills, dano/redução por elemento, proteção mágica, vida, mana, regen), que a ficha passa adiante quando o frame traz;
+- os selfMods (Blood Rage e Sharpshooter desligam a mitigação; Protector 65/85 %).
 
 Todas aceitam `--json` e `--saida arquivo.json`. O `cacadas` aceita `--de arquivo.json`, que refaz só a confirmação em cima de uma triagem salva.
 
@@ -60,7 +75,7 @@ HISTORICO=1 node testes/simulador/cacada.test.js      # refaz as 11 sessões do 
 
 ## Quando o jogo atualizar
 
-1. Baixe o chunk novo (`b8606-*.js`) e rode o `jogo.test.js`. Se um nome minificado mudou, ajuste a tabela `GANCHOS`.
+1. Baixe o chunk novo (o da biblioteca de regras: o que tem `bloodRageProtector`; salve como `.playwright-mcp/b<id>-DD-MM.js`) e rode o `jogo.test.js`. Se um nome minificado mudou, ajuste a tabela `GANCHOS`.
 2. Baixe de novo `play.tibidle.com/wiki/database` em `sim-cache/` e rode `node testes/simulador/ferramentas/montar-dados.js` e `node testes/simulador/montar-loot.js`.
 3. Para atualizar a conta: grave o shell (roster) e uma caçada nova, e aponte o `contas.js` para eles.
 

@@ -23,7 +23,7 @@ const fs = require('fs');
 const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const CHUNK = process.env.TIBIDLE_CHUNK || path.join(RAIZ, '.playwright-mcp', 'b8606-08-12.js');
+const CHUNK = require('./jogo.js').chunkPadrao(RAIZ); /* o mais novo de .playwright-mcp (TIBIDLE_CHUNK manda) */
 const existe = (f) => { try { return fs.statSync(f).size > 0; } catch (e) { return false; } };
 if (!existe(CHUNK)) { console.log('cacada.test: chunk 8606 ausente — pulado'); process.exit(0); }
 
@@ -261,7 +261,8 @@ teste('vida mínima de 10 min: o real cai no meio da distribuição simulada (m�
 const SALT = path.join(RAIZ, '.playwright-mcp', 'grav-salt-morte-09-12.json');
 if (existe(SALT)) teste('Salt Caves (morte real do Druida aos 174 s por largeicering do Bashmu): risco alto e a mesma causa', () => {
     const ent = C.entradaDaGravacao(SALT, { modificadores: { bestiario: V.BESTIARIO_XUNDA_09_12, xpPct: 10 } });
-    const { estatisticas: e, rodadas } = C.lote(Object.assign(ent, { sementes: 2, duracaoMs: 3600e3 }));
+    const { estatisticas: e, rodadas } = C.lote(Object.assign(ent, { sementes: 4, duracaoMs: 3600e3 }));
+    /* 4 sementes (eram 2): com 2 a proporção de mortes pelo ring oscila em torno do corte — trocar o build de 08/12 pelo de 18/12 já a derrubava só pela ordem do sorteio (18/12, 8 sementes: 23,4 × 21,3 mortes/h, dentro do ruído) */
     const mortes = rodadas.flatMap((r) => r.mortes);
     const druida = mortes.filter((d) => d.quem === 'DRUID');
     const porRing = druida.filter((d) => d.ultimosGolpes.length && /largeicering/.test(d.ultimosGolpes[d.ultimosGolpes.length - 1][2]));

@@ -6,6 +6,8 @@
  *   node testes/simulador/consultas.test.js
  * Precisa das gravações e do shell da XundaBr em .playwright-mcp/ (fora do git): sem eles, pula. Node puro.
  */
+/* as fontes antigas (gravações + shell de 09/12): um relatório do helper em Downloads/.playwright-mcp mudaria a conta testada */
+process.env.SIM_FONTE = 'antiga';
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -59,7 +61,7 @@ t('contas: podeEntrar recusa ilha fechada e nível; ShamanBr explica o que falta
     const fechada = Object.values(cac).find((c) => c.ilha === 'warzone');
     assert.match(K.podeEntrar(conta, fechada).motivo, /ilha/);
     assert.match(K.podeEntrar(Object.assign({}, conta, { nivel: 10 }), cac[222]).motivo, /nível/);
-    assert.throws(() => K.carregar('shamanbr'), /gravação|ficha|shell/);
+    assert.throws(() => K.carregar('shamanbr'), /RELATÓRIO P\/ SIMULADOR|gravação|ficha|shell/);
 });
 
 t('setups: preset atual + Discord da caçada (formação do post, kits válidos, sem repetir)', () => {
