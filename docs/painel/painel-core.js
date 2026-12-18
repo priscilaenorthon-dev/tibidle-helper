@@ -82,8 +82,46 @@
         const t = String(e.type || '').toUpperCase().replace(/^COMBAT_/, '').replace(/DAMAGE$/, '');
         return { elem: ELEM_CAT[t] || null, pct: num(e.percent) };
     }
-    function elementosDoMapa(hunt) {
+    /* 17/12 — a mesma ordem do helper (2.53.0/2.67.8, sbElemDoAlvo): (1) o que a comunidade mediu no mapa (`comunidade`, tabela
+     * SB_ELEM_COMUNIDADE do helper, embutida em dados.js); (2) OS ATAQUES DO JOGO (/hunts/select e /bosses/select trazem
+     * monsters[].damage = [{type, min, max}]): peso × vida × golpe médio por elemento — a auditoria de 28/11 achou a regra da imunidade
+     * errada em 8 de 19 mapas 150+ e em 82 de 147 bosses (Lizard City é imune a terra e bate de fogo); (3) só sem os ataques, a imunidade.
+     * Físico, dreno de vida/mana e afogamento não entram como elemento (o físico conta sempre). */
+    const DANO_IGNORA = new Set(['PHYSICAL', 'LIFEDRAIN', 'MANADRAIN', 'DROWN', 'HEALING', 'UNDEFINED']);
+    const PESO_MIN_ELEM = 0.05; // elemento com menos de 5 % do dano mágico fica de fora do quadro (ruído)
+    function elementosDoMapa(hunt, comunidade) {
         const ms = (hunt && (hunt.monsters || hunt.m)) || [];
+        const chave = hunt && hunt.boss ? 'boss:' + hunt.boss : hunt && hunt.id;
+        const com = comunidade && chave != null ? comunidade[chave] : null;
+        if (com && typeof com === 'object') {
+            let tot = 0; for (const v of Object.values(com)) tot += num(v);
+            const out = Object.entries(com).filter(([e, v]) => ELEM.includes(e) && num(v) > 0).map(([elem, v]) => ({ elem, peso: tot ? num(v) / tot : 0, monstros: [] })).sort((a, b) => b.peso - a.peso);
+            return { fisico: true, elementos: out, estimativa: false, fonte: 'comunidade' };
+        }
+        /* os ataques: m = [nome, vida, peso, elementos, danos] (dados.js) ou {name, health, weight, damage} (catálogo do jogo) */
+        const pa = {}, quemA = {}, golpe = {}; let temDano = false, totA = 0;
+        for (const m of ms) {
+            const nome = Array.isArray(m) ? m[0] : m.name, vida = num(Array.isArray(m) ? m[1] : m.health) || 1, w = num(Array.isArray(m) ? m[2] : m.weight) || 1;
+            const ds = (Array.isArray(m) ? m[4] : m.damage);
+            if (!Array.isArray(ds)) continue;
+            for (const d of ds) {
+                if (!d) continue; temDano = true;
+                const t = String(Array.isArray(d) ? d[0] : d.type).toUpperCase().replace(/^COMBAT_/, '').replace(/DAMAGE$/, '');
+                if (DANO_IGNORA.has(t)) continue;
+                const elem = ELEM_CAT[t]; if (!elem || !ELEM.includes(elem)) continue;
+                const mn = num(Array.isArray(d) ? d[1] : d.min), mx = num(Array.isArray(d) ? d[2] : d.max), med = (mn + mx) / 2; if (!(med > 0)) continue;
+                pa[elem] = (pa[elem] || 0) + vida * w * med; totA += vida * w * med;
+                golpe[elem] = Math.max(golpe[elem] || 0, mx);
+                (quemA[elem] = quemA[elem] || []); if (!quemA[elem].includes(nome)) quemA[elem].push(nome);
+            }
+        }
+        if (temDano) {
+            const out = Object.entries(pa).map(([elem, p]) => ({ elem, peso: totA ? p / totA : 0, monstros: quemA[elem], golpeMax: golpe[elem] })).filter(x => x.peso >= PESO_MIN_ELEM).sort((a, b) => b.peso - a.peso);
+            return { fisico: true, elementos: out, estimativa: false, fonte: 'ataques', soFisico: !out.length };
+        }
+        return Object.assign(elementosPelaImunidade(ms), { fonte: 'imunidade' });
+    }
+    function elementosPelaImunidade(ms) {
         const peso = {}; let total = 0; const quem = {};
         for (const m of ms) {
             const nome = Array.isArray(m) ? m[0] : m.name, vida = num(Array.isArray(m) ? m[1] : m.health) || 1, w = num(Array.isArray(m) ? m[2] : m.weight) || 1;
@@ -137,11 +175,12 @@
     function aguentar(contas, contaNome, hunt, opc) {
         opc = opc || {};
         const conta = contas.find(c => c.nome === contaNome); if (!conta) throw new Error('conta não carregada: ' + contaNome);
-        const mapa = elementosDoMapa(hunt);
+        const mapa = elementosDoMapa(hunt, opc.comunidade);
         const elems = ['fisico'].concat(mapa.elementos.map(e => e.elem).filter(e => e !== 'fisico' && ELEM.includes(e)));
-        /* físico tem régua própria (a armadura já segura parte): descoberto < 5 %, fraco < 12 %; mágico: < 10 % e < 20 % */
+        /* físico tem régua própria (a armadura já segura parte): descoberto < 5 %, fraco < 12 % (Cavaleiro: meta de 16 %, régua do Specter, como o
+         * Aguentar do helper 2.53); mágico: < 10 % e < 20 % */
         const limiarDe = (e) => (e === 'fisico' ? (opc.limiarFis != null ? opc.limiarFis : 5) : (opc.limiar != null ? opc.limiar : 10));
-        const fracoDe = (e) => (e === 'fisico' ? (opc.fracoFis != null ? opc.fracoFis : 12) : (opc.fraco != null ? opc.fraco : 20));
+        const fracoDe = (e, voc) => (e === 'fisico' ? (opc.fracoFis != null ? opc.fracoFis : voc === 'KNIGHT' ? 16 : 12) : (opc.fraco != null ? opc.fraco : 20));
         const minGanho = opc.minGanho != null ? opc.minGanho : 3;
         const vocs = {};
         for (const voc of VOCS) {
@@ -149,13 +188,15 @@
             const porElem = {};
             for (const e of elems) porElem[e] = Math.round(pecas.reduce((t, p) => t + protecaoDe(p, e), 0) * 10) / 10;
             const armor = pecas.reduce((t, p) => t + armaduraDe(p), 0);
-            const descobertos = elems.filter(e => porElem[e] < limiarDe(e)), fracos = elems.filter(e => porElem[e] >= limiarDe(e) && porElem[e] < fracoDe(e));
+            const descobertos = elems.filter(e => porElem[e] < limiarDe(e)), fracos = elems.filter(e => porElem[e] >= limiarDe(e) && porElem[e] < fracoDe(e, voc));
             /* sugestões: peça parada em qualquer conta, mesmo espaço de uma peça do corpo, que a vocação pode vestir, do nível dele, e que
              * ganha pelo menos minGanho % de proteção no elemento descoberto ou fraco */
             const sugestoes = [];
-            for (const e of elems.filter(x => porElem[x] < fracoDe(x))) {
-                for (const c2 of contas) for (const cand of c2.itens) {
-                    if (cand.origem === 'corpo' || !podeVestir(cand, voc) || !SLOTS.includes(cand.slot)) continue;
+            for (const e of elems.filter(x => porElem[x] < fracoDe(x, voc))) {
+                /* 17/12: também as peças que a conta anunciou no Mercado (o helper 2.67.7 faz o mesmo: tirar do anúncio para usar), e nunca
+                 * item de carga/tempo (dono, 07/12: para aguentar mapa, set de armadura fixo — nada de colar/anel de carga) */
+                for (const c2 of contas) for (const cand of c2.itens.concat((c2.mercado || []).map(m => m && m.peca).filter(Boolean))) {
+                    if (cand.origem === 'corpo' || !podeVestir(cand, voc) || !SLOTS.includes(cand.slot) || temporaria(cand)) continue;
                     if (num(cand.ficha && cand.ficha.level) > conta.nivel) continue;
                     const atual = pecas.find(p => p.slot === cand.slot) || null;
                     const ganho = protecaoDe(cand, e) - (atual ? protecaoDe(atual, e) : 0);
@@ -169,10 +210,10 @@
             const vistos = new Set(), top = [];
             for (const s of sugestoes) { const k = s.elem + '|' + s.slot; if (vistos.has(k)) continue; vistos.add(k); top.push(s); }
             /* imbuement de proteção nas peças do corpo com encaixe livre, para cada elemento descoberto ou fraco */
-            const imbu = {}; for (const e of elems.filter(x => porElem[x] < fracoDe(x))) { const l = imbuementsPara(pecas, e); if (l.length) imbu[e] = l; }
+            const imbu = {}; for (const e of elems.filter(x => porElem[x] < fracoDe(x, voc))) { const l = imbuementsPara(pecas, e); if (l.length) imbu[e] = l; }
             vocs[voc] = { armor, porElem, descobertos, fracos, sugestoes: top.slice(0, opc.max || 6), imbu, pecas };
         }
-        return { conta: conta.nome, nivel: conta.nivel, hunt: { id: hunt.id, title: hunt.title || hunt.t, rec: hunt.recommendedLevel || hunt.rec, min: hunt.levelMin || hunt.min }, mapa, elems, vocs };
+        return { conta: conta.nome, nivel: conta.nivel, hunt: { id: hunt.id, title: hunt.title || hunt.t, rec: hunt.recommendedLevel || hunt.rec, min: hunt.levelMin || hunt.min, ilha: hunt.ilha || null }, mapa, elems, vocs };
     }
 
     /* ---- vale a pena passar: peça parada numa conta que ganha num personagem de OUTRA conta ----

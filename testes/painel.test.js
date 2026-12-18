@@ -196,5 +196,58 @@ t('helper 2.48.0: Cavaleiro de fase 2 no destino não recebe peça de defesa bas
     assert(ids(P.valePassar([O, D1]), 'D1').includes('o1'), 'fase 1: o steel helmet de regen. de mana entra como antes');
     assert(ids(P.valePassar([O, D1]), 'D1').includes('o3'), 'fase 1: a 2 mãos entra (prova que é a trava que segura na fase 2)');
 });
+/* 17/12 — elemento do mapa na ordem do helper (2.53.0/2.67.8): comunidade > ataques do jogo > imunidade */
+t('elementosDoMapa: os ataques do jogo vencem a imunidade (Lizard City: imune a terra, bate de fogo); físico/dreno fora; ruído < 5 % fora', () => {
+    const LIZ = { id: 999, title: 'Lizard teste', m: [
+        ['Lizard Noble', 9000, 2, [['EARTH', 100]], [['PHYSICAL', 0, 400], ['FIRE', 100, 700], ['LIFEDRAIN', 0, 300]]],
+        ['Lizard Chosen', 4000, 1, [['EARTH', 100]], [['PHYSICAL', 0, 300], ['ICE', 0, 20]]]] };
+    const m = P.elementosDoMapa(LIZ);
+    assert.strictEqual(m.fonte, 'ataques'); assert.strictEqual(m.estimativa, false);
+    assert.deepStrictEqual(m.elementos.map(e => e.elem), ['fogo'], JSON.stringify(m.elementos)); // gelo = 0,4 % do dano mágico: fora
+    assert.strictEqual(m.elementos[0].golpeMax, 700); assert.deepStrictEqual(m.elementos[0].monstros, ['Lizard Noble']);
+    /* só ataque físico: nenhum elemento (não é mais "imune = bate") */
+    const FIS = { id: 998, m: [['Orc', 300, 1, [['FIRE', 100]], [['PHYSICAL', 0, 90]]]] };
+    const f = P.elementosDoMapa(FIS); assert.strictEqual(f.fonte, 'ataques'); assert.strictEqual(f.soFisico, true); assert.deepStrictEqual(f.elementos, []);
+    /* catálogo antigo sem ataques: a imunidade de antes */
+    assert.strictEqual(P.elementosDoMapa(DRAKEN).fonte, 'imunidade');
+    /* formato do catálogo do jogo (objeto, COMBAT_*) — o boss */
+    const bo = P.elementosDoMapa({ id: 'boss', boss: 'X', monsters: [{ name: 'X', health: 1, weight: 1, damage: [{ type: 'COMBAT_DEATHDAMAGE', min: 100, max: 500 }, { type: 'COMBAT_EARTHDAMAGE', min: 50, max: 150 }] }] });
+    assert.deepStrictEqual(bo.elementos.map(e => e.elem), ['morte', 'terra']);
+});
+t('elementosDoMapa: o que a comunidade mediu vence os ataques (mapa por id, boss por "boss:<nome>")', () => {
+    const com = { 62: { fogo: 0.8, terra: 0.2 }, 'boss:Hive Queen': { fogo: 1 } };
+    const m = P.elementosDoMapa({ id: 62, m: [['A', 1, 1, [], [['ICE', 10, 20]]]] }, com);
+    assert.strictEqual(m.fonte, 'comunidade'); assert.deepStrictEqual(m.elementos.map(e => [e.elem, e.peso]), [['fogo', 0.8], ['terra', 0.2]]);
+    const b = P.elementosDoMapa({ id: 'boss', boss: 'Hive Queen', monsters: [{ name: 'Hive Queen', damage: [{ type: 'COMBAT_EARTHDAMAGE', min: 1, max: 2 }] }] }, com);
+    assert.deepStrictEqual(b.elementos.map(e => e.elem), ['fogo']);
+    const r = P.aguentar([A, B], 'A', { id: 62, title: 'Lizard', m: [] }, { comunidade: com });
+    assert.deepStrictEqual(r.elems, ['fisico', 'fogo', 'terra']);
+});
+t('aguentar: Cavaleiro fraco no físico abaixo de 16 % (os outros, 12 %); item de carga nunca entra; anúncio do Mercado entra', () => {
+    const Kfis = (v) => P.normConta(rel('K', 200, [
+        peca({ iid: 'k1', nome: 'plate', slot: 'armor', origem: 'corpo', dono: 'KNIGHT', ficha: { armor: 10, absorbpercentphysical: v }, porVoc: { KNIGHT: { pontos: 10, linhas: [] } } }),
+        peca({ iid: 'k2', nome: 'plate', slot: 'legs', origem: 'corpo', dono: 'SORCERER', ficha: { absorbpercentphysical: v }, porVoc: { SORCERER: { pontos: 1, linhas: [] } } })]));
+    const r = P.aguentar([Kfis(14)], 'K', { id: 1, m: [] });
+    assert(r.vocs.KNIGHT.fracos.includes('fisico')); assert(!r.vocs.SORCERER.fracos.includes('fisico'));
+    /* item de carga: a charged armor da B (40 de armadura, físico 0) — dá física 20 % por ficha mas tem cargas */
+    const C = P.normConta(rel('C', 200, [
+        peca({ iid: 'c1', nome: 'leather', slot: 'armor', origem: 'corpo', dono: 'KNIGHT', ficha: { armor: 5 }, porVoc: { KNIGHT: { pontos: 5, linhas: [] } } }),
+        peca({ iid: 'c2', nome: 'charged plate', slot: 'armor', origem: 'depósito', ficha: { armor: 5, absorbpercentphysical: 20, charges: 100 }, porVoc: { KNIGHT: { pontos: 5, linhas: [] } } })]));
+    assert.strictEqual(P.aguentar([C], 'C', { id: 1, m: [] }).vocs.KNIGHT.sugestoes.length, 0);
+    const jC = rel('M', 200, [peca({ iid: 'm0', nome: 'leather', slot: 'armor', origem: 'corpo', dono: 'KNIGHT', ficha: { armor: 5 }, porVoc: { KNIGHT: { pontos: 5, linhas: [] } } })]);
+    jC.mercado = [{ ordem: 7, nome: 'guardian plate', peca: peca({ iid: 'm1', nome: 'guardian plate', slot: 'armor', origem: 'mercado', ficha: { armor: 12, absorbpercentphysical: 8 }, porVoc: { KNIGHT: { pontos: 9, linhas: [] } } }) }];
+    const s = P.aguentar([P.normConta(jC)], 'M', { id: 1, m: [] }).vocs.KNIGHT.sugestoes;
+    assert(s.length === 1 && s[0].peca.origem === 'mercado' && s[0].ganho === 8, JSON.stringify(s));
+});
+t('dados.js: catálogo do jogo de 17/12 com as ilhas novas, os ataques e os 147 bosses', () => {
+    global.window = global.window || {}; require(path.join(__dirname, '..', 'docs', 'painel', 'dados.js'));
+    const D = global.window.PAINEL_DADOS;
+    assert(D.hunts.length >= 135 && D.bosses.length >= 147, D.hunts.length + ' / ' + D.bosses.length);
+    for (const t of ['Green Belt', 'Seacrest Grounds', 'Dream Talisman']) assert(D.hunts.some(h => h.t === t), t);
+    assert(D.hunts.filter(h => h.rec >= 60).every(h => h.m.some(m => Array.isArray(m[4]))), 'todo mapa ≥ 60 traz os ataques');
+    assert(D.elemComunidade && D.elemComunidade[62], 'tabela da comunidade do helper');
+    /* Lizard City (62) pela comunidade = fogo; Shadow Nexus (222) = fogo principal */
+    const liz = D.hunts.find(h => h.id === 62); assert.strictEqual(P.elementosDoMapa(liz, D.elemComunidade).elementos[0].elem, 'fogo');
+});
 console.log(`${ok} testes ok${falhas ? ' (com falhas)' : ''}`);
 if (falhas) process.exit(1);

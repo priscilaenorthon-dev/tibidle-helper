@@ -1,4 +1,5 @@
 <title>Painel das 3 contas</title>
+<meta name="claude:search" content="Painel que cruza os relatórios de equipamento de três contas de um jogo idle: personagens com o que vestem, baú filtrável, o que vale passar de uma conta para outra com roteiro de transferência, proteção por elemento para aguentar cada mapa ou boss e lista de limpeza. Tons de pergaminho e ferro, tabelas e cartões por personagem.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
@@ -153,7 +154,7 @@ details summary{cursor:pointer;color:var(--accent)}
     <label>mapa <select id="ag-mapa"></select></label>
   </div>
   <div id="aguentar"></div>
-  <p class="nota">O jogo não publica com que elemento cada monstro bate. A página estima pelo elemento a que o monstro é imune (100 %): quem é imune a fogo bate com fogo. Físico conta sempre. Proteção = resistência da ficha + encaixes de resistência + proteção mágica + imbuements de proteção, somados nas 8 peças do corpo. Descoberto: abaixo de 10 % (físico: 5 %); fraco: abaixo de 20 % (físico: 12 %). Só entram sugestões que ganham 3 % ou mais, do nível do personagem. Imbuement: a peça do corpo precisa ter encaixe livre e aceitar a categoria (a ficha diz); Basic/Intricate/Powerful dão 3/8/15 % e duram 20 h de caçada; o Aguentar do helper (aba 🛡) diz o custo com os preços do Mercado.</p>
+  <p class="nota">Com que elemento o mapa bate, na mesma ordem do Aguentar do helper: 1.º o que a comunidade mediu naquele mapa; 2.º os ataques de cada monstro no catálogo do jogo (vida × quantidade × golpe médio por elemento; elemento com menos de 5 % do dano mágico fica de fora); só sem isso, o elemento a que o monstro é imune. Físico conta sempre. Proteção = resistência da ficha + encaixes de resistência + proteção mágica + imbuements de proteção, somados nas 8 peças do corpo. Descoberto: abaixo de 10 % (físico: 5 %); fraco: abaixo de 20 % (físico: 12 %; Cavaleiro: 16 %, a meta da comunidade). Só entram sugestões que ganham 3 % ou mais, do nível do personagem. Imbuement: a peça do corpo precisa ter encaixe livre e aceitar a categoria (a ficha diz); Basic/Intricate/Powerful dão 3/8/15 % e duram 20 h de caçada; o Aguentar do helper (aba 🛡) diz o custo com os preços do Mercado.</p>
 </section>
 
 <section class="pagina" id="pg-limpeza" hidden>
@@ -423,15 +424,19 @@ details summary{cursor:pointer;color:var(--accent)}
     const sc = $('#ag-conta'); const atual = sc.value; sc.innerHTML = S.contas.map(c => `<option>${esc(c.nome)}</option>`).join(''); if (atual && S.contas.some(c => c.nome === atual)) sc.value = atual;
     const sm = $('#ag-mapa');
     if (sm.options.length === 0) {
-      sm.innerHTML = '<optgroup label="mapas (recomendado ≥ 60)">' + huntsOrdenados().map(h => `<option value="h${h.id}">${esc(h.t)} · rec. ${h.rec}</option>`).join('') + '</optgroup>' +
-        '<optgroup label="bosses">' + (D.bosses || []).map((b, i) => `<option value="b${i}">${esc(b.name)}${b.levelMin ? ' · nível ' + b.levelMin : ''}</option>`).join('') + '</optgroup>';
+      /* 17/12: catálogo do jogo de 17/12 (135 mapas com a ilha, 147 bosses); o boss vai pelo nome, não pela posição na lista */
+      const ilhaDe = (h) => (h.ilha && h.ilha !== 'Tibidle Island' ? ' · ' + h.ilha : '');
+      sm.innerHTML = '<optgroup label="mapas (recomendado ≥ 60)">' + huntsOrdenados().map(h => `<option value="h${h.id}">${esc(h.t)} · rec. ${h.rec}${esc(ilhaDe(h))}</option>`).join('') + '</optgroup>' +
+        '<optgroup label="bosses">' + (D.bosses || []).filter(b => b.kind === 'boss').map(b => `<option value="b:${esc(b.name)}">${esc(b.name)}${b.rec ? ' · rec. ' + b.rec : ''}</option>`).join('') + '</optgroup>' +
+        '<optgroup label="bosses de chave e Elites">' + (D.bosses || []).filter(b => b.kind !== 'boss').map(b => `<option value="b:${esc(b.name)}">${esc(b.name)}${b.rec ? ' · rec. ' + b.rec : ''}</option>`).join('') + '</optgroup>';
       const g = ler('painel_ag_mapa', null); if (g) sm.value = g;
     }
   }
   function alvoEscolhido() {
     const v = $('#ag-mapa').value; if (!v) return null;
-    if (v[0] === 'h') { const h = D.hunts.find(x => 'h' + x.id === v); return h ? { id: h.id, title: h.t, recommendedLevel: h.rec, levelMin: h.min, monsters: h.m } : null; }
-    const b = D.bosses[Number(v.slice(1))]; return b ? { id: 'boss', title: b.name, levelMin: b.levelMin, monsters: [{ name: b.name, health: b.health, weight: 1, elements: b.elements }] } : null;
+    if (v[0] === 'h') { const h = D.hunts.find(x => 'h' + x.id === v); return h ? { id: h.id, title: h.t, recommendedLevel: h.rec, levelMin: h.min, ilha: h.ilha || null, monsters: h.m } : null; }
+    const b = v.startsWith('b:') ? (D.bosses || []).find(x => x.name === v.slice(2)) : null;
+    return b ? { id: 'boss', boss: b.name, title: b.name, levelMin: b.levelMin, recommendedLevel: b.rec, monsters: [{ name: b.name, health: b.health, weight: 1, elements: b.elements, damage: b.damage }] } : null;
   }
   function renderAguentar() {
     renderAguentarSelects();
@@ -439,10 +444,14 @@ details summary{cursor:pointer;color:var(--accent)}
     if (!S.contas.length) { el.innerHTML = '<div class="card vazio">Carregue um relatório na aba Carga.</div>'; return; }
     const alvo = alvoEscolhido(); if (!alvo) { el.innerHTML = '<div class="card vazio">Escolha um mapa.</div>'; return; }
     guardar('painel_ag_mapa', $('#ag-mapa').value);
-    const r = P.aguentar(S.contas, $('#ag-conta').value, alvo);
+    const r = P.aguentar(S.contas, $('#ag-conta').value, alvo, { comunidade: D.elemComunidade || {} });
     const avisos = (D.avisos || {})[String(alvo.id)] || [];
-    let h = `<div class="card" style="margin-bottom:12px"><h3>${esc(alvo.title)} <span class="muted small">${alvo.recommendedLevel ? 'recomendado ' + alvo.recommendedLevel + ' · ' : ''}${alvo.levelMin ? 'mínimo ' + alvo.levelMin + ' · ' : ''}conta ${esc(r.conta)} nível ${r.nivel}${alvo.recommendedLevel && r.nivel < alvo.recommendedLevel ? ' <span class="chip warn">abaixo do recomendado</span>' : ''}</span></h3>` +
-      `<div>Bate com: <b>físico</b>${r.mapa.elementos.length ? ' e ' + r.mapa.elementos.map(e => `<b>${esc(P.ELEM_PT[e.elem] || e.elem)}</b> <span class="muted small">(${Math.round(e.peso * 100)} % dos monstros: ${esc(e.monstros.join(', '))})</span>`).join(', ') : ' <span class="muted">(nenhuma imunidade elemental: só físico, estimativa)</span>'}.</div>` +
+    let h = `<div class="card" style="margin-bottom:12px"><h3>${esc(alvo.title)} <span class="muted small">${alvo.recommendedLevel ? 'recomendado ' + alvo.recommendedLevel + ' · ' : ''}${alvo.levelMin > 1 ? 'mínimo ' + alvo.levelMin + ' · ' : ''}conta ${esc(r.conta)} nível ${r.nivel}${alvo.recommendedLevel && r.nivel < alvo.recommendedLevel ? ' <span class="chip warn">abaixo do recomendado</span>' : ''}</span></h3>` +
+      `<div>Bate com: <b>físico</b>${r.mapa.elementos.length ? ' e ' + r.mapa.elementos.map(e => {
+        const det = r.mapa.fonte === 'imunidade' ? `${Math.round(e.peso * 100)} % dos monstros: ${e.monstros.join(', ')}`
+          : r.mapa.fonte === 'ataques' ? `${Math.round(e.peso * 100)} % do dano mágico${e.golpeMax ? ', golpe de até ' + fmt(e.golpeMax, 0) : ''}: ${e.monstros.join(', ')}` : `${Math.round(e.peso * 100)} %`;
+        return `<b>${esc(P.ELEM_PT[e.elem] || e.elem)}</b> <span class="muted small">(${esc(det)})</span>`; }).join(', ') : r.mapa.fonte === 'ataques' ? ' <span class="muted">(nenhum ataque mágico: só físico)</span>' : ' <span class="muted">(nenhuma imunidade elemental: só físico, estimativa)</span>'}.</div>` +
+      `<div class="small muted">${r.mapa.fonte === 'comunidade' ? 'fonte: o que a comunidade mediu neste mapa (mesma tabela do helper)' : r.mapa.fonte === 'ataques' ? 'fonte: os ataques dos monstros no catálogo do jogo' : 'fonte: estimativa pela imunidade (o catálogo não trouxe os ataques)'}${alvo.ilha && alvo.ilha !== 'Tibidle Island' ? ' · ilha ' + esc(alvo.ilha) : ''}</div>` +
       (avisos.length ? avisos.map(a => `<div class="aviso">${esc(a)}</div>`).join('') : '') + '</div><div class="grid p4">';
     for (const voc of P.VOCS) {
       const x = r.vocs[voc];
@@ -453,7 +462,7 @@ details summary{cursor:pointer;color:var(--accent)}
       if (x.descobertos.length) h += `<div class="small"><span class="chip bad">descoberto</span> ${esc(x.descobertos.map(e => P.ELEM_PT[e]).join(', '))}</div>`;
       if (x.sugestoes.length) {
         h += '<h3 style="margin-top:10px">Peça parada que cobriria</h3>' + x.sugestoes.map(s => `<div class="peca">${figura(s.peca)}<div class="corpo"><div class="nome"><span class="rar${Number(s.peca.raridade) || 0}">${esc(s.peca.nome)}</span>${s.peca.refino ? ` <span class="num">+${s.peca.refino}</span>` : ''} <span class="muted small">${esc(s.conta)} · ${esc(s.peca.origem)} · ${esc(P.SLOT_PT[s.slot])}</span></div>` +
-          `<div class="linhas">${esc(P.ELEM_PT[s.elem])}: +${fmt(s.ganho)} % (de ${fmt(s.atual ? P.protecaoDe(s.atual, s.elem) : 0)} para ${fmt(s.protecaoNova)} %)${s.atual ? ' no lugar de ' + esc(s.atual.nome) : ''} · nota ${fmt(s.ptAtual)} → ${fmt(s.ptNova)} pt${s.custoPt > 0 ? ` <span class="chip warn">perde ${fmt(s.custoPt)} pt de dano</span>` : ' <span class="chip ok">sem perder dano</span>'}${s.conta !== r.conta ? ' <span class="chip acc">outra conta</span>' : ''}</div></div></div>`).join('');
+          `<div class="linhas">${esc(P.ELEM_PT[s.elem])}: +${fmt(s.ganho)} % (de ${fmt(s.atual ? P.protecaoDe(s.atual, s.elem) : 0)} para ${fmt(s.protecaoNova)} %)${s.atual ? ' no lugar de ' + esc(s.atual.nome) : ''} · nota ${fmt(s.ptAtual)} → ${fmt(s.ptNova)} pt${s.custoPt > 0 ? ` <span class="chip warn">perde ${fmt(s.custoPt)} pt de dano</span>` : ' <span class="chip ok">sem perder dano</span>'}${s.conta !== r.conta ? ' <span class="chip acc">outra conta</span>' : ''}${s.peca.origem === 'mercado' ? ' <span class="chip warn">anunciada no Mercado: tirar do anúncio</span>' : ''}</div></div></div>`).join('');
       } else if (x.pecas.length) h += '<div class="small muted" style="margin-top:8px">Nenhuma peça parada nas 3 contas cobre melhor o que falta.</div>';
       /* imbuement de proteção na peça que ele já veste (encaixe livre): 3/8/15 % por 20 h de caçada */
       const imbus = Object.entries(x.imbu || {});
