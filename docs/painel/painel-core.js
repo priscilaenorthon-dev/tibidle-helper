@@ -196,13 +196,21 @@
                 /* 17/12: também as peças que a conta anunciou no Mercado (o helper 2.67.7 faz o mesmo: tirar do anúncio para usar), e nunca
                  * item de carga/tempo (dono, 07/12: para aguentar mapa, set de armadura fixo — nada de colar/anel de carga) */
                 for (const c2 of contas) for (const cand of c2.itens.concat((c2.mercado || []).map(m => m && m.peca).filter(Boolean))) {
-                    if (cand.origem === 'corpo' || !podeVestir(cand, voc) || !SLOTS.includes(cand.slot) || temporaria(cand)) continue;
+                    if (cand.origem === 'corpo' || !podeVestir(cand, voc) || !SLOTS.includes(cand.slot) || temporaria(cand) || (c2 !== conta && tipoVeredito(cand.veredito) === 'vai vestir')) continue;
                     if (num(cand.ficha && cand.ficha.level) > conta.nivel) continue;
                     const atual = pecas.find(p => p.slot === cand.slot) || null;
                     const ganho = protecaoDe(cand, e) - (atual ? protecaoDe(atual, e) : 0);
                     if (ganho < minGanho) continue;
-                    const ptNova = cand.porVoc[voc].pontos, ptAtual = atual && atual.porVoc && atual.porVoc[voc] ? atual.porVoc[voc].pontos : 0;
-                    sugestoes.push({ elem: e, peca: cand, conta: c2.nome, slot: cand.slot, atual, ganho: Math.round(ganho * 10) / 10, protecaoNova: protecaoDe(cand, e), ptNova, ptAtual, custoPt: Math.round((ptAtual - ptNova) * 10) / 10 });
+                    /* 18/12: a troca pesa TODOS os elementos do mapa. Peça terra no lugar da magma ganhava 6 % de terra (10 % do dano do Shadow
+                     * Nexus) e tirava 12 % de fogo (80 %): saldo = Σ peso × variação; físico pesa 1 (não entra na partilha mágica). Saldo ≤ 0 sai. */
+                    const pesoDe = (x) => (x === 'fisico' ? 1 : ((mapa.elementos.find(m => m.elem === x) || {}).peso || 0));
+                    let saldo = 0; const perdas = [];
+                    for (const x of elems) { const d = protecaoDe(cand, x) - (atual ? protecaoDe(atual, x) : 0); saldo += pesoDe(x) * d; if (x !== e && d <= -1) perdas.push({ elem: x, delta: Math.round(d * 10) / 10 }); }
+                    if (saldo <= 0) continue;
+                    /* 18/12: peça de OUTRA conta é pontuada com a régua da conta que vai vestir (regra de 02/11), nunca com o pt da origem */
+                    const nd = c2 === conta ? null : notaNoDestino(cand, voc, conta);
+                    const ptNova = nd ? nd.nota : cand.porVoc[voc].pontos, ptAprox = !!(nd && !nd.preciso), ptAtual = atual && atual.porVoc && atual.porVoc[voc] ? atual.porVoc[voc].pontos : 0;
+                    sugestoes.push({ elem: e, peca: cand, conta: c2.nome, slot: cand.slot, atual, ganho: Math.round(ganho * 10) / 10, protecaoNova: protecaoDe(cand, e), ptNova, ptAprox, ptAtual, perdas, saldo: Math.round(saldo * 100) / 100, custoPt: Math.round((ptAtual - ptNova) * 10) / 10 });
                 }
             }
             sugestoes.sort((a, b) => b.ganho - a.ganho || a.custoPt - b.custoPt);
@@ -302,7 +310,8 @@
         opc = opc || {}; const minGanho = opc.minGanho != null ? opc.minGanho : EQUIP_GANHO_TROCA, porEspaco = opc.porEspaco != null ? opc.porEspaco : 3;
         const out = [], vistos = new Map();
         for (const de of contas) for (const peca of de.itens) {
-            if (peca.origem === 'corpo' || !SLOTS.includes(peca.slot) || temporaria(peca)) continue;
+            /* 18/12: peça que o Equip da própria origem vai vestir ("vai vestir: SORCERER head") não está parada — tirar dela enfraquece a origem */
+            if (peca.origem === 'corpo' || !SLOTS.includes(peca.slot) || temporaria(peca) || tipoVeredito(peca.veredito) === 'vai vestir') continue;
             for (const para of contas) {
                 if (para === de || para.nome === de.nome) continue;
                 const exige = num(peca.ficha && peca.ficha.level);

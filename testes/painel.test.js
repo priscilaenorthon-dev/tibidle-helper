@@ -239,6 +239,26 @@ t('aguentar: Cavaleiro fraco no físico abaixo de 16 % (os outros, 12 %); item d
     const s = P.aguentar([P.normConta(jC)], 'M', { id: 1, m: [] }).vocs.KNIGHT.sugestoes;
     assert(s.length === 1 && s[0].peca.origem === 'mercado' && s[0].ganho === 8, JSON.stringify(s));
 });
+t('aguentar 18/12: a troca pesa todos os elementos do mapa (terra no lugar da magma sai) e a peça de outra conta tem a nota na régua de quem veste', () => {
+    const jX = rel('X', 219, [
+        peca({ iid: 'x1', nome: 'magma coat', slot: 'armor', origem: 'corpo', dono: 'SORCERER', ficha: { armor: 11, absorbpercentfire: 8, absorbpercentice: -8 }, porVoc: { SORCERER: { pontos: 2, linhas: [] } } })]);
+    jX.formato = 3; jX.pesos = { SORCERER: { regen_mana: 5, armor: 0 } };
+    const Y = P.normConta(rel('Y', 300, [
+        peca({ iid: 'y1', nome: 'terra mantle', slot: 'armor', origem: 'depósito', ficha: { armor: 11, absorbpercentpoison: 8, absorbpercentfire: -8 }, porVoc: { SORCERER: { pontos: 1, linhas: [] } } }),
+        peca({ iid: 'y2', nome: 'terra legs', slot: 'legs', origem: 'depósito', ficha: { armor: 8, absorbpercentpoison: 6 }, atributos: [{ id: 'regen_mana', valor: 2 }], porVoc: { SORCERER: { pontos: 50, linhas: [{ id: 'regen_mana', valor: 2, pt: 50 }] } } })]));
+    const r = P.aguentar([P.normConta(jX), Y], 'X', { id: 99, m: [] }, { comunidade: { 99: { fogo: 0.8, terra: 0.2 } } });
+    const s = r.vocs.SORCERER.sugestoes;
+    assert(!s.some(q => q.peca.nome === 'terra mantle'), 'terra mantle tira 16 % de fogo: ' + JSON.stringify(s.map(q => q.peca.nome)));
+    const legs = s.find(q => q.peca.nome === 'terra legs');
+    assert(legs && legs.conta === 'Y' && legs.ptNova === 10 && !legs.ptAprox, 'régua de X (2 × 5), nunca os 50 pt de Y: ' + JSON.stringify(legs && [legs.ptNova, legs.ptAprox]));
+    assert.deepStrictEqual(legs.perdas, []);
+});
+t('valePassar 18/12: peça que o Equip da origem marcou "vai vestir" não sai da origem', () => {
+    const O = P.normConta(rel('O', 200, [peca({ iid: 'o1', nome: 'mana ring', slot: 'ring', origem: 'depósito', atributos: [{ id: 'regen_mana', valor: 1 }], veredito: 'vai vestir: KNIGHT ring', porVoc: { KNIGHT: { pontos: 4, linhas: [{ id: 'regen_mana', valor: 1, pt: 4 }] } } })]));
+    assert(P.valePassar([A, O]).every(s => s.de !== 'O'));
+    O.itens[0].veredito = 'reserva';
+    assert(P.valePassar([A, O]).some(s => s.de === 'O'));
+});
 t('dados.js: catálogo do jogo de 17/12 com as ilhas novas, os ataques e os 147 bosses', () => {
     global.window = global.window || {}; require(path.join(__dirname, '..', 'docs', 'painel', 'dados.js'));
     const D = global.window.PAINEL_DADOS;
