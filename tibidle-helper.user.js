@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.79.0
+// @version      2.80.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.79.0';
+    const VERSAO = '2.80.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -5290,21 +5290,28 @@
     function formacaoSugerir(dm, opc) {
         opc = opc || {};
         const { perigo, porMagia, medido } = formacaoPerigo(dm);
-        const posBoss = opc.posBoss || (dm && dm.posMob ? fmPos(Object.values(dm.posMob)[0]) : null);
+        const posBossMedido = opc.posBoss || (dm && dm.posMob ? fmPos(Object.values(dm.posMob)[0]) : null);
+        /* 2.80.0 — dono, 18/12: "fica atrás do boss; tem posição em que o personagem fica à mercê". As 26 formações de boss/elite do
+         * mural (SETUPS_BOSS) põem os três do MESMO lado do boss, atrás dele (o boss entre a party e o Cavaleiro: o golpe dele vai
+         * para o Cavaleiro, não para trás), em y 0: Paladino a 2, Druida a 3, Feiticeiro a 4 (o mais frágil no fundo). Sem a posição
+         * do boss, vale a do mural (à direita, [1,0]) — o "pior caso" antigo colava os magos em ±2, encostados no cerco, e às vezes
+         * um de cada lado (um deles na frente do boss). */
+        const posBoss = posBossMedido || [1, 0], lado = posBoss[0] < 0 ? -1 : 1;
+        const MURAL = { PALADIN: 2, DRUID: 3, SORCERER: 4 };
         const usadas = new Set(), pos = {}, detalhe = {};
         for (const voc of ['SORCERER', 'DRUID', 'PALADIN']) {
             const atual = opc.atual && opc.atual[voc] ? fmKey(opc.atual[voc]) : null;
-            /* empate no perigo: fica onde já está (não mexe à toa); depois a linha do boss, y 0, mais perto, mais para dentro */
+            /* empate no perigo: atrás do boss (o lado dele) > a casa do mural (|x| da vocação, y 0) > fica onde já está > mais perto */
             const cands = FORMACAO_CELULAS.filter(c => !usadas.has(fmKey(c)) && formacaoAlcanca(voc, c, posBoss, dm))
-                .map(c => ({ c, k: fmKey(c), perigo: perigo[fmKey(c)] || 0, dist: formacaoDistBoss(c, posBoss) }))
-                .sort((a, b) => a.perigo - b.perigo || (b.k === atual) - (a.k === atual) || (posBoss ? Math.abs(a.c[1] - posBoss[1]) - Math.abs(b.c[1] - posBoss[1]) : 0) || Math.abs(a.c[1]) - Math.abs(b.c[1]) || a.dist - b.dist || Math.abs(a.c[0]) - Math.abs(b.c[0]));
+                .map(c => ({ c, k: fmKey(c), perigo: perigo[fmKey(c)] || 0, dist: formacaoDistBoss(c, posBoss), atras: Math.sign(c[0]) === lado ? 0 : 1 }))
+                .sort((a, b) => a.perigo - b.perigo || a.atras - b.atras || (Math.abs(Math.abs(a.c[0]) - MURAL[voc]) + Math.abs(a.c[1])) - (Math.abs(Math.abs(b.c[0]) - MURAL[voc]) + Math.abs(b.c[1])) || (b.k === atual) - (a.k === atual) || a.dist - b.dist);
             const e = cands[0];
             if (!e) { detalhe[voc] = { motivo: 'nenhuma casa alcança o boss' }; continue; }
             usadas.add(e.k); pos[voc] = e.c;
-            detalhe[voc] = { perigo: e.perigo, dist: e.dist, atual, perigoAtual: atual ? (perigo[atual] || 0) : null, muda: !!atual && atual !== e.k, magias: (porMagia[e.k] || []).slice(0, 3) };
+            detalhe[voc] = { perigo: e.perigo, dist: e.dist, atras: !e.atras, bossPresumido: !posBossMedido, atual, perigoAtual: atual ? (perigo[atual] || 0) : null, muda: !!atual && atual !== e.k, magias: (porMagia[e.k] || []).slice(0, 3) };
         }
         const pior = Object.entries(perigo).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => ({ k, porH: v, magias: (porMagia[k] || []).slice(0, 2) }));
-        return { pos, detalhe, perigo, porMagia, medido, posBoss, pior };
+        return { pos, detalhe, perigo, porMagia, medido, posBoss: posBossMedido, pior };
     }
     /* @@FORMACAO-PURO-FIM */
     /* 2.31.0 — FORMAÇÃO POR BOSS: a tela (aba Magia, modelo Boss, logo abaixo das resistências) e o APLICAR (set_formation ×3, 2 toques).

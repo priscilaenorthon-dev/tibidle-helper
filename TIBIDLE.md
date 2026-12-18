@@ -8303,3 +8303,10 @@ nível da XundaBr (212), lote '2.78.0', cada um com a formação do post. Discor
 - Blood Rage só vale a pena se subir a inicial: o Cavaleiro perde a defesa e toma +15 %. Simulado no Cavaleiro da XundaBr (24 partidas): inicial 70 sem = 138,8;
   80 com = 141,8; 85 com = 136,9. Não testado ao vivo nela.
 - Testes: 3 novos em `testes/arena.test.js`.
+
+## 2.80.0 (18/12) — Formação por boss: atrás do boss, como o mural
+Dono: "fica atrás do boss; tem posição em que o personagem fica à mercê". Sem medição, o `formacaoSugerir` usava o pior caso do
+alcance (boss 1 casa além do Cavaleiro) → magos em x ±2, encostados no cerco, às vezes um de cada lado (um na frente do boss).
+As 26 formações de boss/elite do mural (SETUPS_BOSS) põem os três do mesmo lado do boss, atrás dele, y 0: Paladino 2, Druida 3,
+Feiticeiro 4. Agora: perigo medido primeiro; empate → lado do boss (atrás dele) → casa do mural da vocação → fica onde está.
+Sem a posição do boss, vale a do mural ([1,0]). `testes/formacao.test.js` 8 testes. Sem teste ao vivo.

@@ -55,15 +55,23 @@ t('sugestão: ninguém na linha do feixe; magos a ≤ 3 casas do boss; casas dis
     assert.strictEqual(new Set(Object.values(r.pos).map(M.fmKey)).size, 3, 'casas repetidas');
     assert.strictEqual(r.detalhe.SORCERER.muda, true, 'o Feiticeiro estava em [2,0] (18 mil/h) e tem de sair');
     assert.strictEqual(r.detalhe.SORCERER.perigoAtual, 18000);
-    assert.strictEqual(r.detalhe.PALADIN.muda, false, 'o Paladino em [−4,0] já está seguro e ao alcance (5 casas)');
+    /* 2.80.0: sem perigo nos dois lados, vale ficar ATRÁS do boss (o lado dele, x > 0), fora da linha do feixe */
+    for (const v of ['SORCERER', 'DRUID', 'PALADIN']) assert(r.pos[v][0] > 0 && r.detalhe[v].atras, v + ' não ficou atrás do boss: ' + JSON.stringify(r.pos[v]));
     assert.strictEqual(r.pior[0].k, '1,0');
 });
-t('sem medição: medido=false, magos a 2 casas do Cavaleiro (pior caso 3 do boss), em y 0, e o Paladino numa casa diferente', () => {
+t('sem medição (2.80.0): a formação do mural — os três atrás do boss, do mesmo lado, y 0: Paladino 2, Druida 3, Feiticeiro 4', () => {
     const r = M.formacaoSugerir(null, {});
     assert.strictEqual(r.medido, false); assert.strictEqual(r.posBoss, null);
-    assert.strictEqual(Math.abs(r.pos.SORCERER[0]), 2); assert.strictEqual(r.pos.SORCERER[1], 0);
-    assert.strictEqual(Math.abs(r.pos.DRUID[0]), 2); assert.strictEqual(r.pos.DRUID[1], 0);
-    assert.notStrictEqual(M.fmKey(r.pos.SORCERER), M.fmKey(r.pos.DRUID));
-    assert.strictEqual(new Set(Object.values(r.pos).map(M.fmKey)).size, 3);
+    assert.deepStrictEqual(r.pos, { SORCERER: [4, 0], DRUID: [3, 0], PALADIN: [2, 0] });
+    assert(r.detalhe.SORCERER.bossPresumido);
+});
+t('boss medido à ESQUERDA: a party vai para trás dele (x < 0), na ordem do mural; ninguém fica do outro lado do Cavaleiro', () => {
+    const r = M.formacaoSugerir({ seg: 600, crias: [], posMob: { X: '-1,0' }, alcance: {} }, {});
+    assert.deepStrictEqual(r.pos, { SORCERER: [-4, 0], DRUID: [-3, 0], PALADIN: [-2, 0] });
+});
+t('boss na casa de cima ([1,1]): ainda atrás dele; os magos alcançam (≤ 3 casas)', () => {
+    const r = M.formacaoSugerir(null, { posBoss: [1, 1] });
+    for (const v of ['SORCERER', 'DRUID', 'PALADIN']) assert(r.pos[v][0] > 0, v);
+    assert(M.fmDist(r.pos.SORCERER, [1, 1]) <= 3 && M.fmDist(r.pos.DRUID, [1, 1]) <= 3);
 });
 console.log(`\n${n} testes ok`);
