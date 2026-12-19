@@ -20137,8 +20137,10 @@
                 INV_VOCS.map(v => { const p = S.plano[v], i = S.info[v] || {}; return p ? `<tr><td>${VOC_ROTULO[v]}</td><td>${p.pos.x},${p.pos.y}</td><td class="pg-peq">${p.ataques.map(a => escHtml(a.skill)).join(' › ')}${i.ataque ? ' <span class="pg-mut">+ ataque ' + pgInt(i.ataque) + '</span>' : ''} <span class="pg-mut">(×${pgDec(i.k, 2)}${i.medido ? ' medido' : ''})</span></td><td>${pgInt(p.dano)}</td></tr>` : ''; }).join('') +
                 `<tr><td><b>total</b></td><td></td><td class="pg-peq pg-mut">por janela${c2 && c2.corte ? ' · o ' + INV_TOP + 'º tem ' + pgInt(c2.corte) + ' no dia' : ''}</td><td><b>${pgInt(S.total)}</b></td></tr></table>`;
             const C = INV.comparado;
-            if (C) h += `<div class="${Math.abs(C.razao - 1) <= 0.1 ? 'pg-cx' : 'pg-atencao'} pg-peq"><b>janela ${C.janela + 1}: real ${pgInt(C.real)} × previsto ${pgInt(C.prev)} (${pgDec(C.razao * 100, 0)} %)</b> · ` +
-                INV_VOCS.filter(v => C.porVoc[v]).map(v => `${VOC_ROTULO[v]} ${pgInt(C.porVoc[v].real)}/${pgInt(C.porVoc[v].prev)}`).join(' · ') + `<br><span class="pg-mut">o dano desta janela já recalibra o simulador para as próximas</span></div>`;
+            if (C) {
+                h += `<div class="${Math.abs(C.razao - 1) <= 0.1 ? 'pg-cx' : 'pg-atencao'} pg-peq"><b>janela ${C.janela + 1}: real ${pgInt(C.real)} × previsto ${pgInt(C.prev)} (${pgDec(C.razao * 100, 0)} %)</b> · ` +
+                    INV_VOCS.filter(v => C.porVoc[v]).map(v => `${VOC_ROTULO[v]} ${pgInt(C.porVoc[v].real)}/${pgInt(C.porVoc[v].prev)}`).join(' · ') + `<br><span class="pg-mut">o dano desta janela já recalibra o simulador para as próximas</span></div>`;
+            }
         }
         if (!P) h += `<div class="pg-mut">plano ainda não calculado: faltam catálogos ou o dano das magias (/spell-numbers).</div>`;
         else {
