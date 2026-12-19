@@ -8358,3 +8358,7 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
 - Prova ao vivo na u2tag (4,4 min, setup Palawar): ritmo 98,9 % (xp 869k real × 877k simulado), dano tomado 94 %, Knight exato;
   poções de mana do Paladino e do Feiticeiro 23–28 % acima do simulado → gasto real 12,6 % maior (mesmo padrão da XundaBr de 09/12).
 - Simulador: `trocas.js` testa as trocas do depósito sugeridas pelo relatório do Equip (por vocação e todas), setup por id.
+- Simulador (depois da 2.81.3): `contas.js` tira do xpPct medido no relatório o prey de xp da caçada gravada (o kill.xp já o traz e o
+  motor somava de novo: XundaBr dava +28 %, o jogo +20/21 %). Histórico conferido: loot por abate real × simulado no Shadow Nexus lure 4 —
+  ShamanBr 519 × 512 (194 h), u2tag 520 × 512 (247 h); XundaBr Green Belt 99 %, Shadow Nexus lure 2 100 %. O `lure` do hist_detail é
+  a lure do INÍCIO da sessão (as "lure 3" da XundaBr têm a composição da lure 4: 3 Angry Demon + 5).

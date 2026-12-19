@@ -285,6 +285,13 @@ function montarDeRelatorio(arq) {
     if (Array.isArray(meta.comidas) && meta.comidas.length && !party.some((m) => m.comidaBonus)) avisos.push('comida ativa no relatório (' + meta.comidas.length + ') sem comidaBonus no frame: o bônus da comida fica de fora');
     let xpPct = xpPctDaGravacao(rel.gravacao, avisos);
     if (xpPct == null) { xpPct = 10; avisos.push('xpPct 10 (padrão: o relatório não trouxe abates para medir)'); }
+    else {
+        /* 18/12 — o kill.xp gravado já traz o prey de xp da caçada gravada; o motor soma o prey de novo (cacada.js), então a base
+         * sai sem ele. XundaBr (prey de xp 4 % no Druida, caçada 222): medido 24 → o motor dava 28 %, o jogo dá 21 % (analisador). */
+        const gh = rel.gravacao && rel.gravacao.huntId;
+        const preyXp = Object.values(prey).reduce((a, p) => a + (p.type === 'xp' && gh != null && Number(p.huntId) === Number(gh) ? p.percent : 0), 0);
+        if (preyXp) { xpPct -= preyXp; avisos.push(`xpPct sem o prey de xp da caçada gravada (−${preyXp} %): base ${xpPct}`); }
+    }
     const nivel = (sh.character && sh.character.level) || rel.nivel || Math.max(...party.map((m) => m.level || 0));
     const premiumAte = sh.account && sh.account.premiumUntil;
     const ilhas = sh.unlockedIslands || (rel.welcome && rel.welcome.data && rel.welcome.data.unlockedIslands) || [];
