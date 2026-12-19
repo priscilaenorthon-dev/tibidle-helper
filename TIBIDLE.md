@@ -8378,3 +8378,24 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   simulador (sem aviso no nível 314 no catálogo real, poção da vocação, ≤ 4 ataques/5 curas/2 suportes, formação válida). O teste das
   ilhas passou a usar os nomes do /potions real (a lista antiga não tinha a Supreme Health Potion).
 - Sem teste ao vivo. Números são da ShamanBr: em conta de nível menor o helper troca a magia/poção pela irmã do nível (com aviso).
+
+## 2.83.0 (19/12) — simulador da Invasão + botão ⚔ SIMULAR E PREPARAR
+- Dono: "rode um simulador perfeito… quando eu clicar no botão ele vai comprar todos os buffs, se inscrever se não tiver inscrito e
+  fazer a melhor combinação possível de acordo com o simulador… a gente tem que ficar entre os top 100".
+- Regras medidas em 24 replays de 18/12 (Vozerion, do 1º ao 200º; o caminho de 61 casas é o mesmo em todas as invasões): o boss anda
+  1 casa a cada 1.415 ms (1.887 com o Slow 25 %); magia/runa de ataque a cada 2 s cravados desde a entrada do boss — a 1ª da barra
+  pronta (recarga própria) e ao alcance; o ataque da arma nos segundos ímpares; alcance de Chebyshev (runa de área = qualquer casa da
+  cena, SD/Ethereal Spear 7, Divine Missile 4, Whirlwind/ondas/Rage of the Skies 5, strikes/Groundshaker/Divine Caldera 3, golpe do
+  Cavaleiro 1). Validação: 53 de 108 personagens com os lançamentos exatos, dano total a 0,58 %.
+- `@@INVSIM-PURO` (puro, `testes/invsim.test.js` com fixture anônima de 16 personagens): `invsimJanela`, `invsimBarras` (todas as barras
+  ordenadas de 1–4), `invsimMelhor` (casa × barra), `invsimParty` (casas diferentes, a vocação de mais dano escolhe primeiro).
+- `invPlanoSimulador`: candidatas = magias de ataque que o personagem tem (nível, ML da runa, boss não imune), dano = /spell-numbers ×
+  calibração (dano por lançamento no último replay da conta ÷ número do jogo, sem os buffs daquela janela; sem replay: 1,75/1,48/1,68/1,78,
+  medidos na ShamanBr em 18/12) × Dano +10 % × elemento +25 %; poda em 8 por personagem; 25 casas por alcance. Por cima do modelo do 1º
+  em `invPlanoHoje` (suporte, poção e munição de alvo único continuam). `inv_simulador = false` desliga.
+- Buffs: Slow, Dano +10 % e o +25 % de cada elemento com ≥ 1 % do dano simulado (era só 2 elementos com ≥ 20 %); ~135 mil por janela.
+- `invResumoReplay`: `castsBoss` (lançamentos depois da entrada do boss) e o suporte lançado no mesmo tique não leva mais o dano da runa.
+- Botão ⚔ SIMULAR E PREPARAR A PRÓXIMA JANELA (2 toques, Rotina › Invasão): inscreve se abertas, simula, salva o preset (nunca com
+  janela rodando/preparando), compra os buffs da próxima janela e liga o TOP 100. Tabela "Simulador" na tela (casa, barra, dano previsto).
+- ShamanBr (nível 316, Minotaur Warlord, 19/12): projeção 248 mil por janela × 215 mil do preset antigo no mesmo motor; o 100º fechou
+  com ~214 mil por janela em 12/12 e 18/12.

@@ -142,15 +142,16 @@ t('2.72.0 (revisão) — invProximaIdx pelos horários: a 1ª janela não cancel
     assert.strictEqual(M.invProximaIdx(m, 50), 0); assert.strictEqual(M.invProximaIdx(m, 200), 2, 'meta velho dizia 0'); assert.strictEqual(M.invProximaIdx(m, 1000), null);
     assert.deepStrictEqual(M.invBuffsParaComprar({ buffs: [{ id: 'slow_25', tipo: 'slow' }], ouro: 1e6, reserva: 0 }), []);
 });
-t('2.72.0 — invBuffsParaComprar: Slow, morte, Dano +10 %, físico (30/11); o já comprado e o imune ficam de fora; reserva de ouro', () => {
+t('2.83.0 — invBuffsParaComprar: Slow, Dano +10 %, depois cada elemento usado (maior primeiro); o já comprado e o imune ficam de fora; reserva de ouro', () => {
     const base = { buffs: BUFFS, porElem: ELEM_3011, bossElems: DEF.boss.elements, ouro: 7000000, reserva: 300000 };
-    assert.deepStrictEqual(M.invBuffsParaComprar(base), ['slow_25', 'elem_death_25', 'dano_10', 'elem_physical_25']);
+    assert.deepStrictEqual(M.invBuffsParaComprar(base), ['slow_25', 'dano_10', 'elem_death_25', 'elem_physical_25']);
     assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { comprados: ['slow_25', 'elem_death_25'] })), ['dano_10', 'elem_physical_25']);
-    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { bossElems: [{ type: 'COMBAT_DEATHDAMAGE', percent: 100 }] })), ['slow_25', 'elem_physical_25', 'dano_10'], 'Arachir: imune a morte → o físico vira o principal');
-    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { ouro: 345000 })), ['slow_25', 'elem_death_25'], 'para em 305 mil (reserva 300 mil)');
+    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { bossElems: [{ type: 'COMBAT_DEATHDAMAGE', percent: 100 }] })), ['slow_25', 'dano_10', 'elem_physical_25'], 'Arachir: imune a morte → sem o buff de morte');
+    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { ouro: 345000 })), ['slow_25', 'dano_10'], 'para em 300 mil (reserva 300 mil)');
     assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { ouro: null })), [], 'ouro desconhecido não compra');
-    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { porElem: null })), ['slow_25', 'elem_death_25', 'dano_10', 'elem_physical_25'], 'sem replay: o padrão (morte + físico)');
-    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { porElem: { COMBAT_FIREDAMAGE: 9000, COMBAT_DEATHDAMAGE: 1000 } })), ['slow_25', 'elem_fire_25', 'dano_10'], 'elemento com < 20 % do dano não entra');
+    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { porElem: null })), ['slow_25', 'dano_10', 'elem_death_25', 'elem_physical_25'], 'sem replay: o padrão (morte + físico)');
+    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { porElem: { COMBAT_FIREDAMAGE: 9000, COMBAT_DEATHDAMAGE: 1000 } })), ['slow_25', 'dano_10', 'elem_fire_25', 'elem_death_25'], 'elemento pequeno entra também (≥ 1 %)');
+    assert.deepStrictEqual(M.invBuffsParaComprar(Object.assign({}, base, { porElem: { COMBAT_FIREDAMAGE: 99950, COMBAT_DEATHDAMAGE: 50 } })), ['slow_25', 'dano_10', 'elem_fire_25'], 'elemento com < 1 % do dano não entra');
 });
 t('2.72.0 — invCorte: 339º de 2.216 com 91.712; o 100º com 213.795 → faltam 122.083', () => {
     const linhas = []; for (let i = 1; i <= 200; i++) linhas.push({ pos: i, bossDamage: String(i === 100 ? 213795 : 400000 - i * 1000) });
