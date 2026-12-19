@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVSIM-PURO-INICIO'), fim = src.indexOf('/* @@INVSIM-PURO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVSIM-PURO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimBarras, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, INVSIM_ALCANCE };')();
+const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimBarras, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, invsimAreaDoJogo, invsimOffsets, invsimDir, INVSIM_ALCANCE };')();
 const FX = require('./fixtures/invasao-replays-18-12.json');
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
@@ -71,15 +71,35 @@ t('2.83.3 — invsimParty: busca exata quando a gulosa perde; empate fica com a 
     assert.strictEqual(g.A.pos.x, 1, 'empate: fica a escolha gulosa'); assert.strictEqual(g.B.pos.x, 3);
 });
 
-t('2.83.3 — círculos do jogo: Hell\'s Core (5X5) chega a 4 casas, não a 5; Rage/Wrath (6X6) a 5 na diagonal e 6 no eixo', () => {
-    const c5 = M.invsimForma({ name: "Hell's Core", area: 'AREA_CIRCLE5X5' }), c6 = M.invsimForma({ name: 'Wrath of Nature', area: 'AREA_CIRCLE6X6' });
-    assert.deepStrictEqual(c5, { lim: 19, eixo: 4 }); assert.deepStrictEqual(c6, { lim: 25, eixo: 6 });
-    assert.strictEqual(M.invsimForma({ name: 'avalanche rune', isRune: true, area: 'AREA_CIRCLE3X3' }), null, 'runa mira o boss: sem círculo');
-    const conta = (f) => { let n = 0; for (let dx = -8; dx <= 8; dx++) for (let dy = -8; dy <= 8; dy++) { if (!dx && !dy) continue; if (dx * dx + dy * dy <= f.lim || (dx === 0 && Math.abs(dy) <= f.eixo) || (dy === 0 && Math.abs(dx) <= f.eixo)) n++; } return n; };
-    assert.strictEqual(conta(c5), 60); assert.strictEqual(conta(c6), 84); assert.strictEqual(conta(M.invsimForma({ area: 'AREA_CIRCLE3X3' })), 36, 'as casas do catálogo');
-    const path1 = [{ x: 5, y: 0 }, { x: 4, y: 2 }, { x: 4, y: 1 }];
-    const r = M.invsimJanela({ path: path1, ms: 2000, pos: { x: 0, y: 0 }, kit: [{ nome: 'hc', cd: 2000, alcance: 4, forma: c5, dano: 1 }], ataque: null });
-    assert.strictEqual(r.casts.hc, 1, 'só (4,1) entra: (5,0) e (4,2) ficam fora do círculo 5X5');
+t('2.83.5 — alcance pela matriz do jogo: Hell\'s Core é um losango de 5; onda é um cone a partir da casa à frente; runa pega de longe', () => {
+    // matrizes do catálogo do jogo (CAT.areas, 19/12): 3 = centro atingido
+    const L5 = [[0,0,0,0,0,1,0,0,0,0,0],[0,0,0,0,1,1,1,0,0,0,0],[0,0,0,1,1,1,1,1,0,0,0],[0,0,1,1,1,1,1,1,1,0,0],[0,1,1,1,1,1,1,1,1,1,0],[1,1,1,1,1,3,1,1,1,1,1],[0,1,1,1,1,1,1,1,1,1,0],[0,0,1,1,1,1,1,1,1,0,0],[0,0,0,1,1,1,1,1,0,0,0],[0,0,0,0,1,1,1,0,0,0,0],[0,0,0,0,0,1,0,0,0,0,0]];
+    const W5 = [[1,1,1],[1,1,1],[1,1,1],[0,1,0],[0,3,0]];
+    const areas = { AREA_CIRCLE5X5: { matrix: L5 }, AREA_SQUAREWAVE5: { matrix: W5 } };
+    assert.strictEqual(M.invsimOffsets(L5, 0).length, 61);
+    const hc = M.invsimAreaDoJogo({ name: "Hell's Core", area: 'AREA_CIRCLE5X5' }, areas);
+    assert.strictEqual(hc.alcance, 5);
+    const toca = (k, pos, b) => M.invsimJanela({ path: [b], ms: 1000, pos, kit: [{ nome: 'x', cd: 2000, alcance: k.alcance, areaJogo: k, dano: 1 }] }).casts.x === 1;
+    assert(toca(hc, { x: 0, y: 0 }, { x: 5, y: 0 }), '(5,0) no losango'); assert(toca(hc, { x: 0, y: 0 }, { x: 3, y: 2 }), '(3,2): 3+2 = 5');
+    assert(!toca(hc, { x: 0, y: 0 }, { x: 3, y: 3 }), '(3,3): 6 > 5 fica fora');
+    const ew = M.invsimAreaDoJogo({ name: 'Energy Wave', area: 'AREA_SQUAREWAVE5', needDirection: true }, areas);
+    assert.strictEqual(ew.alcance, 5);
+    assert(toca(ew, { x: 0, y: 0 }, { x: 5, y: 1 }), 'direita: 5 à frente, 1 de lado'); assert(toca(ew, { x: 0, y: 0 }, { x: 0, y: -3 }), 'para cima');
+    assert(!toca(ew, { x: 0, y: 0 }, { x: 2, y: 2 }), 'diagonal 2,2 fora do cone'); assert(!toca(ew, { x: 0, y: 0 }, { x: 6, y: 0 }), '6 à frente: fora');
+    const av = M.invsimAreaDoJogo({ name: 'avalanche rune', area: 'AREA_CIRCLE5X5', isRune: true }, areas);
+    assert(toca(av, { x: 0, y: 0 }, { x: 15, y: 9 }), 'runa de área mira o boss de qualquer casa');
+    assert.strictEqual(M.invsimDir({ x: 0, y: 0 }, { x: 2, y: -2 }), 1, '|dx| ≥ |dy| → para o lado');
+    assert.strictEqual(M.invsimAlcance({ name: 'Brutal Strike', range: 1 }, 'KNIGHT', 7), 1, 'o range do catálogo vale');
+});
+
+t('2.83.5 — recarga de grupo: ultimate de foco segura o tique seguinte (4 s) e trava as outras do foco por 40 s', () => {
+    const path = Array.from({ length: 30 }, () => ({ x: 1, y: 0 }));
+    const kit = [{ nome: 'HC', cd: 40000, gcd: 4000, g2: 'focus', cd2: 40000, alcance: 3, dano: 10 },
+                 { nome: 'RS', cd: 40000, gcd: 4000, g2: 'focus', cd2: 40000, alcance: 3, dano: 10 },
+                 { nome: 'SD', cd: 2000, alcance: 7, dano: 1 }];
+    const r = M.invsimJanela({ path, ms: 2000, pos: { x: 0, y: 0 }, kit });
+    // 60 s: HC em 0 e 40 s (RS travada pelo foco); SD nos outros tiques, menos os 2 que o HC segura
+    assert.strictEqual(r.casts.HC, 2); assert.strictEqual(r.casts.RS || 0, 0); assert.strictEqual(r.casts.SD, 30 - 2 - 2);
 });
 
 t('2.83.4 — invsimComparar: real × previsto por personagem; sem projeção = null', () => {

@@ -8427,3 +8427,17 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
 - Antes de cada janela (TOP 100, estado inscrito) o helper guarda a projeção do simulador em `inv_proj` (`data|idx` → total e por
   vocação). Ao ler o replay da conta, `invsimComparar` (puro, testado) dá o real/previsto: uma linha no Log por janela e um quadro
   na tela, abaixo da tabela Simulador (verde dentro de ±10 %). O mesmo replay já recalibra o simulador para as janelas seguintes.
+
+## 2.83.5 (19/12) — alcance e recarga de grupo como o motor do jogo; correções da revisão da Invasão
+- **Alcance exato** (função `lA` do motor do jogo, chunk 9547): magia com área → as casas da matriz do catálogo (`CAT.areas`), giradas
+  para o lado do boss (|dx| ≥ |dy| → direita/esquerda, senão baixo/cima) e ancoradas no boss (runa), uma casa à frente
+  (`needDirection`: ondas, beams, Front Sweep) ou no personagem. Sem área: Chebyshev ≤ `range` do catálogo (Brutal Strike 1,
+  Divine Missile 4, Ultimate Strikes 3) ou o alcance da runa (7). Corrige a 2.83.3: o CIRCLE5X5 é um losango |dx|+|dy| ≤ 5.
+- **Recarga de grupo**: Hell's Core, Rage of the Skies, Eternal Winter e Wrath of Nature têm `groupCooldownMs` 4 s (seguram o tique
+  seguinte) e dividem o grupo secundário `focus` (40 s): lançar uma trava as outras. Strikes fortes `special` 8 s, Ultimate Strikes 30 s.
+- Validação nos 24 replays de 18/12 (108 personagens): lançamentos idênticos 86 → 98; erro de dano 0,49 % → 0,15 %.
+  ShamanBr: os magos trocam Hell's Core/Rage e Eternal/Wrath (que se travavam) por onda + Ultimate Strike; projeção 248 → 241 mil.
+- Revisão do código (2.80–2.83.4): o replay de ontem não calibra mais a invasão de hoje; real × previsto lê a janela mais RECENTE
+  da conta (antes, só a melhor do dia); leitura que falha não apaga o replay bom; chave do cache sem `ts` (não refaz a simulação a
+  cada releitura de danos); barra vazia do simulador não apaga as magias do preset; `INV.sim` velho não decide buffs; elemento do
+  ataque da arma pelo replay (varinha = energia); compra de buffs pelo `prox` do agente e relendo o estado antes de comprar.

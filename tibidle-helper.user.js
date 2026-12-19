@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.83.4
+// @version      2.83.5
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.83.4';
+    const VERSAO = '2.83.5';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -18816,7 +18816,7 @@
     /* resumo de um replay (invasion_watch_data): dano no boss e lançamentos por personagem e por magia, posições, janela do boss */
     function invResumoReplay(d) {
         const ev = (d && Array.isArray(d.eventos)) ? d.eventos : [];
-        const r = { jogador: d && d.jogador, dur: d && d.duracaoMs, pos: {}, casts: {}, boss: {}, mob: {}, porSkill: {}, bossIni: null, bossFim: null, msBoss: null, pocoes: {}, totalBoss: 0, porElem: {}, castsBoss: {} };
+        const r = { jogador: d && d.jogador, dur: d && d.duracaoMs, pos: {}, casts: {}, boss: {}, mob: {}, porSkill: {}, bossIni: null, bossFim: null, msBoss: null, pocoes: {}, totalBoss: 0, porElem: {}, castsBoss: {}, elemAtaque: {} };
         for (const e of ((d && Array.isArray(d.elenco)) ? d.elenco : [])) if (e && e.vocation && e.pos) r.pos[e.vocation] = { x: e.pos.x, y: e.pos.y };
         const ult = {};
         for (const e of ev) {
@@ -18826,7 +18826,7 @@
             else if (e.kind === 'boss') { if (Number(e.msPorCelula) > 0) r.msBoss = Number(e.msPorCelula); if (r.bossIni == null) r.bossIni = e.t; }
             else if (e.kind === 'dano' && e.ator) {
                 const v = Number(e.valor) || 0;
-                if (e.noBoss) { r.boss[e.ator] = (r.boss[e.ator] || 0) + v; r.totalBoss += v; r.bossFim = e.t; { const el = (e.elemento || 'COMBAT_PHYSICALDAMAGE'); r.porElem[el] = (r.porElem[el] || 0) + v; } const k = e.ator + '|' + (ult[e.ator] || 'Ataque'); r.porSkill[k] = (r.porSkill[k] || 0) + v; }
+                if (e.noBoss) { r.boss[e.ator] = (r.boss[e.ator] || 0) + v; r.totalBoss += v; r.bossFim = e.t; { const el = (e.elemento || 'COMBAT_PHYSICALDAMAGE'); r.porElem[el] = (r.porElem[el] || 0) + v; if ((ult[e.ator] || 'Ataque') === 'Ataque') r.elemAtaque[e.ator] = el; /* 2.83.5 — varinha/cajado não é físico */ } const k = e.ator + '|' + (ult[e.ator] || 'Ataque'); r.porSkill[k] = (r.porSkill[k] || 0) + v; }
                 else r.mob[e.ator] = (r.mob[e.ator] || 0) + v;
             }
         }
@@ -18980,6 +18980,7 @@
      * golpe do Cavaleiro = 1) */
     function invsimAlcance(m, voc, rangeRuna) {
         const nome = m && m.name;
+        if (m && !m.area && Number(m.range) > 0) return Number(m.range); // 2.83.5 — o range do catálogo (o jogo usa este)
         if (nome && INVSIM_ALCANCE[nome] != null) return INVSIM_ALCANCE[nome];
         if (m && m.isRune) return (Number(m.areaCells) > 1 || /AREA/.test(String(m.area || ''))) ? 99 : (Number(rangeRuna) || 7);
         if (/ Strike$/.test(String(nome || ''))) return 3;
@@ -18995,7 +18996,42 @@
         if (!m || m.isRune) return null;
         return INVSIM_CIRCULOS[String(m.area || '')] || null;
     }
+    /* 2.83.5 — O ALCANCE DO PRÓPRIO JOGO (função lA do motor, chunk 9547, lida em 19/12): magia com área → as casas da matriz
+     * (CAT.areas) giradas para o lado do alvo (dir: |dx| ≥ |dy| → 1 direita / 3 esquerda; senão 2 baixo / 0 cima) e ancoradas
+     * no alvo (runa), uma casa à frente (needDirection: ondas, beams, Front Sweep) ou no personagem; o boss tem de estar numa delas.
+     * Sem área: Chebyshev ≤ range (ou o alcance padrão da runa, 7). */
+    const INVSIM_PASSO = { 0: [0, -1], 1: [1, 0], 2: [0, 1], 3: [-1, 0] };
+    function invsimDir(de, alvo) {
+        const dx = alvo.x - de.x, dy = alvo.y - de.y;
+        if (dx === 0 && dy === 0) return 2;
+        return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+    }
+    function invsimOffsets(matriz, dir) { // = eq() do jogo: centro = casa 2 ou 3 (senão a última linha, coluna do meio); entram as casas 1 e 3
+        let cx = 0, cy = 0, achou = false;
+        matriz.forEach((lin, y) => lin.forEach((v, x) => { if (v === 2 || v === 3) { cx = x; cy = y; achou = true; } }));
+        if (!achou) { cy = matriz.length - 1; cx = Math.floor(((matriz[0] || []).length || 1) / 2); }
+        const out = [];
+        matriz.forEach((lin, y) => lin.forEach((v, x) => {
+            if (v !== 1 && v !== 3) return;
+            const i = x - cx, u = y - cy;
+            const r = dir === 1 ? [-u, i] : dir === 2 ? [-i, -u] : dir === 3 ? [u, -i] : [i, u];
+            out.push([r[0] + 0, r[1] + 0]);
+        }));
+        return out;
+    }
+    function invsimAreaDoJogo(m, areas) {
+        const a = m && m.area && areas && areas[m.area];
+        if (!a || !Array.isArray(a.matrix)) return null;
+        const offs = {}; let alc = 0;
+        for (const d of [0, 1, 2, 3]) { const l = invsimOffsets(a.matrix, d); offs[d] = new Set(l.map(([x, y]) => x + ',' + y)); for (const [x, y] of l) alc = Math.max(alc, Math.abs(x), Math.abs(y)); }
+        return { runa: !!m.isRune, dirigida: !!m.needDirection, offs, alcance: m.isRune ? 99 : alc + (m.needDirection ? 1 : 0) };
+    }
     const invsimAoAlcance = (k, pos, b) => {
+        if (k.areaJogo) {
+            const A = k.areaJogo, d = invsimDir(pos, b), p = INVSIM_PASSO[d];
+            const o = A.runa ? b : A.dirigida ? { x: pos.x + p[0], y: pos.y + p[1] } : pos;
+            return A.offs[d].has((b.x - o.x) + ',' + (b.y - o.y));
+        }
         if (k.forma) { const dx = Math.abs(pos.x - b.x), dy = Math.abs(pos.y - b.y); return dx * dx + dy * dy <= k.forma.lim || (dx === 0 && dy <= k.forma.eixo) || (dy === 0 && dx <= k.forma.eixo); }
         return invsimCheb(pos, b) <= k.alcance;
     };
@@ -19003,16 +19039,21 @@
      * → { dano, casts {nome: n}, porSkill {nome: dano} }. O boss sai do caminho em t0 + path.length × ms. */
     function invsimJanela(o) {
         const path = o.path || [], ms = Number(o.ms) || 1887, fim = path.length * ms, kit = (o.kit || []).filter(k => k && k.nome);
-        const pronto = kit.map(() => 0), casts = {}, porSkill = {};
-        let dano = 0;
+        const pronto = kit.map(() => 0), casts = {}, porSkill = {}, grupo2 = {};
+        let dano = 0, livre = 0; // 2.83.5 — livre: a recarga de grupo (groupCooldownMs: 4 s nas ultimates de foco) segura o próximo tique
+        // grupo2: a recarga do grupo secundário do jogo (focus 40 s: Hell's Core, Rage of the Skies, Eternal Winter e Wrath of Nature
+        // dividem a mesma; special 8 s: os strikes fortes; ultimatestrikes 30 s; greatbeams 6 s) — uma lançada trava as outras do grupo
         const casa = (t) => path[Math.min(path.length - 1, Math.floor(t / ms))];
         for (let t = 0; t < fim; t += 1000) {
             const b = casa(t), d = invsimCheb(o.pos, b);
             if (t % INVSIM_GRUPO_MS === 0) {
                 for (let i = 0; i < kit.length; i++) {
                     const k = kit[i];
-                    if (t < pronto[i] || !invsimAoAlcance(k, o.pos, b)) continue;
+                    if (t < livre) break;
+                    if (t < pronto[i] || (k.g2 && t < (grupo2[k.g2] || 0)) || !invsimAoAlcance(k, o.pos, b)) continue;
                     pronto[i] = t + Math.max(INVSIM_GRUPO_MS, Number(k.cd) || 0);
+                    livre = t + Math.max(INVSIM_GRUPO_MS, Number(k.gcd) || 0);
+                    if (k.g2) grupo2[k.g2] = t + (Number(k.cd2) || 0);
                     casts[k.nome] = (casts[k.nome] || 0) + 1; porSkill[k.nome] = (porSkill[k.nome] || 0) + k.dano; dano += k.dano;
                     break;
                 }
@@ -19788,7 +19829,7 @@
             for (const [k, n] of Object.entries(meu.castsBoss)) {
                 if (!k.startsWith(v + '|') || !(n > 0)) continue;
                 const nome = k.slice(v.length + 1), dano = Number(meu.porSkill[k]) || 0;
-                if (nome === 'Ataque') { const f = fator('COMBAT_PHYSICALDAMAGE'); if (dano > 0 && f > 0) ataque = dano / n / f; continue; }
+                if (nome === 'Ataque') { const f = fator((meu.elemAtaque && meu.elemAtaque[v]) || 'COMBAT_PHYSICALDAMAGE'); if (dano > 0 && f > 0) ataque = dano / n / f; continue; }
                 const x = danos[nome]; if (!x || !(dano > 0)) continue;
                 const ref = (x.min + x.max) / 2; if (!(ref > 0)) continue;
                 const f = fator(x.combatType); if (!(f > 0)) continue;
@@ -19807,11 +19848,15 @@
         const resist = (ct) => { const e = elems.find(x => x && x.type === (ct || 'COMBAT_PHYSICALDAMAGE')); return e ? Number(e.percent) || 0 : 0; };
         const casas = (def.partyPositions || []).filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y));
         const rangeRuna = Number(d.rangePadraoRuna) > 0 ? Number(d.rangePadraoRuna) : INV_ALCANCE_RUNA;
-        const chave = JSON.stringify([def.invasionId, lvl, ms, casas.length, INV_VOCS.map(v => JSON.stringify(danosConhecidos(v, null, true))), INV.meu ? INV.meu.totalBoss : 0]);
+        /* 2.83.5 — o replay da conta só calibra a invasão do MESMO dia (o de ontem é outro boss e outros buffs) */
+        const meuHoje = INV.meu && INV.meu.date === d.date ? INV.meu : null;
+        /* chave do cache: os números arredondados a ~5 % (sem ts/fonte, que mudam a cada releitura e refaziam a simulação inteira) */
+        const assin = (v) => Object.entries(danosConhecidos(v, null, true)).map(([n, x]) => n + ':' + Math.round(Math.log(Math.max(1, (x.min + x.max) / 2)) * 20)).sort().join(',');
+        const chave = JSON.stringify([def.invasionId, d.date, lvl, ms, casas.length, INV_VOCS.map(assin), meuHoje ? meuHoje.totalBoss + '|' + meuHoje.janela : 0]);
         if (INV.sim && INV.sim.chave === chave) return INV.sim;
         const porVoc = {}, info = {};
         /* os buffs que estavam na janela do replay da conta (para tirar da calibração) */
-        const idsRep = (INV.meu && INV.meu.janela != null && d.buffsPorJanela && d.buffsPorJanela[INV.meu.janela]) || [];
+        const idsRep = (meuHoje && meuHoje.janela != null && d.buffsPorJanela && d.buffsPorJanela[meuHoje.janela]) || [];
         const bRep = (d.buffs || []).filter(b => b && idsRep.includes(b.id));
         /* ×(1 − resistência do boss): o replay é do mesmo boss (mesmo dia), e o dano previsto já aplica a resistência */
         const fatorRep = (ct) => (1 - resist(ct) / 100) * bRep.reduce((f, b) => f * (b.tipo === 'dano' ? (Number(b.fator) || 1.1) : (b.tipo === 'dano_elemental' && invElemCurto(ct) === String(b.elemento || '').toLowerCase()) ? (Number(b.fator) || 1.25) : 1), 1);
@@ -19819,7 +19864,7 @@
         for (const v of INV_VOCS) {
             const danos0 = danosConhecidos(v, null, true), danos = {};
             for (const [n, x] of Object.entries(danos0 || {})) danos[n] = Object.assign({}, x, { combatType: (porNomeMag[n] || {}).combatType || 'COMBAT_PHYSICALDAMAGE' });
-            const ml = mlAtual(v), cal = invsimCalibracao(INV.meu, v, danos, fatorRep);
+            const ml = mlAtual(v), cal = invsimCalibracao(meuHoje, v, danos, fatorRep);
             const cands = [];
             for (const m of magiasDaVocacao(v)) {
                 if (!m || m.group !== 'attack' || m.available === false || Number(m.level || 0) > lvl) continue;
@@ -19830,8 +19875,8 @@
                 const r = resist(m.combatType); if (r >= 100) continue;
                 const dano = (x.min + x.max) / 2 * cal.k * (1 - r / 100) * 1.1 * 1.25; // Dano +10 % e o buff do elemento (compramos os que a barra usa)
                 if (!(dano > 0)) continue;
-                const forma = invsimForma(m);
-                cands.push({ nome: m.name, cd: Number(m.cooldownMs) || 2000, alcance: forma ? forma.eixo : invsimAlcance(m, v, rangeRuna), forma, dano, elem: m.combatType || 'COMBAT_PHYSICALDAMAGE', area: casasDaMagia(m) > 1 });
+                const areaJogo = invsimAreaDoJogo(m, CAT.areas), forma = areaJogo ? null : invsimForma(m); // 2.83.5 — a matriz do jogo; o círculo aproximado só sem catálogo de áreas
+                cands.push({ nome: m.name, cd: Number(m.cooldownMs) || 2000, gcd: Number(m.groupCooldownMs) || 2000, g2: m.secondaryGroup || null, cd2: Number(m.secondaryGroupCooldownMs) || 0, alcance: areaJogo ? areaJogo.alcance : forma ? forma.eixo : invsimAlcance(m, v, rangeRuna), forma, areaJogo, dano, elem: m.combatType || 'COMBAT_PHYSICALDAMAGE', area: casasDaMagia(m) > 1 });
             }
             /* poda: as 8 de mais dano por lançamento, garantindo a melhor de cada alcance (a de longe abre a janela, a de perto fecha) */
             cands.sort((a, b) => b.dano - a.dano);
@@ -19841,14 +19886,16 @@
             /* ataque básico: medido no replay da conta; senão ≈ fator × uma magia do personagem; magos sem replay = 0 (a varinha quase não conta) */
             let atq = cal.ataque;
             if (atq == null && INVSIM_ATAQUE_PADRAO[v]) { const [n, f] = INVSIM_ATAQUE_PADRAO[v], x = danos[n]; atq = x ? (x.min + x.max) / 2 * cal.k * f : 0; }
-            if (atq != null) atq = atq * (1 - resist('COMBAT_PHYSICALDAMAGE') / 100) * 1.1 * 1.25;
-            const ataque = atq > 0 ? { alcance: v === 'KNIGHT' ? 1 : 7, dano: atq } : null;
+            const elemAtq = (meuHoje && meuHoje.elemAtaque && meuHoje.elemAtaque[v]) || 'COMBAT_PHYSICALDAMAGE';
+            if (atq != null) atq = atq * (1 - resist(elemAtq) / 100) * 1.1 * 1.25;
+            const ataque = atq > 0 ? { alcance: v === 'KNIGHT' ? 1 : 7, dano: atq, elem: elemAtq } : null;
             /* casas: as que mais tempo veem o boss em cada alcance usado */
             const sel = new Map();
             for (const al of [...new Set(esc.map(c => c.alcance).concat(ataque ? [ataque.alcance] : []))]) {
                 invCobertura(def, Math.min(al, 30), ms).sort((a, b) => b.ms - a.ms || a.dist - b.dist).slice(0, INVSIM_CASAS_POR_ALCANCE).forEach(c => sel.set(c.x + ',' + c.y, { x: c.x, y: c.y }));
             }
             porVoc[v] = invsimMelhor({ path: def.path, ms, casas: [...sel.values()], cands: esc, ataque, top: 12 });
+            if (porVoc[v] && ataque) porVoc[v].elemAtaque = ataque.elem;
             info[v] = { k: cal.k, medido: cal.medido, ataque: ataque ? Math.round(ataque.dano) : 0, cands: esc.map(c => c.nome) };
         }
         const party = invsimParty(porVoc);
@@ -19858,10 +19905,10 @@
             const e = party[v]; if (!e) continue;
             total += e.dano;
             for (const k of e.kit) porElem[k.elem] = (porElem[k.elem] || 0) + (e.porSkill[k.nome] || 0);
-            if (e.porSkill.Ataque) porElem.COMBAT_PHYSICALDAMAGE = (porElem.COMBAT_PHYSICALDAMAGE || 0) + e.porSkill.Ataque;
+            if (e.porSkill.Ataque) { const ea = (porVoc[v] && porVoc[v].elemAtaque) || 'COMBAT_PHYSICALDAMAGE'; porElem[ea] = (porElem[ea] || 0) + e.porSkill.Ataque; }
             plano[v] = { ataques: e.kit.map(k => k.area ? { skill: k.nome, minCreatures: 1 } : { skill: k.nome }), pos: { x: e.pos.x, y: e.pos.y }, dano: Math.round(e.dano), casts: e.casts };
         }
-        INV.sim = { chave, plano, porElem, total: Math.round(total), ms, info, t: Date.now() };
+        INV.sim = { chave, invasionId: def.invasionId, date: d.date, plano, porElem, total: Math.round(total), ms, info, t: Date.now() };
         return INV.sim;
     }
     function invPlanoHoje() {
@@ -19916,7 +19963,9 @@
         /* 2.83.0 — o simulador por cima de tudo: ataques e casas que dão mais dano no boss com os números desta conta */
         let sim = null;
         if (ler('inv_simulador', true) !== false) { try { sim = invPlanoSimulador(d); } catch (e) { falhou('invasão (simulador)', e); } }
-        if (sim) for (const v of INV_VOCS) if (sim.plano[v] && planoFinal[v]) planoFinal[v] = Object.assign({}, planoFinal[v], { ataques: sim.plano[v].ataques, pos: Object.assign({}, sim.plano[v].pos, { sim: true }), danoSim: sim.plano[v].dano });
+        if (!sim) INV.sim = null; // 2.83.5 — sem simulação agora, nada do plano velho (buffs, projeção) fica valendo
+        /* 2.83.5 — só com barra: sem números da vocação o simulador devolve barra vazia, e o preset ficaria sem magias */
+        if (sim) for (const v of INV_VOCS) if (sim.plano[v] && planoFinal[v] && (sim.plano[v].ataques || []).length) planoFinal[v] = Object.assign({}, planoFinal[v], { ataques: sim.plano[v].ataques, pos: Object.assign({}, sim.plano[v].pos, { sim: true }), danoSim: sim.plano[v].dano });
         /* v2.72.0 — munição de alvo único no Paladino (o preset com ammo null usava a de área da caçada: ~310 por tiro × ~1.000) */
         { const mp = ((d.preset && d.preset.membros) || []).find(x => x && x.vocation === 'PALADIN'); const arma = mp && mp.equipamento && mp.equipamento.weapon && (mp.equipamento.weapon.name || mp.equipamento.weapon.nome);
           const am = invMunicaoAlvo(arma, lvl); if (am && planoFinal.PALADIN) planoFinal.PALADIN = Object.assign({}, planoFinal.PALADIN, { ammo: am }); }
@@ -19981,20 +20030,26 @@
             if (!top) throw new Error('ranking de hoje vazio');
             INV.rankTopo = { nome: top.name, dano: Number(top.bossDamage) || 0, participantes: rk.linhas.length };
             INV.corte = Object.assign(invCorte(rk), { t: Date.now(), date }); // v2.72.0 — vigia do corte (100º)
-            const lerUm = async (accountId, nome) => {
+            const lerUm = async (accountId, nome, recente) => {
                 const w = await invPedirResposta('invasion_windows', { accountId, date }, 'invasion_windows_data', 8000, x => x.accountId === accountId);
-                const j = w && Array.isArray(w.janelas) ? w.janelas.filter(x => x && x.rodou && x.windowId).sort((a, b) => (Number(b.bossDamage) || 0) - (Number(a.bossDamage) || 0))[0] : null;
+                /* 2.83.5 — o 1º: a melhor janela (modelo); a conta: a mais RECENTE (real × previsto e calibração de cada janela) */
+                const ord = recente ? (a, b) => (Number(b.idx) || 0) - (Number(a.idx) || 0) : (a, b) => (Number(b.bossDamage) || 0) - (Number(a.bossDamage) || 0);
+                const j = w && Array.isArray(w.janelas) ? w.janelas.filter(x => x && x.rodou && x.windowId).sort(ord)[0] : null;
                 if (!j) return null;
                 const r = await invPedirResposta('invasion_watch', { windowId: j.windowId, sinceMs: 0, accountId }, 'invasion_watch_data', 20000, x => x.windowId === j.windowId);
-                return r ? Object.assign(invResumoReplay(r), { nome, janela: j.idx, bossDamageJanela: Number(j.bossDamage) || 0 }) : null;
+                return r ? Object.assign(invResumoReplay(r), { nome, date, janela: j.idx, bossDamageJanela: Number(j.bossDamage) || 0 }) : null;
             };
             INV.topo = await lerUm(top.accountId, top.name);
             const minhaId = (rk.minha && rk.minha.accountId) || (CONTA && CONTA.id) || null; // v2.72.0 — o ranking diz quem sou eu
-            INV.meu = minhaId ? await lerUm(minhaId, (rk.minha && rk.minha.name) || (CONTA && CONTA.nome)) : null;
+            let meu = null;
+            try { meu = minhaId ? await lerUm(minhaId, (rk.minha && rk.minha.name) || (CONTA && CONTA.nome), true) : null; } catch (e) { meu = null; }
+            /* 2.83.5 — uma leitura que falhou não apaga o replay bom do mesmo dia (senão a calibração caía e o preset mudava à toa) */
+            if (meu) INV.meu = meu; else if (INV.meu && INV.meu.date !== date) INV.meu = null;
+            if (INV.comparado && INV.comparado.date !== date) INV.comparado = null;
             if (INV.meu && INV.meu.porElem && Object.keys(INV.meu.porElem).length) guardar('inv_por_elem', INV.meu.porElem); // elementos dos buffs
             if (INV.meu && INV.meu.janela != null) { // 2.83.4 — real × previsto, uma vez por janela
                 const ch = date + '|' + INV.meu.janela, cmp = invsimComparar((ler('inv_proj', {}) || {})[ch], INV.meu);
-                INV.comparado = cmp ? Object.assign(cmp, { janela: INV.meu.janela }) : null;
+                INV.comparado = cmp ? Object.assign(cmp, { janela: INV.meu.janela, date }) : null;
                 if (cmp && INV.comparadoChave !== ch) {
                     INV.comparadoChave = ch;
                     log(`invasão (simulador): janela ${INV.meu.janela + 1} — real ${pgInt(cmp.real)} × previsto ${pgInt(cmp.prev)} (${pgDec(cmp.razao * 100, 0)} %) · ` +
@@ -20072,28 +20127,31 @@
                 } else invPasso('preset', (igual ? 'no jogo = plano' : 'diferente do plano — salvo fora de janela') + (pal ? ' · Paladino com ' + pal : ''), igual ? 'ok' : 'info');
             }
             /* 3 — buffs da próxima janela */
-            if (est === 'inscrito' && prox != null && INV.sim && INV.sim.plano) { // 2.83.4 — a projeção desta janela, para o real × previsto
+            const simOk = INV.sim && INV.sim.plano && INV.sim.date === h.date && INV.sim.invasionId === (h.def && h.def.invasionId);
+            if (est === 'inscrito' && prox != null && simOk) { // 2.83.4 — a projeção desta janela, para o real × previsto
                 const pj = ler('inv_proj', {}) || {}; for (const k of Object.keys(pj)) if (!k.startsWith(h.date + '|')) delete pj[k];
                 const v = {}; for (const x of INV_VOCS) if (INV.sim.plano[x]) v[x] = INV.sim.plano[x].dano;
                 pj[h.date + '|' + prox] = { total: INV.sim.total, v, t: Date.now() }; guardar('inv_proj', pj);
             }
-            if (est === 'inscrito' && prox != null && m && (!m.date || m.date === h.date)) await invComprarBuffs(m, h);
+            if (est === 'inscrito' && prox != null && m && (!m.date || m.date === h.date)) await invComprarBuffs(m, h, prox, simOk);
             else if (est === 'rodando' || est === 'preparando') invPasso('buffs', 'janela em curso — compro os da próxima quando ela acabar', 'info');
         } catch (e) { falhou('invasão (top 100)', e); }
         finally { INV.agindo = false; if (ABA === 'progresso') renderizar(); }
     }
-    async function invComprarBuffs(m, h) {
-        const idx = String(m.proximaIdx), chave = h.date + '|' + idx, jan = 'janela ' + (Number(idx) + 1);
+    async function invComprarBuffs(m, h, prox, simOk) {
+        const idx = String(prox != null ? prox : m.proximaIdx), chave = h.date + '|' + idx, jan = 'janela ' + (Number(idx) + 1);
         const comprados = () => ((INV.hoje && INV.hoje.buffsPorJanela && INV.hoje.buffsPorJanela[idx]) || []);
         const nomes = (lst) => lst.map(id => ((h.buffs || []).find(b => b.id === id) || { nome: id }).nome).join(', ');
-        const sim = INV.sim && INV.sim.porElem && Object.keys(INV.sim.porElem).length ? INV.sim.porElem : null; // 2.83.0 — a barra simulada manda
-        const porElem = sim || ((INV.meu && INV.meu.porElem && Object.keys(INV.meu.porElem).length) ? INV.meu.porElem : ler('inv_por_elem', null));
+        const sim = simOk && INV.sim.porElem && Object.keys(INV.sim.porElem).length ? INV.sim.porElem : null; // 2.83.0 — a barra simulada manda
+        const porElem = sim || ((INV.meu && INV.meu.date === h.date && INV.meu.porElem && Object.keys(INV.meu.porElem).length) ? INV.meu.porElem : ler('inv_por_elem', null));
         const ouro = ouroAtual();
         const ids = invBuffsParaComprar({ buffs: h.buffs, comprados: comprados(), porElem, bossElems: h.def && h.def.boss && h.def.boss.elements, ouro: ouro > 0 ? ouro : null, reserva: INV_RESERVA_OURO });
         if (!ids.length) { invPasso('buffs', comprados().length ? jan + ': ' + nomes(comprados()) : jan + ': nada comprado (ouro ' + pgInt(ouro) + ', reserva ' + pgInt(INV_RESERVA_OURO) + ')', comprados().length ? 'ok' : 'erro'); return; }
         const tent = ler('inv_buff_tent', {}) || {};
         if ((tent[chave] || 0) >= 2) { invPasso('buffs', jan + ': o jogo não confirmou ' + nomes(ids) + ' (2 tentativas) — não tento mais nesta janela', 'erro'); return; }
         for (const k of Object.keys(tent)) if (!k.startsWith(h.date + '|')) delete tent[k];
+        /* 2.83.5 — o passo 4 pode ter levado até ~1 min: se a janela já começou a preparar, não compro (iria para a seguinte) */
+        if (invEstadoJanelas(INV.meta, Date.now()) !== 'inscrito' || invProximaIdx(INV.meta, Date.now()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — compro na próxima passada', 'info'); return; }
         tent[chave] = (tent[chave] || 0) + 1; guardar('inv_buff_tent', tent);
         for (const id of ids) { enviarWS({ type: 'invasion_buff_buy', data: { buffId: id, requestId: mkRid() } }); await dorme(900); }
         const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150);
@@ -20109,7 +20167,7 @@
      * O resto da tela é só leitura: o que cada agente fez, a situação no ranking e o plano por personagem. */
     function pgTelaInvasao() {
         const d = INV.hoje, on = invLigado(), agora = Date.now();
-        const ajuda = `<details class="pg-aj" data-k="pg-inv-aj"><summary>? como funciona</summary><div>Só os ${INV_TOP} primeiros do dia ganham prêmio, e o que pontua é o dano NO BOSS. Ligado, o helper faz sozinho, a cada minuto: <b>1 inscrição</b> (grátis) quando abre; <b>2 preset</b> da party — o do <b>simulador</b> (2.83.0): para cada personagem, todas as barras de 1 a 4 magias que ele tem, em todas as ordens, nas casas que mais veem o boss, lançamento a lançamento como o jogo faz (a cada 2 s a 1ª magia pronta e ao alcance; o ataque da arma nos segundos ímpares; regras medidas em 24 replays, erro de 0,6 % no dano), com o dano desta conta calibrado pelo seu último replay; e munição de ALVO ÚNICO no Paladino; <b>3 buffs</b> antes de cada janela — Slow 25 %, Dano +10 % e o +25 % de cada elemento que a barra usa (o que ninguém usa não entra), nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}; ~135 mil de ouro por janela, nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}; <b>4 corte</b> — depois de cada janela lê o ranking e mostra a posição e quanto falta para o ${INV_TOP}º. Precisa da página do jogo aberta. Desligado, nada é enviado.</div></details>`;
+        const ajuda = `<details class="pg-aj" data-k="pg-inv-aj"><summary>? como funciona</summary><div>Só os ${INV_TOP} primeiros do dia ganham prêmio, e o que pontua é o dano NO BOSS. Ligado, o helper faz sozinho, a cada minuto: <b>1 inscrição</b> (grátis) quando abre; <b>2 preset</b> da party — o do <b>simulador</b> (2.83.0): para cada personagem, todas as barras de 1 a 4 magias que ele tem, em todas as ordens, nas casas que mais veem o boss, lançamento a lançamento como o jogo faz (a cada 2 s a 1ª magia pronta e ao alcance; o ataque da arma nos segundos ímpares; regras medidas em 24 replays, erro de 0,6 % no dano), com o dano desta conta calibrado pelo seu último replay; e munição de ALVO ÚNICO no Paladino; <b>3 buffs</b> antes de cada janela — Slow 25 %, Dano +10 % e o +25 % de cada elemento que a barra usa (o que ninguém usa não entra); ~135 mil de ouro por janela, nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}; <b>4 corte</b> — depois de cada janela lê o ranking e mostra a posição e quanto falta para o ${INV_TOP}º. Precisa da página do jogo aberta. Desligado, nada é enviado.</div></details>`;
         const conf = INV.conf > agora;
         const bt = `<button type="button" class="tb-bt ${on ? '' : 'pri'}" id="pg-inv-top" style="flex:1">${on ? '■ TOP 100 LIGADO — tocar para desligar' : conf ? 'confirmar: ligar e comprar buffs (~135 mil/janela)?' : '▶ LIGAR TOP 100 AUTOMÁTICO'}</button>`;
         let h = `<div class="pg-form">${bt}</div>`;
@@ -20136,7 +20194,7 @@
             h += `<div class="pg-tit">Simulador <span class="pg-mut pg-peq">(boss a ${pgDec(S.ms / 1000, 2)} s por casa com o Slow; buffs de dano e elemento incluídos)</span></div><table><tr><th></th><th>casa</th><th>barra (1ª pronta e ao alcance)</th><th>no boss</th></tr>` +
                 INV_VOCS.map(v => { const p = S.plano[v], i = S.info[v] || {}; return p ? `<tr><td>${VOC_ROTULO[v]}</td><td>${p.pos.x},${p.pos.y}</td><td class="pg-peq">${p.ataques.map(a => escHtml(a.skill)).join(' › ')}${i.ataque ? ' <span class="pg-mut">+ ataque ' + pgInt(i.ataque) + '</span>' : ''} <span class="pg-mut">(×${pgDec(i.k, 2)}${i.medido ? ' medido' : ''})</span></td><td>${pgInt(p.dano)}</td></tr>` : ''; }).join('') +
                 `<tr><td><b>total</b></td><td></td><td class="pg-peq pg-mut">por janela${c2 && c2.corte ? ' · o ' + INV_TOP + 'º tem ' + pgInt(c2.corte) + ' no dia' : ''}</td><td><b>${pgInt(S.total)}</b></td></tr></table>`;
-            const C = INV.comparado;
+            const C = INV.comparado && INV.comparado.date === d.date ? INV.comparado : null;
             if (C) {
                 h += `<div class="${Math.abs(C.razao - 1) <= 0.1 ? 'pg-cx' : 'pg-atencao'} pg-peq"><b>janela ${C.janela + 1}: real ${pgInt(C.real)} × previsto ${pgInt(C.prev)} (${pgDec(C.razao * 100, 0)} %)</b> · ` +
                     INV_VOCS.filter(v => C.porVoc[v]).map(v => `${VOC_ROTULO[v]} ${pgInt(C.porVoc[v].real)}/${pgInt(C.porVoc[v].prev)}`).join(' · ') + `<br><span class="pg-mut">o dano desta janela já recalibra o simulador para as próximas</span></div>`;
