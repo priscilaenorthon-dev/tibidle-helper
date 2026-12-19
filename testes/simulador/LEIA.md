@@ -22,7 +22,7 @@ node testes/simulador/cacada.js --conta shamanbr --cacada 255 --lure 1 --horas 0
 
 ## Qualquer conta: o relatório do helper (18/12, 2.81.0)
 
-Na aba **Status** do helper, o botão **RELATÓRIO P/ SIMULADOR** baixa `tibidle-sim-<conta>-AAAA-MM-DD-HHMM.json`. Gere caçando, para o arquivo levar a ficha do frame e os últimos 3 min. O arquivo traz:
+Na aba **Status** do helper, o botão **RELATÓRIO P/ SIMULADOR** baixa `tibidle-sim-<conta>-AAAA-MM-DD-HHMM.json`. Gere caçando, para o arquivo levar a ficha do frame e os últimos 10 min (a fita recomeça quando a caçada muda). O arquivo traz:
 - o `state.party` cru do frame: equipamento com Forja e imbuements, skills com bônus, kit com mana e recarga, cds, poções, posição;
 - o roster do shell, os presets, o battleConfigs e o meta (bestiário, prey, xpBoost);
 - Legado, Loyalty e as medidas do helper (danos, regen, dano por mapa);
@@ -80,3 +80,13 @@ HISTORICO=1 node testes/simulador/cacada.test.js      # refaz as 11 sessões do 
 3. Para atualizar a conta: grave o shell (roster) e uma caçada nova, e aponte o `contas.js` para eles.
 
 Diário completo: `docs/plans/2026-12-09-simulador-progresso.md`.
+
+## Prova ao vivo (18/12)
+
+1. `node testes/simulador/prever.js <relatório.json> <caçada> <lure> lista`: lista os setups (o preset do relatório e os do Discord/mural).
+   Depois rode com o número do setup. Sai a média por hora (8 × 1 h) e a faixa de 80 % em 4 min (40 rodadas).
+2. Cace e baixe o relatório de novo (a fita guarda até 10 min). `node testes/simulador/vivo.js <relatório.json>` compara o real
+   com o motor nas MESMAS ondas e dá a exatidão por grupo (ritmo, gasto, dano, mana).
+- Gasto real = Σ `suppliesGold` da party entre a 1ª e a última onda da janela. Até 18/12 usava o `analyzer.suppliesGold`, que começa
+  antes da 1ª onda e saía 3–7 % acima. Em sessões de 20 h do Histórico da ShamanBr o motor bate com ±0,2 %.
+- Risco: o fator 2 foi conferido também no Histórico da ShamanBr (149 h, 0 mortes, 0,9 esperada bruta); ver o comentário de FATOR_RISCO.

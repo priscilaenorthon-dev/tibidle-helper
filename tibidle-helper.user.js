@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.81.1
+// @version      2.81.2
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.81.1';
+    const VERSAO = '2.81.2';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -4214,14 +4214,16 @@
                         legado: null, loyalty: null, offline: null, lureTierByHunt: null, bossCooldowns: null, keyClock: null, snap: null };
     /* 2.81.0 — RELATÓRIO P/ SIMULADOR (aba Status). Só memória: guarda o último state.party CRU do frame (equipamento com attrs,
      * Forja e imbuements; skills {value,bonus}; kit com mana/recarga; cds; poções; posição; buffs e comida, se vierem), o último
-     * welcome/resume e os últimos 3 min de frames SEM equipamento/aparência (a ficha vai uma vez só, no 1º e no último frame).
+     * welcome/resume e os últimos 10 min de frames SEM equipamento/aparência (a ficha vai uma vez só, no 1º e no último frame).
      * Nada sai do navegador sem o botão. */
-    const SIM_FITA_MS = 3 * 60 * 1000;
-    const SIM = { partyBruta: null, welcome: null, fita: [] };
+    const SIM_FITA_MS = 10 * 60 * 1000; /* 2.81.1: 3 → 10 min (em 2,5 min o dano por membro ainda é sorte das casas de nascimento) */
+    const SIM = { partyBruta: null, welcome: null, fita: [], fitaHunt: null };
     function simGravarFrame(d, st) {
         const t = Date.now();
         if (Array.isArray(st.party) && st.party.length && st.party.some(p => p && p.equipment)) SIM.partyBruta = { t, huntId: ESTADO_WS.huntId, lureTier: st.lureTier != null ? st.lureTier : null, party: st.party };
         const leve = Object.assign({}, st, { party: Array.isArray(st.party) ? st.party.map(p => { if (!p || typeof p !== 'object') return p; const q = Object.assign({}, p); delete q.equipment; delete q.outfit; return q; }) : st.party });
+        /* 2.81.1 — trocou de caçada: a fita recomeça (10 min de duas caçadas misturadas enganariam a validação) */
+        if (SIM.fitaHunt !== ESTADO_WS.huntId) { SIM.fita = []; SIM.fitaHunt = ESTADO_WS.huntId; }
         SIM.fita.push([t, { state: leve, events: d.events, analyzer: d.analyzer }]);
         let i = 0; while (i < SIM.fita.length && t - SIM.fita[i][0] > SIM_FITA_MS) i++;
         if (i) SIM.fita.splice(0, i);
@@ -16664,7 +16666,7 @@
         else if (Date.now() - SIM.partyBruta.t > 10 * 60000) falta.push('ficha de ' + Math.round((Date.now() - SIM.partyBruta.t) / 60000) + ' min atrás');
         if (!SIM.welcome) falta.push('sem welcome/resume (F5 com o helper ativo)');
         const fita = SIM.fita.length ? Math.round((SIM.fita[SIM.fita.length - 1][0] - SIM.fita[0][0]) / 1000) : 0;
-        return `<div class="tb-mut tb-nota">${falta.length ? escHtml(falta.join(' · ')) : 'pronto'} · caçada gravada: ${fita ? Math.floor(fita / 60) + ' min ' + (fita % 60) + ' s' : '—'} (até 3 min)</div>`;
+        return `<div class="tb-mut tb-nota">${falta.length ? escHtml(falta.join(' · ')) : 'pronto'} · caçada gravada: ${fita ? Math.floor(fita / 60) + ' min ' + (fita % 60) + ' s' : '—'} (até 10 min)</div>`;
     }
     /* cópia sem segredos (token, e-mail, sessão…): o relatório é para o simulador, não para logar */
     function simLimpo(o) {
@@ -16683,7 +16685,7 @@
      *   shell              roster/character/account/ilhas/carteira/loyalty do cliente (a tela de Status do jogo)
      *   presets, battleConfigs, profiles, meta (bestiário, prey, xpBoost…), legado, loyalty
      *   medidas            danos de /spell-numbers e medidos, regen medida, dano por mapa (livro-razão), skills vistas
-     *   gravacao           os últimos 3 min no formato das grav-*.json (frames [[ms, texto]]) — calibração/validação */
+     *   gravacao           os últimos 10 min no formato das grav-*.json (frames [[ms, texto]]) — calibração/validação */
     function relatorioSimulador() {
         const avisos = [];
         const agora = new Date();
@@ -16759,7 +16761,7 @@
             <button type="button" class="tb-bt" id="tb-finalizar" ${_cicloEmCurso || !dentro ? 'disabled' : ''} title="${dentro ? 'encerra a caçada e fecha o resumo' : 'só dentro de uma caçada'}">Finalizar hunt</button>
             <button type="button" class="tb-bt" id="tb-diagnostico" ${_diagnosticando ? 'disabled' : ''} title="confere o socket, os catálogos, os perfis e o estado do helper e mostra o que falta">${_diagnosticando ? 'conferindo…' : 'DIAGNÓSTICO'}</button>
           </div>
-          <button type="button" class="tb-bt tb-larga" id="tb-sim-rel" ${_simRelatorio ? 'disabled' : ''} title="baixa um .json com tudo da conta para o simulador de caçadas: os 4 personagens (vida, mana, skills, equipamento com Forja e imbuements), magias e barra, presets e formação, bestiário, prey, legado, loyalty, danos medidos e os últimos 3 min da caçada">${_simRelatorio ? 'montando…' : 'RELATÓRIO P/ SIMULADOR'}</button>
+          <button type="button" class="tb-bt tb-larga" id="tb-sim-rel" ${_simRelatorio ? 'disabled' : ''} title="baixa um .json com tudo da conta para o simulador de caçadas: os 4 personagens (vida, mana, skills, equipamento com Forja e imbuements), magias e barra, presets e formação, bestiário, prey, legado, loyalty, danos medidos e os últimos 10 min da caçada">${_simRelatorio ? 'montando…' : 'RELATÓRIO P/ SIMULADOR'}</button>
           ${simAviso()}
           ${aj('estado-ajuda', 'Venda rápida: encerra a caçada (se estiver nela — pede confirmação) → purifica todos → vende no NPC → guarda no depot, e fica na cidade. Finalizar hunt: só encerra e fecha o resumo. DIAGNÓSTICO: confere o que o helper precisa (socket, catálogos, perfis) e diz o que falta.')}
           <details class="tb-aj" data-k="estado-av"><summary>avançado</summary><div>

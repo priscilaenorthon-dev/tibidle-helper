@@ -802,6 +802,10 @@ function simular(entrada) {
  * IC 95 % ~1,0–4,2 com 9 mortes) não se distingue dele. A Supreme ausente nas mortes do Knight foi explicada ao vivo em 09/12 (grav.
  * sn-l3-supreme): com a poção atrás da Wound Cleansing na fila, a WC e a Mana Potion travam no mesmo tique e a recarga da poção vai
  * sempre para a mana — é a regra que tentarCura/tentarMana já seguem (registrarDisputa mede). */
+/* 18/12 — conferido numa 2.ª conta: Histórico da ShamanBr (.playwright-mcp/hist-shamanbr-18-12.json), Shadow Nexus lure 4, nível 287–313,
+ * com o equipamento de hoje: 149 h reais e 0 mortes; o motor (ficha do relatório de 18/12, barra de cada sessão, 280 h por config.)
+ * espera 0,90 morte bruta (barra atual: 0 em 280 h; a anterior: 3 em 280 h, todas do Knight) → 1,8 com o fator (P(0) = 16 %).
+ * Juntando com a XundaBr: 9 × (4,41 + 0,90) = 1,7 — o fator fica em 2. */
 const FATOR_RISCO = 2;
 /* limite superior de 95 % (unilateral) de uma taxa de Poisson com k eventos em h horas (Wilson–Hilferty; k = 0 → 3,0/h) */
 function poissonSup95(k, h) {

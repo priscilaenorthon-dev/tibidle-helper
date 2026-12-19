@@ -91,6 +91,7 @@ function medirReal(nome) {
     const ondas = []; let cur = null;
     const m = V.map(() => ({ danoVida: 0, escudo: 0, pocoesMana: 0, curas: 0, vidaMinPct: 1, heals: {} }));
     let party0 = null, an0 = null, an1 = null;
+    const sgParty = []; /* [ms, Σ suppliesGold dos 4] — gasto real na MESMA janela das ondas (18/12) */
     /* fim da janela de medida = nascimento da ÚLTIMA onda da janela: as horas (T abaixo) só contam ciclos completos, então o dano,
      * as poções, as curas e a vida mínima também param ali. Até 09/12 a última onda (incompleta, 6–17 s depois do nascimento)
      * entrava no dano mas não nas horas — o real saía 2–6 % acima (era quase todo o "−5 % de dano tomado" do simulador). */
@@ -100,6 +101,7 @@ function medirReal(nome) {
         if (f.an && f.ms >= cfg.de && f.ms <= cfg.ate && f.st.lureTier === cfg.lure) { if (!an0) an0 = f.an; an1 = f.an; }
         for (const a of f.st.active || []) nomes[a.id] = a.name;
         if (!party0 && f.st.party && f.st.party.length) party0 = f.st.party;
+        if (f.st.party && f.st.party.length && f.st.party.every((p) => typeof p.suppliesGold === 'number')) sgParty.push([f.ms, f.st.party.reduce((a, p) => a + p.suppliesGold, 0)]);
         const dentro = f.ms >= cfg.de && f.ms <= cfg.ate;
         const medir = f.ms < fimJanela; /* eventos do frame da última onda já são dela */
         for (const e of f.ev) {
@@ -136,7 +138,14 @@ function medirReal(nome) {
         ondas: completas.length, horas: h, abatesH: kills / h, xpH: xp / h, xpRawH: xpRaw / h, xpPorRaw: xp / xpRaw,
         limpezaMediaMs: limp.reduce((a, b) => a + b, 0) / limp.length, cicloMedioMs: ciclos.reduce((a, b) => a + b, 0) / ciclos.length,
         membros: m.map((x, i) => ({ voc: V[i], danoTomadoH: x.danoVida / h, escudoMin: x.escudo / h / 60, pocoesManaMin: x.pocoesMana / h / 60, curasMin: x.curas / h / 60, vidaMinPct: x.vidaMinPct, heals: x.heals })),
-        ouroH: an0 && an1 && an1.el > an0.el ? (an1.sg - an0.sg) / ((an1.el - an0.el) / 3600e3) : null,
+        /* 18/12: o analyzer.suppliesGold começava antes da 1ª onda medida e saía 3–7 % acima nas janelas de 2–10 min (em sessões de
+         * 20 h do Histórico o motor bate com ±0,2 %); agora Σ suppliesGold da party entre a 1ª e a última onda (o mesmo T das horas) */
+        ouroH: (() => {
+            const em = (ms) => { let v = null; for (const [t, g] of sgParty) { if (t > ms) break; v = g; } return v; };
+            const a = em(ondas[0].ms), b = em(ondas[ondas.length - 1].ms);
+            if (a != null && b != null && b >= a && T > 0) return (b - a) / h;
+            return an0 && an1 && an1.el > an0.el ? (an1.sg - an0.sg) / ((an1.el - an0.el) / 3600e3) : null;
+        })(),
         lootH: an0 && an1 && an1.el > an0.el ? (an1.lg - an0.lg) / ((an1.el - an0.el) / 3600e3) : null,
         party0, meta, ondasFixas: ondas.map((o) => o.criaturas).filter(Boolean),
     };

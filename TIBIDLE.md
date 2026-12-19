@@ -8343,3 +8343,10 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   `registrarAbates` (análise). Calibração de 18/12: geometria 100 %, ordem de abate 98 %, magias/custos/regen/preços iguais;
   exatidão nas 8 gravações: ritmo 99 %, gasto 97 %, dano tomado 96 %, poções de mana 95 %. "mana leech" de atributo da arma não dá
   mana no jogo (medido).
+
+## 2.81.2 (18/12) — fita de 10 min no RELATÓRIO P/ SIMULADOR; simulador conferido em sessões longas e no Histórico
+- Helper: a fita do relatório guarda 10 min (eram 3) e recomeça quando a caçada muda (`SIM.fitaHunt`), para não misturar dois mapas.
+- Simulador: `validar.js` mede o gasto real por Σ `suppliesGold` da party na janela das ondas (o `analyzer` começava antes e inflava
+  3–7 %). Sessões de 20 h da ShamanBr (Shadow Nexus lure 4): gasto ±0,2 %, abates +0,1 %, dano K/P/S/D +1/−2/−3/−3 %. Prova ao vivo
+  no Throne of Infernatil (lure 4): xp −1 %, gasto −0,1 %, poções de mana 98 %. Risco: Histórico da ShamanBr (149 h, 0 mortes) ×
+  motor (0,9 esperada bruta) + XundaBr → razão 1,7, FATOR_RISCO fica 2. Novos: `prever.js` (previsão) e `vivo.js` (comparação).
