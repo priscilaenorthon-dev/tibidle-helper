@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.83.1
+// @version      2.83.2
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.83.1';
+    const VERSAO = '2.83.2';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19752,17 +19752,18 @@
     const INVSIM_MAX_CANDS = 8, INVSIM_CASAS_POR_ALCANCE = 25;
     function invsimCalibracao(meu, v, danos, fator) {
         /* do replay da conta: dano no boss por lançamento ÷ o número do jogo, ponderado pelos lançamentos, sem os buffs daquela janela
-         * (fator(elemento) = Dano +10 % × o +25 % do elemento, se comprados nela) */
+         * (fator(elemento) = resistência do boss × Dano +10 % × o +25 % do elemento, se comprados nela) */
         fator = typeof fator === 'function' ? fator : () => 1;
         let num = 0, den = 0, ataque = null;
         if (meu && meu.porSkill && meu.castsBoss) {
             for (const [k, n] of Object.entries(meu.castsBoss)) {
                 if (!k.startsWith(v + '|') || !(n > 0)) continue;
                 const nome = k.slice(v.length + 1), dano = Number(meu.porSkill[k]) || 0;
-                if (nome === 'Ataque') { if (dano > 0) ataque = dano / n / fator('COMBAT_PHYSICALDAMAGE'); continue; }
+                if (nome === 'Ataque') { const f = fator('COMBAT_PHYSICALDAMAGE'); if (dano > 0 && f > 0) ataque = dano / n / f; continue; }
                 const x = danos[nome]; if (!x || !(dano > 0)) continue;
                 const ref = (x.min + x.max) / 2; if (!(ref > 0)) continue;
-                num += dano / fator(x.combatType); den += ref * n;
+                const f = fator(x.combatType); if (!(f > 0)) continue;
+                num += dano / f; den += ref * n;
             }
         }
         return { k: den > 0 ? num / den : INVSIM_K_PADRAO[v], ataque, medido: den > 0 };
@@ -19783,7 +19784,8 @@
         /* os buffs que estavam na janela do replay da conta (para tirar da calibração) */
         const idsRep = (INV.meu && INV.meu.janela != null && d.buffsPorJanela && d.buffsPorJanela[INV.meu.janela]) || [];
         const bRep = (d.buffs || []).filter(b => b && idsRep.includes(b.id));
-        const fatorRep = (ct) => bRep.reduce((f, b) => f * (b.tipo === 'dano' ? (Number(b.fator) || 1.1) : (b.tipo === 'dano_elemental' && invElemCurto(ct) === String(b.elemento || '').toLowerCase()) ? (Number(b.fator) || 1.25) : 1), 1);
+        /* ×(1 − resistência do boss): o replay é do mesmo boss (mesmo dia), e o dano previsto já aplica a resistência */
+        const fatorRep = (ct) => (1 - resist(ct) / 100) * bRep.reduce((f, b) => f * (b.tipo === 'dano' ? (Number(b.fator) || 1.1) : (b.tipo === 'dano_elemental' && invElemCurto(ct) === String(b.elemento || '').toLowerCase()) ? (Number(b.fator) || 1.25) : 1), 1);
         const porNomeMag = {}; for (const m of (CAT.magias || [])) if (m && m.name) porNomeMag[m.name] = m;
         for (const v of INV_VOCS) {
             const danos0 = danosConhecidos(v, null, true), danos = {};

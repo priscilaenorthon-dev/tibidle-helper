@@ -8403,3 +8403,10 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
 ## 2.83.1 (19/12) — um botão só na Invasão
 - Dono: "é melhor deixar só um botão". Saiu o ⚔ SIMULAR E PREPARAR: o TOP 100 já faz tudo ao ligar e a cada minuto (inscrição,
   preset do simulador, buffs de Slow/Dano/todo elemento da barra, corte). A tabela "Simulador" continua na tela, só leitura.
+
+## 2.83.2 (19/12) — calibração da Invasão sem a resistência do boss
+- `invsimCalibracao` divide o dano medido também por (1 − resistência do boss ao elemento): antes a resistência contaria duas vezes
+  (no fator e no dano previsto). Conferido no replay da ShamanBr de 18/12 (Vozerion, morte 10 %, físico 5 %): fatores medidos
+  1,75/1,47/1,66/1,78 = os padrão. No Vozerion o simulador troca sozinho a avalanche pela thunderstorm (imune a fogo/terra/gelo:
+  48 great fireball e 18 stone shower/Ultimate Terra Strike deram 0 nos replays).
+- Projeção por janela com os buffs (Minotaur Warlord, 19/12): ShamanBr 248 mil, u2tag 247 mil, XundaBr 205 mil; o 100º ~214 mil.
