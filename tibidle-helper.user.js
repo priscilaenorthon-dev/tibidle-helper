@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.81.2
+// @version      2.81.3
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.81.2';
+    const VERSAO = '2.81.3';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -4217,13 +4217,22 @@
      * welcome/resume e os últimos 10 min de frames SEM equipamento/aparência (a ficha vai uma vez só, no 1º e no último frame).
      * Nada sai do navegador sem o botão. */
     const SIM_FITA_MS = 10 * 60 * 1000; /* 2.81.1: 3 → 10 min (em 2,5 min o dano por membro ainda é sorte das casas de nascimento) */
-    const SIM = { partyBruta: null, welcome: null, fita: [], fitaHunt: null };
+    const SIM = { partyBruta: null, welcome: null, fita: [], fitaChave: null, fitaOnda: null };
+    /* 2.81.3 — a fita recomeça quando muda a caçada, a lure ou as magias de alguém (setup novo), ou quando a contagem de ondas
+     * volta (stop + start_hunt no MESMO mapa: em 18/12 a u2tag trocou de setup no Shadow Nexus e a fita juntou a caçada velha,
+     * 70 s de cidade e a nova — o ciclo medido saiu 30,5 s contra 26,4 s de verdade). */
+    function simChaveFita(st) {
+        const kits = Array.isArray(st.party) ? st.party.map(p => p && (p.vocation + ':' + (Array.isArray(p.kit) ? p.kit.map(k => k && k.name).join('+') : ''))).join('|') : '';
+        return [ESTADO_WS.huntId, st.lureTier != null ? st.lureTier : '', kits].join('#');
+    }
     function simGravarFrame(d, st) {
         const t = Date.now();
         if (Array.isArray(st.party) && st.party.length && st.party.some(p => p && p.equipment)) SIM.partyBruta = { t, huntId: ESTADO_WS.huntId, lureTier: st.lureTier != null ? st.lureTier : null, party: st.party };
         const leve = Object.assign({}, st, { party: Array.isArray(st.party) ? st.party.map(p => { if (!p || typeof p !== 'object') return p; const q = Object.assign({}, p); delete q.equipment; delete q.outfit; return q; }) : st.party });
-        /* 2.81.1 — trocou de caçada: a fita recomeça (10 min de duas caçadas misturadas enganariam a validação) */
-        if (SIM.fitaHunt !== ESTADO_WS.huntId) { SIM.fita = []; SIM.fitaHunt = ESTADO_WS.huntId; }
+        /* 2.81.1 — trocou de caçada: a fita recomeça (10 min de duas caçadas misturadas enganariam a validação); 2.81.3 — lure, setup e onda também */
+        const chave = simChaveFita(st), onda = typeof st.waveOrdinal === 'number' ? st.waveOrdinal : null;
+        if (SIM.fitaChave !== chave || (onda != null && SIM.fitaOnda != null && onda < SIM.fitaOnda)) SIM.fita = [];
+        SIM.fitaChave = chave; if (onda != null) SIM.fitaOnda = onda;
         SIM.fita.push([t, { state: leve, events: d.events, analyzer: d.analyzer }]);
         let i = 0; while (i < SIM.fita.length && t - SIM.fita[i][0] > SIM_FITA_MS) i++;
         if (i) SIM.fita.splice(0, i);

@@ -8350,3 +8350,11 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   3–7 %). Sessões de 20 h da ShamanBr (Shadow Nexus lure 4): gasto ±0,2 %, abates +0,1 %, dano K/P/S/D +1/−2/−3/−3 %. Prova ao vivo
   no Throne of Infernatil (lure 4): xp −1 %, gasto −0,1 %, poções de mana 98 %. Risco: Histórico da ShamanBr (149 h, 0 mortes) ×
   motor (0,9 esperada bruta) + XundaBr → razão 1,7, FATOR_RISCO fica 2. Novos: `prever.js` (previsão) e `vivo.js` (comparação).
+
+## 2.81.3 (18/12) — a fita do RELATÓRIO P/ SIMULADOR recomeça também na troca de lure/setup
+- Helper: `simChaveFita` (caçada + lure + nomes das magias de cada membro); a fita recomeça quando a chave muda ou quando
+  `waveOrdinal` volta. Na u2tag (Shadow Nexus lure 4, troca para o setup Palawar no mesmo mapa) a fita da 2.81.2 juntou a caçada
+  velha, 70 s de cidade e a nova: ciclo medido 30,5 s contra 26,4 s de verdade.
+- Prova ao vivo na u2tag (4,4 min, setup Palawar): ritmo 98,9 % (xp 869k real × 877k simulado), dano tomado 94 %, Knight exato;
+  poções de mana do Paladino e do Feiticeiro 23–28 % acima do simulado → gasto real 12,6 % maior (mesmo padrão da XundaBr de 09/12).
+- Simulador: `trocas.js` testa as trocas do depósito sugeridas pelo relatório do Equip (por vocação e todas), setup por id.

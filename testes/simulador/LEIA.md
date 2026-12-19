@@ -22,7 +22,7 @@ node testes/simulador/cacada.js --conta shamanbr --cacada 255 --lure 1 --horas 0
 
 ## Qualquer conta: o relatório do helper (18/12, 2.81.0)
 
-Na aba **Status** do helper, o botão **RELATÓRIO P/ SIMULADOR** baixa `tibidle-sim-<conta>-AAAA-MM-DD-HHMM.json`. Gere caçando, para o arquivo levar a ficha do frame e os últimos 10 min (a fita recomeça quando a caçada muda). O arquivo traz:
+Na aba **Status** do helper, o botão **RELATÓRIO P/ SIMULADOR** baixa `tibidle-sim-<conta>-AAAA-MM-DD-HHMM.json`. Gere caçando, para o arquivo levar a ficha do frame e os últimos 10 min (a fita recomeça quando muda a caçada, a lure ou as magias, ou quando a contagem de ondas volta — 2.81.3). O arquivo traz:
 - o `state.party` cru do frame: equipamento com Forja e imbuements, skills com bônus, kit com mana e recarga, cds, poções, posição;
 - o roster do shell, os presets, o battleConfigs e o meta (bestiário, prey, xpBoost);
 - Legado, Loyalty e as medidas do helper (danos, regen, dano por mapa);
