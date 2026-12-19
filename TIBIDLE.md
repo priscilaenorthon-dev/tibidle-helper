@@ -8410,3 +8410,15 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   1,75/1,47/1,66/1,78 = os padrão. No Vozerion o simulador troca sozinho a avalanche pela thunderstorm (imune a fogo/terra/gelo:
   48 great fireball e 18 stone shower/Ultimate Terra Strike deram 0 nos replays).
 - Projeção por janela com os buffs (Minotaur Warlord, 19/12): ShamanBr 248 mil, u2tag 247 mil, XundaBr 205 mil; o 100º ~214 mil.
+
+## 2.83.3 (19/12) — revisão da Invasão: causa das janelas perdidas, círculos de área e casas pela busca exata
+- **Por que a 1ª e a 2ª janela "não rodavam" desde 16/12** (participou: true, rodou: false; só a das 22 h rodava): inscrição tardia.
+  O Log da u2tag de 18/12 mostra a inscrição às 21:31 ("janela em 28:58") com o TOP 100 desligado; o servidor marca o dia
+  inteiro como "participou", mas a janela que passou antes da inscrição não roda. Em 13/12 (inscrita cedo) as 3 rodaram. Quase todo o
+  top 200 faz as 3 janelas. Não era a munição pelo nome: a tela do jogo também manda nome no `ammo` e no `pocao` do preset.
+  Regra: o TOP 100 precisa estar LIGADO com a página aberta quando as inscrições abrem.
+- Simulador: magia de área em volta do personagem usa o círculo do jogo (contagem de casas do catálogo): CIRCLE3X3 d² ≤ 12,
+  CIRCLE5X5 d² ≤ 19 (Hell's Core e Eternal Winter chegam a 4, não a 5), CIRCLE6X6 d² ≤ 25 + pontas a 6 nos eixos (Rage of the Skies,
+  Wrath of Nature — que caía no padrão 3). `invsimParty` por busca exata (empate fica com a gulosa, para não regravar à toa).
+- Conferido nos replays: nenhuma magia de recarga longa (até 40 s) estava em recarga quando o boss entrou; podar em 8 candidatas e
+  25 casas por alcance já dá o ótimo do modelo (10–12 candidatas e 50 casas: mesmo total). ShamanBr: plano e projeção iguais (247.768).

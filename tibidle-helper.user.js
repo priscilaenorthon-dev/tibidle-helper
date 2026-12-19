@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.83.2
+// @version      2.83.3
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.83.2';
+    const VERSAO = '2.83.3';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -18987,6 +18987,18 @@
         return 3;
     }
     const invsimCheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    /* 2.83.3 — magia de área em volta do personagem (não runa): o círculo do jogo, não um quadrado. Pela contagem de casas do
+     * catálogo: CIRCLE3X3 (36) = d² ≤ 12; CIRCLE5X5 (60) = d² ≤ 19 (no máximo 4 casas: Hell's Core, Eternal Winter);
+     * CIRCLE6X6 (84) = d² ≤ 25 + as pontas a 6 nos eixos (Rage of the Skies, Wrath of Nature; a Rage acertou até 5 nos replays) */
+    const INVSIM_CIRCULOS = { AREA_CIRCLE3X3: { lim: 12, eixo: 3 }, AREA_CIRCLE5X5: { lim: 19, eixo: 4 }, AREA_CIRCLE6X6: { lim: 25, eixo: 6 } };
+    function invsimForma(m) {
+        if (!m || m.isRune) return null;
+        return INVSIM_CIRCULOS[String(m.area || '')] || null;
+    }
+    const invsimAoAlcance = (k, pos, b) => {
+        if (k.forma) { const dx = Math.abs(pos.x - b.x), dy = Math.abs(pos.y - b.y); return dx * dx + dy * dy <= k.forma.lim || (dx === 0 && dy <= k.forma.eixo) || (dy === 0 && dx <= k.forma.eixo); }
+        return invsimCheb(pos, b) <= k.alcance;
+    };
     /* uma janela: o = { path:[{x,y}], ms, pos:{x,y}, kit:[{nome, cd (ms), alcance, dano}], ataque:{alcance, dano} | null }
      * → { dano, casts {nome: n}, porSkill {nome: dano} }. O boss sai do caminho em t0 + path.length × ms. */
     function invsimJanela(o) {
@@ -18999,7 +19011,7 @@
             if (t % INVSIM_GRUPO_MS === 0) {
                 for (let i = 0; i < kit.length; i++) {
                     const k = kit[i];
-                    if (t < pronto[i] || d > k.alcance) continue;
+                    if (t < pronto[i] || !invsimAoAlcance(k, o.pos, b)) continue;
                     pronto[i] = t + Math.max(INVSIM_GRUPO_MS, Number(k.cd) || 0);
                     casts[k.nome] = (casts[k.nome] || 0) + 1; porSkill[k.nome] = (porSkill[k.nome] || 0) + k.dano; dano += k.dano;
                     break;
@@ -19036,14 +19048,22 @@
         }
         return res.sort((a, b) => b.dano - a.dano).slice(0, o.top || 12);
     }
-    /* os 4 juntos: cada um na melhor casa, sem dois na mesma (troca pela de menor perda) */
+    /* os 4 juntos: a combinação de casas diferentes de MAIS dano somado — busca exata nas melhores de cada um (12⁴ ≈ 21 mil
+     * combinações; 2.83.3: a gulosa, a vocação de mais dano primeiro, podia tirar a casa boa de outra e perder no total) */
     function invsimParty(porVoc) {
-        const vocs = Object.keys(porVoc), escolha = {}, ocupadas = new Set();
-        const ordem = vocs.slice().sort((a, b) => ((porVoc[b][0] || {}).dano || 0) - ((porVoc[a][0] || {}).dano || 0));
-        for (const v of ordem) {
-            const op = (porVoc[v] || []).find(x => !ocupadas.has(x.pos.x + ',' + x.pos.y));
-            if (op) { escolha[v] = op; ocupadas.add(op.pos.x + ',' + op.pos.y); }
-        }
+        const vocs = Object.keys(porVoc).filter(v => (porVoc[v] || []).length), escolha = {};
+        /* ponto de partida = a gulosa (empate fica com ela: o preset não muda à toa) */
+        { const ocup = new Set(); for (const v of vocs.slice().sort((x, y) => porVoc[y][0].dano - porVoc[x][0].dano)) { const op = porVoc[v].find(o => !ocup.has(o.pos.x + ',' + o.pos.y)); if (op) { escolha[v] = op; ocup.add(op.pos.x + ',' + op.pos.y); } } }
+        let melhor = vocs.reduce((t, v) => t + (escolha[v] ? escolha[v].dano : 0), 0) + 1e-6, atual = []; // empate fica com a gulosa
+        const usadas = new Set();
+        const rec = (i, soma) => {
+            if (i === vocs.length) { if (soma > melhor + 1e-9) { melhor = soma; vocs.forEach((v, k) => { escolha[v] = atual[k]; }); } return; }
+            for (const op of porVoc[vocs[i]]) {
+                const k = op.pos.x + ',' + op.pos.y; if (usadas.has(k)) continue;
+                usadas.add(k); atual[i] = op; rec(i + 1, soma + op.dano); usadas.delete(k);
+            }
+        };
+        rec(0, 0);
         return escolha;
     }
     /* @@INVSIM-PURO-FIM */
@@ -19801,7 +19821,8 @@
                 const r = resist(m.combatType); if (r >= 100) continue;
                 const dano = (x.min + x.max) / 2 * cal.k * (1 - r / 100) * 1.1 * 1.25; // Dano +10 % e o buff do elemento (compramos os que a barra usa)
                 if (!(dano > 0)) continue;
-                cands.push({ nome: m.name, cd: Number(m.cooldownMs) || 2000, alcance: invsimAlcance(m, v, rangeRuna), dano, elem: m.combatType || 'COMBAT_PHYSICALDAMAGE', area: casasDaMagia(m) > 1 });
+                const forma = invsimForma(m);
+                cands.push({ nome: m.name, cd: Number(m.cooldownMs) || 2000, alcance: forma ? forma.eixo : invsimAlcance(m, v, rangeRuna), forma, dano, elem: m.combatType || 'COMBAT_PHYSICALDAMAGE', area: casasDaMagia(m) > 1 });
             }
             /* poda: as 8 de mais dano por lançamento, garantindo a melhor de cada alcance (a de longe abre a janela, a de perto fecha) */
             cands.sort((a, b) => b.dano - a.dano);
