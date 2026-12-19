@@ -8362,3 +8362,19 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   motor somava de novo: XundaBr dava +28 %, o jogo +20/21 %). Histórico conferido: loot por abate real × simulado no Shadow Nexus lure 4 —
   ShamanBr 519 × 512 (194 h), u2tag 520 × 512 (247 h); XundaBr Green Belt 99 %, Shadow Nexus lure 2 100 %. O `lure` do hist_detail é
   a lure do INÍCIO da sessão (as "lure 3" da XundaBr têm a composição da lure 4: 3 Angry Demon + 5).
+
+## 2.82.0 (19/12) — 21 "Northon - <mapa>" com a barra do simulador (lure mais forte)
+- Dono: "atualiza os setups do helper e publica". Busca do simulador nos 80 mapas com Northon (ShamanBr, nível 314, lure mais forte de
+  cada mapa; triagem 2 h × 2 sementes, subida com 6 mutações por rodada em magias, mínimos, curas, gatilhos, poções, suportes,
+  munição e formação; os 3 melhores + o Northon confirmados em 144 h; seguro = 0 morte em 144 h). Nota = xp/h − 5·prejuízo/h + 0,05·lucro/h.
+- Trocados 21 (recomendado ≥ 130, vencedor seguro e melhor que o atual), marcados `simulado: '19/12'` e `pocaoDoMapa` (a barra entra
+  inteira: poções, formação e munição). Destaques: Shadow Nexus 806k/+156k (com risco) → 996k/+3k (diamond arrow); Crystal Caves
+  462k/−36k → 485k/+92k; Winter Court 416k/+56k → 463k/+91k; Draken Walls 341k/+268k → 360k/+417k; Hellgorak 552k/−272k → 575k/−2k;
+  Otherworld Ankrahmun 289k/+19k → 304k/+145k; Parasite Nest 425k → 439k/+347k.
+- Ficaram os feitos à mão: os de nível baixo (northon-baixo, simulados no 314 não servem) e os de recomendado < 130; Ice Witch Tower
+  (vencedor com gelo num mapa todo imune a gelo pela fixture); 22 em que o atual já era o melhor; 6 em que nenhum setup aguentou
+  (Seacrest Grounds, Emerald Gardens, Salt Caves, Ruins of Nuur, Buried Cathedral, Dream Talisman).
+- Testes: os padrões de outubro (Cavaleiro de dano, mesma runa, Train Party…) valem só para os feitos à mão; teste novo para os do
+  simulador (sem aviso no nível 314 no catálogo real, poção da vocação, ≤ 4 ataques/5 curas/2 suportes, formação válida). O teste das
+  ilhas passou a usar os nomes do /potions real (a lista antiga não tinha a Supreme Health Potion).
+- Sem teste ao vivo. Números são da ShamanBr: em conta de nível menor o helper troca a magia/poção pela irmã do nível (com aviso).

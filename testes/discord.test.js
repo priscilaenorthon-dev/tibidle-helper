@@ -178,7 +178,7 @@ t('Northon (2.28.0): título "Northon - <mapa>", a barra dos 4, nenhum mapa repe
 });
 const REVISADOS_ISSAVI = new Set(['northon-247', 'northon-250', 'northon-251']);
 t('Northon (2.28.2): o padrão da comunidade — Cavaleiro de dano, a mesma runa nos três, nenhum slot que a fila nunca dispara', () => {
-    const nn = M.SETUPS_DISCORD.filter(s => /^northon-\d+$/.test(s.id));
+    const nn = M.SETUPS_DISCORD.filter(s => /^northon-\d+$/.test(s.id) && !s.simulado); // 2.82.0: os do simulador têm teste próprio
     const sp = (n) => SPELLS.find(x => x.name === n && x.combatType && (x.vocations || []).length) || SPELLS.find(x => x.name === n);
     for (const s of nn) {
         /* 2.67.9 — Issavi revisada pelos dados do jogo (28/11): os monstros cercam o Cavaleiro, então a área em volta dele (Groundshaker) entra
@@ -225,9 +225,9 @@ t('SETUPS_DISCORD: nenhum ataque num elemento ao qual o mapa inteiro é imune (f
 t('Northon (2.38.4): padrão de outubro — Train Party (+Protector acima de 160) no Cavaleiro, Salvation e Protect Party no Paladino, Ultimate no golpe forte, cura própria do Druida primeiro; sem aviso no nível 170', () => {
     /* 192 (Draken Walls, 26/10) e 222 (Shadow Nexus) são do dono à mão e ficam fora do padrão */
     const aMao = ['northon-192', 'northon-222'];
-    const nn = M.SETUPS_DISCORD.filter(s => /^northon-\d+$/.test(s.id) && !aMao.includes(s.id));
+    const nn = M.SETUPS_DISCORD.filter(s => /^northon-\d+$/.test(s.id) && !aMao.includes(s.id) && !s.simulado);
     const ctx = { nivel: 170, magias: SPELLS, pocoes: NOMES_POCOES };
-    assert(nn.length >= 32, 'faltam Northon'); // sem os 2 feitos à mão. 2.39.0: 5 tronos/portais ganharam post; 2.44.0: mais 4 (Apocalypse, Lower/Upper Spikes, Rocky); 2.47.0: mais 5 (site do Xibara)
+    assert(nn.length >= 15, 'faltam Northon'); // 2.82.0: 21 viraram barra do simulador (têm teste próprio) // sem os 2 feitos à mão. 2.39.0: 5 tronos/portais ganharam post; 2.44.0: mais 4 (Apocalypse, Lower/Upper Spikes, Rocky); 2.47.0: mais 5 (site do Xibara)
     for (const s of nn) {
         const k = s.chars.KNIGHT, p = s.chars.PALADIN, d = s.chars.DRUID;
         {
@@ -254,7 +254,7 @@ t('Northon (2.38.4): padrão de outubro — Train Party (+Protector acima de 160
 });
 t('Northon (2.28.2): o golpe básico dos magos é do elemento da runa (Ice Strike com avalanche, Energy Strike com thunderstorm…)', () => {
     const BASICO = /^(Energy|Flame|Ice|Terra|Death|Physical) Strike$/;
-    for (const s of M.SETUPS_DISCORD.filter(x => /^northon-\d+$/.test(x.id))) for (const voc of ['SORCERER', 'DRUID']) {
+    for (const s of M.SETUPS_DISCORD.filter(x => /^northon-\d+$/.test(x.id) && !x.simulado)) for (const voc of ['SORCERER', 'DRUID']) {
         const at = s.chars[voc].ataque.map(a => a[0]), runa = at.find(n => / rune$/.test(n) && n !== 'sudden death rune'), b = at.find(n => BASICO.test(n));
         if (b) assert.strictEqual(elemDe(b), elemDe(runa), `${s.id} ${voc}: ${b} com ${runa}`);
         assert(!at.includes('Death Strike') && !at.includes('Physical Strike'), `${s.id} ${voc}: a comunidade não usa Death/Physical Strike`);
@@ -411,34 +411,27 @@ t('2.39.0 varredura de 02/11 (tela Histórico): Specter, FelipeS, Theus, Eduardo
     assert.strictEqual(ed.chars.KNIGHT.mana[1], 0, 'mana do Cavaleiro desligada no print');
     assert.deepStrictEqual(M.SETUPS_DISCORD.find(x => x.id === 'pumin-theus').chars.DRUID.ataque[2], ['Physical Strike', 1]);
 });
-t('2.33.6 "Northon - Shadow Nexus" ao lado do post (pedido do dono): poções do mapa fixas, Druida na Great Mana Potion, sem Magic Shield, Protector no Cavaleiro; sem aviso no nível 167', () => {
+t('2.33.6 → 2.82.0 "Northon - Shadow Nexus" ao lado do post: barra do simulador (19/12) com poções do mapa e formação; sem aviso no nível 314', () => {
     const s = M.SETUPS_DISCORD.find(x => x.id === 'northon-222');
-    assert(s && s.pocaoDoMapa === true && s.comPost === true, 'northon-222');
-    const ctx = Object.assign({}, CTX_POT, { nivel: 167, magias: SPELLS });
+    assert(s && s.pocaoDoMapa === true && s.comPost === true && s.simulado, 'northon-222');
+    assert.deepStrictEqual(s.formacao, { PALADIN: [2, 0], SORCERER: [4, 0], DRUID: [3, 0] });
+    const ctx = Object.assign({}, CTX_POT, { nivel: 314, magias: SPELLS, pocoes: NOMES_POCOES });
     for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(s, voc, null, ctx).avisos, [], voc);
-    const d = M.dcConfigDe(s, 'DRUID', null, ctx);
-    assert.strictEqual(d.cfg.manaPotion.name, 'Great Mana Potion');
-    assert.deepStrictEqual(d.cfg.heals.map(h => h.name), ['Ultimate Healing', 'Health Potion', 'Mass Healing', 'Heal Friend']);
-    for (const voc of ['SORCERER', 'DRUID']) assert(!(s.chars[voc].suporte || []).includes('Magic Shield'), voc + ' sem Magic Shield');
-    assert(s.chars.KNIGHT.suporte.includes('Protector'));
-    assert.strictEqual(M.dcConfigDe(s, 'KNIGHT', null, ctx).cfg.manaPotion.name, 'Mana Potion');
+    assert.strictEqual(s.chars.PALADIN.municao, 'diamond arrow');
+    assert.strictEqual(M.dcConfigDe(s, 'PALADIN', { heals: [], ammo: 'onyx arrow' }, ctx).cfg.ammo, 'diamond arrow', 'munição do setup');
 });
 t('2.33.7 "Northon - Shadow Nexus" troca a barra INTEIRA (vida, mana, ataque, defesa e suporte dos 4) mesmo partindo de outra barra', () => {
     const s = M.SETUPS_DISCORD.find(x => x.id === 'northon-222');
-    const ctx = Object.assign({}, CTX_POT, { nivel: 167, magias: SPELLS });
+    const ctx = Object.assign({}, CTX_POT, { nivel: 314, magias: SPELLS, pocoes: NOMES_POCOES });
     const outra = { heals: [{ name: 'Great Health Potion', percent: 70 }, { name: 'Light Healing', percent: 90 }], manaPotion: { name: 'Strong Mana Potion', percent: 60 },
                     skills: ['Annihilation', null, null, null], minCreatures: { Annihilation: 1 }, supports: ['Blood Rage', 'Magic Shield'], ammo: 'onyx arrow' };
-    const esperado = {
-        KNIGHT: { heals: ['Intense Wound Cleansing 40', 'Ultimate Health Potion 45', 'Wound Cleansing 85', 'Intense Recovery 90'], mana: 'Mana Potion 20', skills: ['Fierce Berserk', 'Berserk', 'Lesser Front Sweep', 'Brutal Strike'], sup: ['Protector', 'Train Party'] },
-        PALADIN: { heals: ['Great Spirit Potion 40', 'Salvation 50', 'Intense Healing 85'], mana: 'Mana Potion 10', skills: ['Divine Caldera', 'thunderstorm rune', 'Strong Ethereal Spear', 'Divine Missile'], sup: ['Protect Party'] },
-        SORCERER: { heals: ['Health Potion 40', 'Ultimate Healing 50', 'Intense Healing 85'], mana: 'Mana Potion 10', skills: ['Energy Wave', 'thunderstorm rune', 'Ultimate Energy Strike', 'Energy Strike'], sup: ['Enchant Party'] },
-        DRUID: { heals: ['Ultimate Healing 50', 'Health Potion 45', 'Mass Healing 70', 'Heal Friend 75'], mana: 'Great Mana Potion 20', skills: ['Strong Ice Wave', 'thunderstorm rune', 'Strong Ice Strike', 'Energy Strike'], sup: ['Heal Party'] } };
-    for (const [voc, e] of Object.entries(esperado)) {
-        const r = M.dcConfigDe(s, voc, JSON.parse(JSON.stringify(outra)), ctx);
-        assert.deepStrictEqual(r.cfg.heals.map(h => h.name + ' ' + h.percent), e.heals, voc + ' curas/vida');
-        assert.strictEqual(r.cfg.manaPotion.name + ' ' + r.cfg.manaPotion.percent, e.mana, voc + ' mana');
-        assert.deepStrictEqual(r.cfg.skills, e.skills, voc + ' ataque');
-        assert.deepStrictEqual((r.cfg.supports || []).filter(Boolean), e.sup, voc + ' suporte');
+    for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) {
+        const ch = s.chars[voc], r = M.dcConfigDe(s, voc, JSON.parse(JSON.stringify(outra)), ctx);
+        assert.deepStrictEqual(r.cfg.heals.map(h => h.name + ' ' + h.percent), ch.defesa.map(d => d[0] + ' ' + d[1]), voc + ' curas/vida na ordem do setup');
+        assert.strictEqual(r.cfg.manaPotion.name + ' ' + r.cfg.manaPotion.percent, ch.mana[0] + ' ' + ch.mana[1], voc + ' mana');
+        assert.deepStrictEqual(r.cfg.skills.filter(Boolean), ch.ataque.map(a => a[0]), voc + ' ataque');
+        ch.ataque.forEach(a => assert.strictEqual(r.cfg.minCreatures[a[0]], a[1], voc + ' mínimo de ' + a[0]));
+        assert.deepStrictEqual((r.cfg.supports || []).filter(Boolean), ch.suporte, voc + ' suporte');
     }
 });
 t('2.29.5 Worker Golem do Matheustlm (23/10): 1º post real do mapa substitui o "Northon -"; sem aviso no nível dele, e no 94 só o Annihilation fica de fora', () => {
@@ -450,29 +443,53 @@ t('2.29.5 Worker Golem do Matheustlm (23/10): 1º post real do mapa substitui o 
     assert.deepStrictEqual(M.dcConfigDe(s, 'KNIGHT', null, ctx(94)).avisos, ['ataque 4: Annihilation pede nível 110 (você tem 94) — slot pulado']);
     for (const voc of ['PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(s, voc, null, ctx(94)).avisos, [], voc + ' 94');
 });
-t('2.29.7 poção do mapa (Draken Walls, 26/10): a poção do post substitui a sua e entra na posição da fila; 2.38.3: o Northon seguinte MANTÉM a que está', () => {
+t('2.29.7 poção do mapa (Draken Walls, 26/10; barra do simulador desde a 2.82.0): a poção do post substitui a sua e entra na posição da fila; 2.38.3: o Northon seguinte MANTÉM a que está', () => {
     const s = M.SETUPS_DISCORD.find(x => x.id === 'northon-192');
-    assert(s && s.pocaoDoMapa === true, 'northon-192 com pocaoDoMapa');
-    const ctx = Object.assign({}, CTX_POT, { nivel: 159, magias: SPELLS });
+    assert(s && s.pocaoDoMapa === true && s.simulado, 'northon-192 com pocaoDoMapa');
+    const ctx = Object.assign({}, CTX_POT, { nivel: 314, magias: SPELLS, pocoes: NOMES_POCOES });
     const suaK = { heals: [{ name: 'Ultimate Health Potion', percent: 36 }, { name: 'Wound Cleansing', percent: 85 }], manaPotion: { name: 'Mana Potion', percent: 20 }, skills: [], minCreatures: {}, supports: [] };
     for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(s, voc, null, ctx).avisos, [], voc);
     const k = M.dcConfigDe(s, 'KNIGHT', suaK, ctx);
-    assert.deepStrictEqual(k.cfg.heals.map(h => h.name + ' ' + h.percent), ['Intense Wound Cleansing 30', 'Ultimate Health Potion 45', 'Wound Cleansing 90']);
-    assert.deepStrictEqual(k.cfg.manaPotion, { name: 'Strong Mana Potion', percent: 35 });
+    assert.deepStrictEqual(k.cfg.heals.map(h => h.name + ' ' + h.percent), s.chars.KNIGHT.defesa.map(d => d[0] + ' ' + d[1]));
+    assert.deepStrictEqual(k.cfg.manaPotion, { name: s.chars.KNIGHT.mana[0], percent: s.chars.KNIGHT.mana[1] });
     assert.deepStrictEqual(k.suas, []);
     const d = M.dcConfigDe(s, 'DRUID', null, ctx);
-    assert.deepStrictEqual(d.cfg.heals.map(h => h.name), ['Ultimate Healing', 'Mass Healing', 'Heal Friend', 'Health Potion']);
-    assert.strictEqual(d.cfg.manaPotion.name, 'Great Mana Potion');
-    /* 2.38.3 (dono, 31/10): outro mapa "Northon" fica com as poções que estão, nome e % — nem a guardada a ≤100 % volta */
-    const outro = M.SETUPS_DISCORD.find(x => x.id === 'northon-221');
+    assert.deepStrictEqual(d.cfg.heals.map(h => h.name), s.chars.DRUID.defesa.map(x => x[0]));
+    /* 2.38.3 (dono, 31/10): outro mapa "Northon" (feito à mão, sem poção do mapa) fica com as poções que estão, nome e % — nem a guardada a ≤100 % volta */
+    const outro = M.SETUPS_DISCORD.find(x => x.id === 'northon-220');
+    assert(outro && !outro.pocaoDoMapa && !outro.simulado, 'northon-220 feito à mão');
+    const base = { heals: [{ name: 'Intense Wound Cleansing', percent: 30 }, { name: 'Ultimate Health Potion', percent: 45 }], manaPotion: { name: 'Strong Mana Potion', percent: 35 }, skills: [], minCreatures: {}, supports: [] };
     const dono = { KNIGHT: { vida: { name: 'Ultimate Health Potion', percent: 100 }, mana: { name: 'Mana Potion', percent: 100 } } };
-    const v = M.dcConfigDe(outro, 'KNIGHT', k.cfg, Object.assign({}, ctx, { pocaoDono: dono }));
+    const v = M.dcConfigDe(outro, 'KNIGHT', JSON.parse(JSON.stringify(base)), Object.assign({}, ctx, { pocaoDono: dono }));
     assert.deepStrictEqual(v.cfg.heals.find(h => /Potion/.test(h.name)), { name: 'Ultimate Health Potion', percent: 45 });
     assert.deepStrictEqual(v.cfg.manaPotion, { name: 'Strong Mana Potion', percent: 35 });
     assert.strictEqual(v.cfg.heals.filter(h => /Potion/.test(h.name)).length, 1);
     /* sem nada guardado, a mesma coisa: a poção que está no perfil fica */
-    const w = M.dcConfigDe(outro, 'KNIGHT', k.cfg, ctx);
+    const w = M.dcConfigDe(outro, 'KNIGHT', JSON.parse(JSON.stringify(base)), ctx);
     assert.strictEqual(w.cfg.manaPotion.name, 'Strong Mana Potion');
+});
+/* 2.82.0 — dono, 19/12: "atualiza os setups do helper e publica". 21 "Northon - <mapa>" (recomendado ≥ 130) viraram a barra que o
+ * simulador achou na lure mais forte (ShamanBr, nível 314, 144 h sem morte): poções, formação e munição inclusas */
+t('2.82.0 Northon do simulador: barra inteira no catálogo real sem aviso no nível 314, poção da vocação, ≤ 4 ataques / 5 curas / 2 suportes, formação válida', () => {
+    const sim = M.SETUPS_DISCORD.filter(s => s.simulado);
+    assert(sim.length >= 20, 'simulados: ' + sim.length);
+    const ctx = Object.assign({}, CTX_POT, { nivel: 314, magias: SPELLS, pocoes: NOMES_POCOES });
+    for (const s of sim) {
+        assert(/^northon-\d+$/.test(s.id) && /^Northon - /.test(s.titulo) && s.pocaoDoMapa === true && M.dcCompleto(s), s.id);
+        assert(/Simulado em 19\/12/.test(s.obs) && /mais forte/.test(s.lure), s.id + ': obs/lure');
+        assert(s.formacao && ['PALADIN', 'SORCERER', 'DRUID'].every(v => Array.isArray(s.formacao[v]) && [-4, -3, -2, 2, 3, 4].includes(s.formacao[v][0]) && [-1, 0, 1].includes(s.formacao[v][1])), s.id + ': formação');
+        assert.strictEqual(new Set(['PALADIN', 'SORCERER', 'DRUID'].map(v => s.formacao[v].join(','))).size, 3, s.id + ': duas vocações na mesma casa');
+        for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) {
+            const ch = s.chars[voc]; assert(ch, s.id + ' sem ' + voc);
+            assert(ch.ataque.length >= 1 && ch.ataque.length <= 4 && ch.defesa.length <= 5 && ch.suporte.length <= 2, s.id + ' ' + voc + ': tamanhos');
+            assert(ch.defesa.some(d => /Potion/.test(d[0])), s.id + ' ' + voc + ': sem poção de vida');
+            const r = M.dcConfigDe(s, voc, null, ctx);
+            assert.deepStrictEqual(r.avisos, [], s.id + ' ' + voc);
+            assert.strictEqual(r.cfg.heals.length, ch.defesa.length, s.id + ' ' + voc + ': cura perdida');
+        }
+        assert(!s.chars.KNIGHT.municao && !s.chars.SORCERER.municao && !s.chars.DRUID.municao, s.id + ': munição só no Paladino');
+    }
+    assert(!M.SETUPS_DISCORD.some(s => s.simulado && /^northon-baixo-/.test(s.id)), 'nível baixo fica o feito à mão');
 });
 t('2.29.8 a SUA poção também passa pela vocação: Paladino com a Great Health Potion no perfil (bug da 2.29.0) não fica com ela — entra a do post, conferida', () => {
     const fire = Object.assign({}, M.SETUPS_DISCORD.find(s => s.id === 'fire-lucasdela'), { autor: 'Northon (teste)' }); // 2.36.9: num post real a poção do post entra de qualquer jeito
@@ -592,12 +609,14 @@ t('2.49.0 varredura de 10/11 a 15/11: Specter (Inquisition e Green Belt), lucasd
     assert.deepStrictEqual(M.dcSetupsDaHunt({ id: 248, title: 'Green Belt' }).map(x => x.id), ['greenbelt-specter', 'greenbelt-taina']);
     /* mapas novos (1.2.0/1.2.2) sem post: um "Northon -" cada, sem aviso no nível 170 (o teste do padrão de outubro cobre o resto) */
     const novos = [63, 264, 247, 257, 242, 250, 245, 251, 246]; // 2.50.0: Sea Serpent Depths (243) e Kilmaresh Catacombs (249) ganharam post; 2.54.0: Grim Reapers Yalahar (256) e Temple of the Moon Goddess (244) também
-    const ctx = Object.assign({}, CTX_POT, { nivel: 170, magias: SPELLS });
+    /* 2.82.0 — nomes das poções do catálogo real (/potions), como o helper ao vivo: os Northon do simulador (19/12) usam a Supreme Health Potion */
+    const ctx = Object.assign({}, CTX_POT, { nivel: 170, magias: SPELLS, pocoes: NOMES_POCOES });
     for (const h of novos) {
         const ls = M.dcSetupsDaHunt({ id: h, title: '' });
         assert.strictEqual(ls[0].id, 'northon-' + h, 'mapa ' + h);
         assert(ls.slice(1).every(x => /^mural-/.test(x.id)), 'mapa ' + h + ': além do Northon só posts do mural (2.68.1)');
-        for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(ls[0], voc, null, ctx).avisos, [], h + ' ' + voc);
+        const cx = ls[0].simulado ? Object.assign({}, ctx, { nivel: 314, pocoes: NOMES_POCOES }) : ctx; // 2.82.0: barra do simulador, feita no nível 314
+        for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(ls[0], voc, null, cx).avisos, [], h + ' ' + voc);
     }
     for (const nome of ['issavi fragment', 'issavi token', 'marapur fragment', 'marapur token', 'spectral conch']) assert(src.includes(`'${nome}'`), 'nunca vender: ' + nome);
 });
@@ -659,7 +678,8 @@ t('2.54.0 varredura de 18/11 a 22/11 e ilha Dream Courts: ayud e Palawar (Shadow
         const ls = M.dcSetupsDaHunt({ id: h, title: '' });
         assert.strictEqual(ls[0].id, 'northon-' + h, 'mapa ' + h);
         assert(ls.slice(1).every(x => /^mural-/.test(x.id)), 'mapa ' + h + ': além do Northon só posts do mural (2.68.1)');
-        for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(ls[0], voc, null, ctx).avisos, [], h + ' ' + voc);
+        const cx = ls[0].simulado ? Object.assign({}, ctx, { nivel: 314, pocoes: NOMES_POCOES }) : ctx; // 2.82.0: barra do simulador, feita no nível 314
+        for (const voc of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) assert.deepStrictEqual(M.dcConfigDe(ls[0], voc, null, cx).avisos, [], h + ' ' + voc);
     }
     for (const nome of ['haunted sigil', 'dream courts fragment', 'dream courts token']) assert(src.includes(`'${nome}'`), 'nunca vender: ' + nome);
 });
