@@ -8441,3 +8441,11 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   da conta (antes, só a melhor do dia); leitura que falha não apaga o replay bom; chave do cache sem `ts` (não refaz a simulação a
   cada releitura de danos); barra vazia do simulador não apaga as magias do preset; `INV.sim` velho não decide buffs; elemento do
   ataque da arma pelo replay (varinha = energia); compra de buffs pelo `prox` do agente e relendo o estado antes de comprar.
+
+## 2.83.6 (19/12) — Invasão: 1ª janela do dia conferida; velocidade do boss e fator medidos
+- Janela das 15:00 (ShamanBr, Minotaur Warlord, 9 buffs): real 185.689 × previsto 231.872 (80 %); 138º, corte 231.433.
+  Os lançamentos bateram com o plano; a diferença era o fator padrão (1,75/1,48/1,68/1,78, de 18/12) contra o medido hoje
+  (1,23/1,08/1,20/1,23, já sem buffs e resistência). O dano por lançamento foi o mesmo de 18/12 (SD do Druida 907 × 953): mudaram os
+  números do /spell-numbers da conta, não o jogo. O Vokim (1º) fez 455.601, com o dobro do dano por lançamento.
+- O fator medido fica guardado (`inv_k`) e vale até o próximo replay; o padrão passa a ser o de 19/12.
+- Velocidade do boss pelo replay do dia: o Minotaur Warlord anda 2.000 ms/casa com o Slow (1.500 sem), não 1.887 como o Vozerion.

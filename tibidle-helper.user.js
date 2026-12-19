@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.83.5
+// @version      2.83.6
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.83.5';
+    const VERSAO = '2.83.6';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19817,7 +19817,7 @@
      * conta), todas as barras de 1 a 4 magias em todas as ordens, nas casas do mapa que mais veem o boss → a de mais dano no boss. As
      * quatro casas saem diferentes. Projeção com todos os buffs que a barra usa (Slow, Dano +10 %, o elemento de cada magia). */
     const INVSIM_MS_BASE = 1415; // ms por casa sem o Slow (replays de 18/12); com o Slow 25 %: 1.415 / 0,75 = 1.887
-    const INVSIM_K_PADRAO = { KNIGHT: 1.75, PALADIN: 1.48, SORCERER: 1.68, DRUID: 1.78 }; // medido ÷ /spell-numbers, ShamanBr 18/12 (suportes, forja e imbuements)
+    const INVSIM_K_PADRAO = { KNIGHT: 1.23, PALADIN: 1.08, SORCERER: 1.2, DRUID: 1.23 }; // medido ÷ /spell-numbers, ShamanBr 19/12 (sem buffs e resistência); depois vale o último medido (inv_k)
     const INVSIM_ATAQUE_PADRAO = { KNIGHT: ['Brutal Strike', 1.65], PALADIN: ['Strong Ethereal Spear', 0.9] }; // ataque básico ≈ fator × essa magia (sem replay)
     const INVSIM_MAX_CANDS = 8, INVSIM_CASAS_POR_ALCANCE = 25;
     function invsimCalibracao(meu, v, danos, fator) {
@@ -19842,7 +19842,6 @@
         const def = d && d.def; if (!def || !Array.isArray(def.path) || !def.path.length || !CAT.magias) return null;
         const lvl = nivelAtual() || 1;
         const slow = ((d.buffs || []).find(b => b && b.tipo === 'slow') || {}).fator || 0.75;
-        const ms = Math.round(INVSIM_MS_BASE / slow);
         const elems = (def.boss && Array.isArray(def.boss.elements) && def.boss.elements.length) ? def.boss.elements
             : ((INV_BOSSES.find(b => b.name === (def.boss && def.boss.name)) || {}).elements || []).map(([e, p]) => ({ type: 'COMBAT_' + e + 'DAMAGE', percent: p }));
         const resist = (ct) => { const e = elems.find(x => x && x.type === (ct || 'COMBAT_PHYSICALDAMAGE')); return e ? Number(e.percent) || 0 : 0; };
@@ -19850,6 +19849,14 @@
         const rangeRuna = Number(d.rangePadraoRuna) > 0 ? Number(d.rangePadraoRuna) : INV_ALCANCE_RUNA;
         /* 2.83.5 — o replay da conta só calibra a invasão do MESMO dia (o de ontem é outro boss e outros buffs) */
         const meuHoje = INV.meu && INV.meu.date === d.date ? INV.meu : null;
+        /* 2.83.6 — a velocidade do boss muda de boss para boss (Vozerion 1.415 ms/casa sem Slow; Minotaur Warlord 1.500 = 2.000 com
+         * o Slow, medido em 19/12): a base sai do replay de hoje (o nosso, sem o Slow daquela janela; ou o do 1º, que compra o Slow) */
+        const slowRep = (sl) => sl ? (Number(((d.buffs || []).find(b => b && b.tipo === 'slow') || {}).fator) || 0.75) : 1;
+        const idsMeu = (meuHoje && meuHoje.janela != null && d.buffsPorJanela && d.buffsPorJanela[meuHoje.janela]) || [];
+        const topoHoje = INV.topo && INV.topo.date === d.date ? INV.topo : null;
+        const msBase = meuHoje && meuHoje.msBoss > 0 ? meuHoje.msBoss * slowRep((d.buffs || []).some(b => b && b.tipo === 'slow' && idsMeu.includes(b.id)))
+            : topoHoje && topoHoje.msBoss > 0 ? topoHoje.msBoss * slowRep(true) : INVSIM_MS_BASE;
+        const ms = Math.round(msBase / slow);
         /* chave do cache: os números arredondados a ~5 % (sem ts/fonte, que mudam a cada releitura e refaziam a simulação inteira) */
         const assin = (v) => Object.entries(danosConhecidos(v, null, true)).map(([n, x]) => n + ':' + Math.round(Math.log(Math.max(1, (x.min + x.max) / 2)) * 20)).sort().join(',');
         const chave = JSON.stringify([def.invasionId, d.date, lvl, ms, casas.length, INV_VOCS.map(assin), meuHoje ? meuHoje.totalBoss + '|' + meuHoje.janela : 0]);
@@ -19865,6 +19872,11 @@
             const danos0 = danosConhecidos(v, null, true), danos = {};
             for (const [n, x] of Object.entries(danos0 || {})) danos[n] = Object.assign({}, x, { combatType: (porNomeMag[n] || {}).combatType || 'COMBAT_PHYSICALDAMAGE' });
             const ml = mlAtual(v), cal = invsimCalibracao(meuHoje, v, danos, fatorRep);
+            /* 2.83.6 — sem replay de hoje: o último fator medido da conta (guardado), não o padrão de outro dia (19/12: o padrão dava
+             * 1,75/1,48/1,68/1,78 e o medido foi 1,23/1,08/1,20/1,23 — previsão 25 % alta na 1ª janela) */
+            const kGuard = ler('inv_k', {}) || {};
+            if (cal.medido) { if (Math.abs((kGuard[v] || 0) - cal.k) > 1e-3) { kGuard[v] = cal.k; guardar('inv_k', kGuard); } }
+            else if (kGuard[v] > 0) cal.k = kGuard[v];
             const cands = [];
             for (const m of magiasDaVocacao(v)) {
                 if (!m || m.group !== 'attack' || m.available === false || Number(m.level || 0) > lvl) continue;
