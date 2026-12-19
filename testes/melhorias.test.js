@@ -396,3 +396,15 @@ t('2.52.0 "o que falta para ficar forte": regen. somada contra 18/18/20/21, linh
     assert.deepStrictEqual(im.falta[0].onde, ['weapon'], 'a wand tem 1 espaço livre que aceita crítico');
     assert(!('prot-fisica' in Object.fromEntries(f2.SORCERER.map(x => [x.chave, 1]))), 'proteção física é só do Cavaleiro');
 });
+t('2.84.0: mago com arma sem encaixe — a régua aponta a jungle wand/rod (2 encaixes); com encaixe, não fala dela', () => {
+    const semEnc = { iid: 'Sx', nome: 'wand of inferno', slot: 'weapon', attrs: BASE['wand of inferno'].attrs, forja: F(1, ['nivel_magico', 1]), origem: 'corpo', dono: 'SORCERER' };
+    const rod = { iid: 'Dx', nome: 'terra rod', slot: 'weapon', attrs: BASE['terra rod'].attrs, forja: F(0), origem: 'corpo', dono: 'DRUID' };
+    const f2 = M.mlChecklist(cenario(vestidos().concat([semEnc, rod])), { nivel: 300 });
+    const fei = f2.SORCERER.find(x => x.chave === 'imbu'), dru = f2.DRUID.find(x => x.chave === 'imbu');
+    assert(/jungle wand/.test(fei.texto) && /Epiphany/.test(fei.texto), fei.texto);
+    assert(/jungle rod/.test(dru.texto), dru.texto);
+    assert(!/jungle/.test(f2.KNIGHT.find(x => x.chave === 'imbu').texto), 'Cavaleiro não recebe a dica de mago');
+    const comEnc = { iid: 'Sy', nome: 'wand of inferno', slot: 'weapon', attrs: Object.assign({ imbuementslot: 2, 'mana leech': 1, 'critical hit': 1 }, BASE['wand of inferno'].attrs), forja: F(0), imbuements: [null, null], origem: 'corpo', dono: 'SORCERER' };
+    const g = M.mlChecklist(cenario(vestidos().concat([comEnc])), { nivel: 300 }).SORCERER.find(x => x.chave === 'imbu');
+    assert(!/jungle/.test(g.texto), g.texto);
+});

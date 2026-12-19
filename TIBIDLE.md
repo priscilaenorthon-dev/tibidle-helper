@@ -8483,3 +8483,17 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
 - Teste novo (mercado.test.js): duas peças com iid no depósito → retira, uma ordem por peça com o iid, sem "não está na mochila".
 - Os 4 itens de missão continuam na lista "nunca vender" do Auto Hunt/Venda (o Silas pede itens assim): só o ANUNCIAR do Mercado,
   por escolha do dono, os vende.
+
+## 2.84.0 (19/12) — Melhorias aponta a arma de mago com encaixe
+- Achado ao gastar o orçamento de 15 M do dono na ShamanBr: a wand of everblazing e a muck rod (e todas as outras varinhas/rods do
+  Mercado) **não têm encaixe de imbuement**. Só a **jungle wand** (Feiticeiro) e a **jungle rod** (Druida), nível 150, têm 2 — aceitam
+  Epiphany (nível mágico), Strike (crítico) e Void (mana) (`/item/info`: `imbuements {slots: 2, types}`). No Mercado a ~1,5 M.
+- Comprado e imbuído ao vivo: jungle rod (1,5 M) e jungle wand (1,55 M), cada uma com **Epiphany T2** (+2 ML, ~128 mil) e **Strike T3**
+  (707 mil). Epiphany T3 (+4 ML) custa ~961 mil (15 strand of medusa hair a ~43 mil) — o T2 rende mais por ouro. Paladino: Zaoan helmet
+  (50 mil, +3 distância, 5 % físico) com Precision T3 (+4 distância, 515 mil).
+- A régua "o que falta para ficar forte" dizia só "Strike: nenhuma peça dele tem espaço livre que aceite"; agora, quando a arma do mago
+  não tem encaixe, completa com a jungle wand/rod (`ML_ARMA_COM_ENCAIXE`). Teste em `testes/melhorias.test.js`.
+- Conta no nível 318 (fórmula nível/5 + k·ML): 1 ML ≈ 1–1,3 % do dano da magia (a "≈ 2,8 %" de 2.11.16 era do nível baixo);
+  1 de distância no Paladino (skill 71) ≈ 1,3 %.
+- Ao vivo: o roster da fibra (`shell.roster`) não acompanha equip/imbue mandado pelo socket cru; o servidor confirma
+  (`imbue_quote` → `server.imbue.slotOcupado`).

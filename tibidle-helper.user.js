@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.83.9
+// @version      2.84.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.83.9';
+    const VERSAO = '2.84.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -9483,6 +9483,10 @@
     const ML_DANO_ARMA = { KNIGHT: ['dano_fisico'], PALADIN: ['dano_elem_sagrado', 'dano_fisico'],
                            SORCERER: ['dano_elem_energia', 'dano_elem_fogo', 'dano_magico'], DRUID: ['dano_elem_gelo', 'dano_elem_terra', 'dano_magico'] };
     const ML_DANO_ARMA_TXT = { KNIGHT: 'dano físico %', PALADIN: 'dano sagrado % (ou físico %)', SORCERER: 'dano de energia/fogo % (ou dano mágico %)', DRUID: 'dano de gelo/terra % (ou dano mágico %)' };
+    /* v2.84.0 — as únicas armas de mago com encaixe de imbuement (catálogo /item/info, 19/12): 2 encaixes que aceitam Epiphany (nível
+     * mágico), Strike (crítico) e Void (mana); no Mercado a ~1,5 M. Epiphany T2 (+2 ML, ~130 mil) rende mais por ouro que o T3 (+4 ML, ~960 mil). */
+    const ML_ARMA_COM_ENCAIXE = { SORCERER: 'a jungle wand (nível 150) tem 2 — nível mágico (Epiphany), crítico (Strike) e mana (Void); no Mercado a ~1,5 M',
+                                  DRUID: 'a jungle rod (nível 150) tem 2 — nível mágico (Epiphany), crítico (Strike) e mana (Void); no Mercado a ~1,5 M' };
     const ML_IMBU_COMUNIDADE = { KNIGHT: [[2, 2]], PALADIN: [[2, 1], [3, 1]], SORCERER: [[2, 1], [3, 1]], DRUID: [[2, 1], [3, 1]] }; // [categoria, quantos]
     function mlChecklist(porVoc, ctx) {
         const out = {}, fase2 = faseEquip(ctx) === 2, n1 = (x) => Math.round(x * 10) / 10;
@@ -9534,8 +9538,11 @@
                     }
                 }
                 const quer = (ML_IMBU_COMUNIDADE[v] || []).map(([c, q]) => (q > 1 ? q + '× ' : '') + IMB_NOME[c] + (c === 2 ? ' (mana)' : c === 3 ? ' (crítico)' : '')).join(' + ');
+                /* v2.84.0 — mago com arma sem encaixe: a saída é a arma de nível 150 com 2 (comprada e imbuída ao vivo na ShamanBr, 19/12) */
+                const armaSemEncaixe = arma && !(Number((arma.attrs || {}).imbuementslot) > 0) && !(Array.isArray(arma.imbuements) && arma.imbuements.length) && ML_ARMA_COM_ENCAIXE[v];
                 l.push({ chave: 'imbu', ok: !falta.length, titulo: falta.length ? `Imbuement: falta ${falta.map(f => (f.quer - f.tem > 1 ? (f.quer - f.tem) + '× ' : '') + f.nome).join(' e ')}` : `Imbuements: ${quer}`, falta,
-                         texto: falta.length ? `a comunidade usa ${quer}` + falta.map(f => f.onde.length ? ` · ${f.nome} cabe em: ${f.onde.join(', ')}` : ` · ${f.nome}: nenhuma peça dele tem espaço livre que aceite`).join('') + ' — dura 20 h de caçada e é feito por você na janela do jogo' : 'como a comunidade usa (Specter/FelipeS, 15–17/11)' });
+                         texto: falta.length ? `a comunidade usa ${quer}` + falta.map(f => f.onde.length ? ` · ${f.nome} cabe em: ${f.onde.join(', ')}` : ` · ${f.nome}: nenhuma peça dele tem espaço livre que aceite`).join('') +
+                             (armaSemEncaixe && falta.some(f => !f.onde.length) ? ` · a ${arma.nome} não tem encaixe: ${ML_ARMA_COM_ENCAIXE[v]}` : '') + ' — dura 20 h de caçada e é feito por você na janela do jogo' : 'como a comunidade usa (Specter/FelipeS, 15–17/11)' });
             }
             out[v] = l;
         }
