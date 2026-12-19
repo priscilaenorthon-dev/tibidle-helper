@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.83.3
+// @version      2.83.4
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.83.3';
+    const VERSAO = '2.83.4';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19066,6 +19066,15 @@
         rec(0, 0);
         return escolha;
     }
+    /* 2.83.4 — real × previsto de uma janela: proj = {total, v:{VOC: dano}} (guardada antes da janela); meu = resumo do replay
+     * (invResumoReplay: boss {VOC: dano}, totalBoss). Devolve as razões real/previsto (1 = acertou). */
+    function invsimComparar(proj, meu) {
+        if (!proj || !meu || !(Number(proj.total) > 0)) return null;
+        const porVoc = {};
+        for (const [v, prev] of Object.entries(proj.v || {})) { const real = Number((meu.boss || {})[v]) || 0; porVoc[v] = { prev: Math.round(prev), real: Math.round(real), razao: prev > 0 ? real / prev : null }; }
+        const real = Number(meu.totalBoss) || 0;
+        return { prev: Math.round(proj.total), real: Math.round(real), razao: real / proj.total, porVoc };
+    }
     /* @@INVSIM-PURO-FIM */
     /* v2.11 — estado da aba Progresso, alimentado SÓ por observarProgresso()
      * (uma linha no começo de observarRecebido). Em memória: o que o jogo
@@ -19718,7 +19727,7 @@
     }
     /* ---- Invasão (2.17.0): estado, socket, plano, salvar e tela — só o SALVAR (botão ou a chave "automático") envia algo ---- */
     const INV = { hoje: null, t: 0, pedidoT: 0, salvando: false, salvoEm: 0, lendo: false, erro: null, aviso: null, topo: null, meu: null, conf: 0, esperas: [],
-                  meta: null, metaT: 0, corte: null, agindo: false, agenteT: 0, joinT: 0, buffTent: {}, ultRuns: null, ultProx: null, passos: {}, sim: null };
+                  meta: null, metaT: 0, corte: null, agindo: false, agenteT: 0, joinT: 0, buffTent: {}, ultRuns: null, ultProx: null, passos: {}, sim: null, comparado: null, comparadoChave: null };
     /* v2.72.0 — o botão único TOP 100: ligado = os 4 agentes (inscrição, preset, buffs, vigia do corte) rodam sozinhos */
     const invLigado = () => ler('inv_top100', false) === true;
     const INV_PEDIR_MS = 15 * 60000;
@@ -19983,6 +19992,15 @@
             const minhaId = (rk.minha && rk.minha.accountId) || (CONTA && CONTA.id) || null; // v2.72.0 — o ranking diz quem sou eu
             INV.meu = minhaId ? await lerUm(minhaId, (rk.minha && rk.minha.name) || (CONTA && CONTA.nome)) : null;
             if (INV.meu && INV.meu.porElem && Object.keys(INV.meu.porElem).length) guardar('inv_por_elem', INV.meu.porElem); // elementos dos buffs
+            if (INV.meu && INV.meu.janela != null) { // 2.83.4 — real × previsto, uma vez por janela
+                const ch = date + '|' + INV.meu.janela, cmp = invsimComparar((ler('inv_proj', {}) || {})[ch], INV.meu);
+                INV.comparado = cmp ? Object.assign(cmp, { janela: INV.meu.janela }) : null;
+                if (cmp && INV.comparadoChave !== ch) {
+                    INV.comparadoChave = ch;
+                    log(`invasão (simulador): janela ${INV.meu.janela + 1} — real ${pgInt(cmp.real)} × previsto ${pgInt(cmp.prev)} (${pgDec(cmp.razao * 100, 0)} %) · ` +
+                        INV_VOCS.filter(v => cmp.porVoc[v]).map(v => `${VOC_ROTULO[v]} ${pgInt(cmp.porVoc[v].real)}/${pgInt(cmp.porVoc[v].prev)}`).join(' · '), Math.abs(cmp.razao - 1) <= 0.1 ? 'ok' : 'erro');
+                }
+            }
             if (!INV.topo) throw new Error('não consegui ler o replay do 1º (' + top.name + ')');
             log(`invasão: replay do 1º (${top.name}) lido — ${pgInt(INV.topo.totalBoss)} no boss na melhor janela; ${INV.meu ? 'o seu: ' + pgInt(INV.meu.totalBoss) : 'o seu replay não veio'}`, 'ok');
             /* v2.17.4 — o replay lido vira o modelo desta invasão (posições e magias do 1º), guardado para quando o boss voltar */
@@ -20054,6 +20072,11 @@
                 } else invPasso('preset', (igual ? 'no jogo = plano' : 'diferente do plano — salvo fora de janela') + (pal ? ' · Paladino com ' + pal : ''), igual ? 'ok' : 'info');
             }
             /* 3 — buffs da próxima janela */
+            if (est === 'inscrito' && prox != null && INV.sim && INV.sim.plano) { // 2.83.4 — a projeção desta janela, para o real × previsto
+                const pj = ler('inv_proj', {}) || {}; for (const k of Object.keys(pj)) if (!k.startsWith(h.date + '|')) delete pj[k];
+                const v = {}; for (const x of INV_VOCS) if (INV.sim.plano[x]) v[x] = INV.sim.plano[x].dano;
+                pj[h.date + '|' + prox] = { total: INV.sim.total, v, t: Date.now() }; guardar('inv_proj', pj);
+            }
             if (est === 'inscrito' && prox != null && m && (!m.date || m.date === h.date)) await invComprarBuffs(m, h);
             else if (est === 'rodando' || est === 'preparando') invPasso('buffs', 'janela em curso — compro os da próxima quando ela acabar', 'info');
         } catch (e) { falhou('invasão (top 100)', e); }
@@ -20113,6 +20136,9 @@
             h += `<div class="pg-tit">Simulador <span class="pg-mut pg-peq">(boss a ${pgDec(S.ms / 1000, 2)} s por casa com o Slow; buffs de dano e elemento incluídos)</span></div><table><tr><th></th><th>casa</th><th>barra (1ª pronta e ao alcance)</th><th>no boss</th></tr>` +
                 INV_VOCS.map(v => { const p = S.plano[v], i = S.info[v] || {}; return p ? `<tr><td>${VOC_ROTULO[v]}</td><td>${p.pos.x},${p.pos.y}</td><td class="pg-peq">${p.ataques.map(a => escHtml(a.skill)).join(' › ')}${i.ataque ? ' <span class="pg-mut">+ ataque ' + pgInt(i.ataque) + '</span>' : ''} <span class="pg-mut">(×${pgDec(i.k, 2)}${i.medido ? ' medido' : ''})</span></td><td>${pgInt(p.dano)}</td></tr>` : ''; }).join('') +
                 `<tr><td><b>total</b></td><td></td><td class="pg-peq pg-mut">por janela${c2 && c2.corte ? ' · o ' + INV_TOP + 'º tem ' + pgInt(c2.corte) + ' no dia' : ''}</td><td><b>${pgInt(S.total)}</b></td></tr></table>`;
+            const C = INV.comparado;
+            if (C) h += `<div class="${Math.abs(C.razao - 1) <= 0.1 ? 'pg-cx' : 'pg-atencao'} pg-peq"><b>janela ${C.janela + 1}: real ${pgInt(C.real)} × previsto ${pgInt(C.prev)} (${pgDec(C.razao * 100, 0)} %)</b> · ` +
+                INV_VOCS.filter(v => C.porVoc[v]).map(v => `${VOC_ROTULO[v]} ${pgInt(C.porVoc[v].real)}/${pgInt(C.porVoc[v].prev)}`).join(' · ') + `<br><span class="pg-mut">o dano desta janela já recalibra o simulador para as próximas</span></div>`;
         }
         if (!P) h += `<div class="pg-mut">plano ainda não calculado: faltam catálogos ou o dano das magias (/spell-numbers).</div>`;
         else {

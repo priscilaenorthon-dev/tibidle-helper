@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVSIM-PURO-INICIO'), fim = src.indexOf('/* @@INVSIM-PURO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVSIM-PURO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimBarras, invsimMelhor, invsimParty, invsimAlcance, invsimForma, INVSIM_ALCANCE };')();
+const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimBarras, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, INVSIM_ALCANCE };')();
 const FX = require('./fixtures/invasao-replays-18-12.json');
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
@@ -80,6 +80,12 @@ t('2.83.3 — círculos do jogo: Hell\'s Core (5X5) chega a 4 casas, não a 5; R
     const path1 = [{ x: 5, y: 0 }, { x: 4, y: 2 }, { x: 4, y: 1 }];
     const r = M.invsimJanela({ path: path1, ms: 2000, pos: { x: 0, y: 0 }, kit: [{ nome: 'hc', cd: 2000, alcance: 4, forma: c5, dano: 1 }], ataque: null });
     assert.strictEqual(r.casts.hc, 1, 'só (4,1) entra: (5,0) e (4,2) ficam fora do círculo 5X5');
+});
+
+t('2.83.4 — invsimComparar: real × previsto por personagem; sem projeção = null', () => {
+    const c = M.invsimComparar({ total: 200, v: { KNIGHT: 50, PALADIN: 150 } }, { totalBoss: 180, boss: { KNIGHT: 60, PALADIN: 120 } });
+    assert.strictEqual(c.razao, 0.9); assert.strictEqual(c.porVoc.KNIGHT.razao, 1.2); assert.strictEqual(c.porVoc.PALADIN.real, 120);
+    assert.strictEqual(M.invsimComparar(null, { totalBoss: 1 }), null); assert.strictEqual(M.invsimComparar({ total: 0 }, { totalBoss: 1 }), null);
 });
 
 console.log(`\n${n} testes ok${process.exitCode ? ' · FALHARAM' : ''}`);

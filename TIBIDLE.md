@@ -8422,3 +8422,8 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   Wrath of Nature — que caía no padrão 3). `invsimParty` por busca exata (empate fica com a gulosa, para não regravar à toa).
 - Conferido nos replays: nenhuma magia de recarga longa (até 40 s) estava em recarga quando o boss entrou; podar em 8 candidatas e
   25 casas por alcance já dá o ótimo do modelo (10–12 candidatas e 50 casas: mesmo total). ShamanBr: plano e projeção iguais (247.768).
+
+## 2.83.4 (19/12) — real × previsto de cada janela da Invasão
+- Antes de cada janela (TOP 100, estado inscrito) o helper guarda a projeção do simulador em `inv_proj` (`data|idx` → total e por
+  vocação). Ao ler o replay da conta, `invsimComparar` (puro, testado) dá o real/previsto: uma linha no Log por janela e um quadro
+  na tela, abaixo da tabela Simulador (verde dentro de ±10 %). O mesmo replay já recalibra o simulador para as janelas seguintes.
