@@ -8497,3 +8497,17 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   1 de distância no Paladino (skill 71) ≈ 1,3 %.
 - Ao vivo: o roster da fibra (`shell.roster`) não acompanha equip/imbue mandado pelo socket cru; o servidor confirma
   (`imbue_quote` → `server.imbue.slotOcupado`).
+
+## 2.84.1 (19/12) — Mercado: retirada do depósito em bloco (anúncio ~2× mais rápido)
+- Dono: "esperar anunciar 180 itens demora muito … vender todos de uma vez". Conferido no cliente do jogo (bundle 3292): **não existe
+  anúncio em lote** — `market_create {side, asset, itemName, unitPrice, quantity, requestId, iid?}` é uma ordem por mensagem — e o
+  limite é de 20 ações de mercado por minuto. Teste ao vivo: 2 `market_create` mandados juntos entraram (176 ms e 279 ms), sem `rate_limited`.
+- O que dobrava o tempo: um `depot_withdraw` por item, cada um na fila de 3,5 s (2 pedidos por anúncio, ~21 min para 180 itens).
+  Agora `mkRetirarEmBlocos` tira do depósito tudo o que a fila vai anunciar ANTES, em blocos de até 20 entradas por pedido
+  (`depot_withdraw {items}` aceita lista, `min(1)`, sem máximo no cliente); depois 1 pedido por anúncio, no ritmo de sempre
+  (3,5 s, no máximo 16 ações/min). 180 itens: ~21 min → ~12 min.
+- Bloco recusado (mochila cheia, qualquer erro que não pare tudo) → os itens dele voltam ao caminho antigo: uma retirada por item
+  na hora de anunciar. Erro que para tudo (rate_limited, sem socket…) para a fila antes de anunciar.
+- Testes: `testes/mercado.test.js` (bloco único com 3 itens; bloco recusado → retirada por item; a fila antiga reordenada).
+- Sem teste ao vivo da retirada em bloco: o depósito só abre na cidade (`not_in_city`) e a regra é não tirar a conta da caçada
+  para isso — a primeira leva grande de anúncios na cidade confere.

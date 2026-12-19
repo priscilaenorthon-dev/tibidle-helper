@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.84.0
+// @version      2.84.1
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.84.0';
+    const VERSAO = '2.84.1';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -21545,9 +21545,46 @@
         if (n) log(`mercado: anunciado ${n}× ${it.nome} a ${mkFmt(it.preco)} (uma ordem por peça · taxa ${mkFmt(taxa)}, não volta)`, 'ok');
         return { ok: n > 0, taxa };
     }
-    async function mkAnunciarUm(it) {
-        /* 1) depósito → mochila (item empilhável só é anunciado da mochila) */
-        let bag = null;
+    /* v2.84.1 — RETIRADA EM BLOCOS (dono, 19/12: "esperar anunciar 180 itens demora muito"). O jogo não tem anúncio em lote
+     * (market_create é uma ordem por mensagem) e aceita 20 ações de mercado por minuto; o que dobrava o tempo era um depot_withdraw
+     * por item, cada um na fila de 3,5 s. Agora tudo o que a fila vai anunciar sai do depósito antes, em blocos de até
+     * MK_RETIRAR_BLOCO entradas por pedido (depot_withdraw já aceita a lista); 180 itens: ~21 min → ~11 min. O bloco que falha
+     * (mochila cheia, erro qualquer) volta para o caminho antigo — uma retirada por item, na hora de anunciar. */
+    const MK_RETIRAR_BLOCO = 20;
+    function mkBlocosRetirada(itens, tam) {
+        const blocos = []; let atual = null;
+        for (const it of itens) {
+            if (!it || !Array.isArray(it.retirar) || !it.retirar.length) continue;
+            if (!atual || (atual.entradas.length && atual.entradas.length + it.retirar.length > tam)) { atual = { itens: [], entradas: [] }; blocos.push(atual); }
+            atual.itens.push(it); atual.entradas.push(...it.retirar);
+        }
+        return blocos;
+    }
+    async function mkRetirarEmBlocos(itens) {
+        const feitos = new Set(); let bag = null, pararTudo = null;
+        const blocos = mkBlocosRetirada(itens, MK_RETIRAR_BLOCO);
+        if (!blocos.length) return { feitos, bag, pararTudo };
+        const total = blocos.reduce((t, b) => t + b.itens.length, 0);
+        let i = 0;
+        for (const b of blocos) {
+            if (MK.parar) break;
+            MK.progresso = `retirando do depósito ${Math.min(i + b.itens.length, total)}/${total}…`; renderizar();
+            const r = await mkPedir('depot_withdraw', { items: b.entradas, requestId: mkRid() });
+            i += b.itens.length;
+            if (r.erro) {
+                log(`mercado: retirada em bloco (${b.itens.length} item(ns)) falhou — ${mkErroTexto(r.erro)}; esses saem um a um na hora de anunciar`, 'info');
+                if (MK_PARA_TUDO.has(r.erro)) { pararTudo = r.erro; break; }
+                continue;
+            }
+            for (const it of b.itens) feitos.add(it.chave);
+            if (r.data && r.data.bag) bag = { bag: r.data.bag, inst: Array.isArray(r.data.bagInstances) ? r.data.bagInstances : [], chaves: r.data.keyBag || null };
+        }
+        if (feitos.size) log(`mercado: ${feitos.size} item(ns) retirado(s) do depósito em ${blocos.length > 1 ? blocos.length + ' blocos' : '1 pedido'}`, 'info');
+        return { feitos, bag, pararTudo };
+    }
+    async function mkAnunciarUm(it, bagPronto) {
+        /* 1) depósito → mochila (item empilhável só é anunciado da mochila); 2.84.1: já retirado no bloco → usa a mochila do bloco */
+        let bag = bagPronto || null;
         if (it.retirar && it.retirar.length) {
             const r = await mkPedir('depot_withdraw', { items: it.retirar, requestId: mkRid() });
             if (r.erro) {
@@ -21597,11 +21634,14 @@
         const res = { ok: 0, falha: 0, taxa: 0, parou: null };
         log(`mercado: anunciando ${plano.n} item(ns) · taxa prevista ${mkFmt(plano.taxa)}`, 'info');
         try {
-            for (let i = 0; i < plano.itens.length; i++) {
+            const ret = await mkRetirarEmBlocos(plano.itens); // 2.84.1
+            if (ret.pararTudo) res.parou = mkErroTexto(ret.pararTudo);
+            for (let i = 0; i < plano.itens.length && !res.parou; i++) {
                 if (MK.parar) { res.parou = 'parado por você'; break; }
-                const it = plano.itens[i];
+                const it0 = plano.itens[i], noBloco = ret.feitos.has(it0.chave);
+                const it = noBloco ? Object.assign({}, it0, { retirar: [] }) : it0;
                 MK.progresso = `anunciando ${i + 1}/${plano.n}: ${it.nome}`; renderizar();
-                const r = await mkAnunciarUm(it);
+                const r = await mkAnunciarUm(it, noBloco ? ret.bag : null);
                 if (r.ok) { res.ok++; res.taxa += r.taxa || 0; MK.marcados.delete(it.chave); delete MK.digitados[it.chave]; if (it.iid) MK.liberadas.delete(it.iid); }
                 else res.falha++;
                 if (r.pararTudo) { res.parou = mkErroTexto(r.pararTudo); break; }

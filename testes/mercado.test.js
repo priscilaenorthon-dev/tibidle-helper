@@ -743,10 +743,10 @@ t('vm: fila depósito → mochila → market_create com o payload exato; cópia 
     await M.clicar('tb-mk-anunciar'); await M.clicar('tb-mk-anunciar');
     await M.W.avancar(60000);
     const esc = M.S.tipos(...ESCRITA);
-    /* a fila segue a ordem da lista (Armas antes de Valiosos); a cópia já está na mochila: não retira */
-    igual(esc.map(x => x.o.type), ['market_create', 'depot_withdraw', 'market_create'], 'ordem da fila');
-    igual(semRid(esc[0].o.data), { side: 'SELL', asset: 'ITEM', itemName: 'elvish bow', unitPrice: 2499, quantity: 1, iid: 'b1' });
-    igual(semRid(esc[1].o.data), { items: [{ name: 'small ruby', count: 2 }] });
+    /* 2.84.1: tudo o que sai do depósito sai antes, em bloco; depois a fila segue a ordem da lista (Armas antes de Valiosos) */
+    igual(esc.map(x => x.o.type), ['depot_withdraw', 'market_create', 'market_create'], 'ordem da fila');
+    igual(semRid(esc[0].o.data), { items: [{ name: 'small ruby', count: 2 }] });
+    igual(semRid(esc[1].o.data), { side: 'SELL', asset: 'ITEM', itemName: 'elvish bow', unitPrice: 2499, quantity: 1, iid: 'b1' });
     igual(semRid(esc[2].o.data), { side: 'SELL', asset: 'ITEM', itemName: 'small ruby', unitPrice: 899, quantity: 5 });
     for (const x of esc) assert(typeof x.o.data.requestId === 'string' && x.o.data.requestId.length > 3, 'sem requestId');
     assert.strictEqual(new Set(esc.map(x => x.o.data.requestId)).size, 3, 'requestId repetido entre pedidos diferentes');
@@ -758,6 +758,35 @@ t('vm: fila depósito → mochila → market_create com o payload exato; cópia 
     assert.strictEqual(M.W.H.MERCADO.marcados.size, 0, 'os anunciados continuaram marcados');
 });
 
+const CAT_3 = CAT_BASE.concat([{ name: 'wolf paw', sellOrders: 1, sellUnits: 1, minSell: 400, maxBuy: null, trades30d: 1 }]);
+const DEP_3 = [{ itemName: 'small ruby', count: 2 }, { itemName: 'orc tooth', count: 3 }, { itemName: 'wolf paw', count: 4 }];
+t('vm (2.84.1): retirada em BLOCO — os 3 itens do depósito saem num depot_withdraw só, depois 3 anúncios (1 pedido por anúncio)', async () => {
+    const M = await mundoMercado({ bag: {}, depot: DEP_3.map(x => Object.assign({}, x)), catalogo: CAT_3, stats: { 'orc tooth': { avg: 412, min: 1, max: 1, samples: 1 } } });
+    await M.atualizar();
+    for (const k of ['n:small ruby', 'n:orc tooth', 'n:wolf paw']) await M.marcar(k);
+    await M.clicar('tb-mk-anunciar'); await M.clicar('tb-mk-anunciar');
+    await M.W.avancar(90000);
+    const esc = M.S.tipos(...ESCRITA);
+    igual(esc.map(x => x.o.type), ['depot_withdraw', 'market_create', 'market_create', 'market_create'], 'um bloco de retirada e três anúncios');
+    igual(esc[0].o.data.items.map(x => x.name).sort(), ['orc tooth', 'small ruby', 'wolf paw']);
+    igual(M.S.tipos('market_create').map(x => [x.o.data.itemName, x.o.data.quantity]).sort(), [['orc tooth', 3], ['small ruby', 2], ['wolf paw', 4]]);
+    for (let i = 1; i < esc.length; i++) assert(esc[i].t - esc[i - 1].t >= 3500, 'fora do ritmo de 3,5 s');
+    const log = logTxt(M.W);
+    assert(/3 item\(ns\) retirado\(s\) do depósito em 1 pedido/.test(log) && /3 anunciado\(s\)/.test(log), log.slice(-600));
+    assert(!/não está na mochila/.test(log), log.slice(-600));
+});
+t('vm (2.84.1): bloco recusado — os itens dele voltam ao caminho antigo (uma retirada por item) e todos são anunciados', async () => {
+    const M = await mundoMercado({ bag: {}, depot: DEP_3.map(x => Object.assign({}, x)), catalogo: CAT_3, stats: { 'orc tooth': { avg: 412, min: 1, max: 1, samples: 1 } },
+        interceptar: (o, n) => (o.type === 'depot_withdraw' && n === 1 ? { type: 'error', data: { code: 'bag_full', key: 'server.depot.mochilaCheia' } } : undefined) });
+    await M.atualizar();
+    for (const k of ['n:small ruby', 'n:orc tooth', 'n:wolf paw']) await M.marcar(k);
+    await M.clicar('tb-mk-anunciar'); await M.clicar('tb-mk-anunciar');
+    await M.W.avancar(120000);
+    const tipos = M.S.tipos(...ESCRITA).map(x => x.o.type);
+    igual(tipos, ['depot_withdraw', 'depot_withdraw', 'market_create', 'depot_withdraw', 'market_create', 'depot_withdraw', 'market_create'], 'o bloco falhou e cada item retirou o seu');
+    const log = logTxt(M.W);
+    assert(/retirada em bloco \(3 item\(ns\)\) falhou/.test(log) && /3 anunciado\(s\)/.test(log), log.slice(-800));
+});
 t('vm (2.83.9): item de missão com iid no depósito (não é equipamento) — retira e anuncia uma ordem por peça, com o iid', async () => {
     /* como o jogo de 19/12: a peça retirada aparece só em bagInstances (a contagem por nome não a inclui) e o market_create pede o iid */
     const S0 = { inst: [] };
