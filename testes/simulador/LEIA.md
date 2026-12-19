@@ -8,6 +8,7 @@ Fica fora do helper, por decisão do dono em 09/12. O dono pergunta e o Claude r
 # 1. Onde ganhar mais xp sem morrer: todas as caçadas liberadas × lures × setups (preset, gravados e Discord/mural)
 node testes/simulador/consultas.js cacadas --conta xunda                        # ~45 min, 1.700 combinações
 node testes/simulador/consultas.js cacadas --conta xunda --cacada 222,233 --lures todas --setups tudo
+node testes/simulador/consultas.js cacadas --conta xunda --por lucro          # ordena e confirma pelo lucro/h (18/12)
 
 # 2. Melhor peça do Mercado para aguentar uma caçada (peças de carga ficam de fora)
 node testes/simulador/consultas.js item --conta xunda --cacada 222 --lure 4 [--vocacao DRUID] [--slot armor] [--orcamento 3000000]

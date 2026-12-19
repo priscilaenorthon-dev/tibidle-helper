@@ -348,7 +348,8 @@ const tarefaDoCombo = (c, horas, sementes, semente) => ({ cacadaId: c.cac.id, lu
 /* confirmação: as --confirmar melhores no geral + a melhor de cada uma das --confirmar melhores caçadas (o top não fica só num mapa);
  * cada uma ganha as horas que faltam para o total --confirmar-horas, em lotes de 4 h com sementes novas (o.sementeConfirmacao) */
 async function confirmarCombos(conta, combos, o) {
-    const passam = combos.filter((c) => c.r && !c.r.erro && c.r.mortes24h <= o.risco && c.r.horas < o.confirmarHoras - 1e-9).sort((a, b) => b.r.xpH - a.r.xpH);
+    const k = (r) => (o.por === 'lucro' ? r.lucroH : r.xpH); /* 18/12 — --por lucro: confirma e ordena pelo ouro/h */
+    const passam = combos.filter((c) => c.r && !c.r.erro && c.r.mortes24h <= o.risco && c.r.horas < o.confirmarHoras - 1e-9).sort((a, b) => k(b.r) - k(a.r));
     const conf = passam.slice(0, o.confirmar);
     const vistas = new Set();
     for (const c of passam) {
@@ -372,9 +373,9 @@ function montarRanking(conta, combos, fora, o) {
         setup: c.setup.id, setupNome: c.setup.nome, setupFonte: c.setup.fonte, avisosSetup: c.setup.avisos,
         confirmada: !!c.confirmada, aceita: !!c.confirmada && seguro(c.r, o.risco), ...c.r,
     }));
-    linhas.sort((a, b) => (b.aceita - a.aceita) || (b.confirmada - a.confirmada) || (b.xpH - a.xpH));
+    linhas.sort((a, b) => (b.aceita - a.aceita) || (b.confirmada - a.confirmada) || (o.por === 'lucro' ? b.lucroH - a.lucroH : b.xpH - a.xpH));
     return {
-        parametros: { conta: conta.nome, lures: o.lures, setups: o.setups, horas: o.horas, sementes: o.sementes, risco: o.risco, confirmar: o.confirmar, confirmarHoras: o.confirmarHoras, combinacoes: combos.length, fonteRisco: (linhas[0] && linhas[0].fonteRisco) || null },
+        parametros: { conta: conta.nome, por: o.por || 'xp', lures: o.lures, setups: o.setups, horas: o.horas, sementes: o.sementes, risco: o.risco, confirmar: o.confirmar, confirmarHoras: o.confirmarHoras, combinacoes: combos.length, fonteRisco: (linhas[0] && linhas[0].fonteRisco) || null },
         linhas, aceitas: linhas.filter((l) => l.aceita), recusadas: linhas.filter((l) => !l.aceita && (l.confirmada || l.mortes24h > o.risco)),
         naoConfirmadas: linhas.filter((l) => !l.confirmada && l.mortes24h <= o.risco).length,
         erros: combos.filter((c) => !c.r || c.r.erro).map((c) => ({ cacadaId: c.cac.id, cacada: c.cac.nome, lure: c.lure, setup: c.setup.id, erro: c.r && c.r.erro })),
@@ -657,7 +658,7 @@ function textoRanking(R, top) {
     l.push(`Caçadas para ${p.conta} — ${p.combinacoes} combinações (caçada × lure × setup); triagem ${p.sementes} × ${fmt(p.horas, 1)} h; as melhores confirmadas até ${p.confirmarHoras} h.`);
     l.push(`Seguro = limite de 95 % do risco ajustado (${p.fonteRisco || 'contagem'}) ≤ ${fmt(p.risco, 1)} morte/24 h. Colunas: m/24h = estimativa (≤ limite 95 %); quase/h = vida < 10 %.`);
     const cab = ' #  caçada (id) · lure                   setup                                 xp/h  lucro/h  m/24h (≤95%)  quase/h  h sim  quem morre / de quê';
-    l.push('', `Top por xp/h (seguras: ${R.aceitas.length}):`, cab);
+    l.push('', `Top por ${p.por === 'lucro' ? 'lucro/h' : 'xp/h'} (seguras: ${R.aceitas.length}):`, cab);
     R.aceitas.slice(0, top).forEach((x, i) => l.push(linhaRanking(x, i)));
     /* a melhor combinação segura de cada caçada */
     const vistas = new Set(), porCac = [];
@@ -732,12 +733,12 @@ async function principal() {
         const op = {
             lures: arg('lures', 'todas'), setups: arg('setups', 'todos'), horas: num(arg('horas', '2')), sementes: num(arg('sementes', '4')), risco: num(arg('risco', '1')),
             confirmar: num(arg('confirmar', '20')), confirmarHoras: num(arg('confirmar-horas', '144')), paralelo: num(arg('paralelo')),
-            cacadas: arg('cacada') ? String(arg('cacada')).split(',').map(Number) : null,
+            cacadas: arg('cacada') ? String(arg('cacada')).split(',').map(Number) : null, por: arg('por', 'xp'),
         };
         if (arg('de')) {
             /* reaproveita a triagem de um ranking salvo (--saida) e refaz só a confirmação */
             const salvo = JSON.parse(fs.readFileSync(path.resolve(arg('de')), 'utf8'));
-            R = await reconfirmar(conta, salvo, { confirmar: op.confirmar, confirmarHoras: op.confirmarHoras, risco: op.risco, paralelo: op.paralelo });
+            R = await reconfirmar(conta, salvo, { confirmar: op.confirmar, confirmarHoras: op.confirmarHoras, risco: op.risco, paralelo: op.paralelo, por: op.por });
         } else R = await rankingCacadas(conta, op);
         txt = textoRanking(R, num(arg('top', '10')));
     } else if (cmd === 'item') {
