@@ -758,6 +758,38 @@ t('vm: fila depósito → mochila → market_create com o payload exato; cópia 
     assert.strictEqual(M.W.H.MERCADO.marcados.size, 0, 'os anunciados continuaram marcados');
 });
 
+t('vm (2.83.9): item de missão com iid no depósito (não é equipamento) — retira e anuncia uma ordem por peça, com o iid', async () => {
+    /* como o jogo de 19/12: a peça retirada aparece só em bagInstances (a contagem por nome não a inclui) e o market_create pede o iid */
+    const S0 = { inst: [] };
+    const M = await mundoMercado({ bag: {}, depot: [{ itemName: 'might ring', count: 1, iid: 'q1' }, { itemName: 'might ring', count: 1, iid: 'q2' }],
+        catalogo: [{ name: 'might ring', sellOrders: 1, sellUnits: 1, minSell: 1000, maxBuy: null, trades30d: 3 }],
+        interceptar: (o) => {
+            const d = o.data || {};
+            if (o.type === 'depot_withdraw') {
+                for (const it of d.items) if (it.iid) S0.inst.push({ iid: it.iid, name: it.name });
+                return { type: 'depot_result', data: { requestId: d.requestId, bag: {}, bagInstances: S0.inst.slice(), entries: [], used: 0, total: 100 } };
+            }
+            if (o.type === 'market_create') {
+                if (!d.iid || !S0.inst.some(x => x.iid === d.iid) || d.quantity !== 1) return { type: 'error', data: { code: 'insufficient_item', key: 'server.mercado.semItemParaOrdem' } };
+                S0.inst = S0.inst.filter(x => x.iid !== d.iid);
+                return { type: 'market_create_result', data: { requestId: d.requestId, order: { id: 'n' + d.iid, side: 'SELL', asset: 'ITEM', itemName: d.itemName, unitPrice: d.unitPrice,
+                    quantityTotal: 1, quantityRemaining: 1, creationFeePaid: 50, status: 'OPEN', expiresAt: M.W.agora + 864e5 }, gold: 1, goldLocked: 0, bag: {}, bagInstances: S0.inst.slice() } };
+            }
+            return undefined;
+        } });
+    await M.atualizar();
+    const l = M.W.H.MERCADO.pintadas.find(x => x.chave === 'n:might ring');
+    assert(l && l.qtd === 2, 'a pilha das 2 peças não entrou na lista: ' + JSON.stringify(l));
+    await M.marcar('n:might ring');
+    await M.clicar('tb-mk-anunciar'); await M.clicar('tb-mk-anunciar');
+    await M.W.avancar(60000);
+    const cr = M.S.tipos('market_create').map(x => semRid(x.o.data));
+    igual(cr, [{ side: 'SELL', asset: 'ITEM', itemName: 'might ring', unitPrice: 999, quantity: 1, iid: 'q1' },
+               { side: 'SELL', asset: 'ITEM', itemName: 'might ring', unitPrice: 999, quantity: 1, iid: 'q2' }], 'uma ordem por peça, com o iid');
+    const log = logTxt(M.W);
+    assert(!/não está na mochila/.test(log), 'ainda diz "não está na mochila":\n' + log.slice(-400));
+    assert(/anunciado 2× might ring a 999 \(uma ordem por peça/.test(log), 'log sem o resultado:\n' + log.slice(-400));
+});
 t('vm: rate_limited sem requestId → pausa de 20 s e repete o MESMO pedido; depois anuncia', async () => {
     const M = await mundoMercado({ bag: { 'small ruby': 3 }, catalogo: CAT_BASE,
         interceptar: (o, n) => (o.type === 'market_create' && n === 1 ? { type: 'error', data: { code: 'rate_limited', key: 'server.mercado.rateLimited' } } : undefined) });

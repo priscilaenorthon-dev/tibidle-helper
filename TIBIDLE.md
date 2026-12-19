@@ -8472,3 +8472,14 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   helper é fechada no fim (se já estava aberta antes, fica).
 - Conferido ao vivo na ShamanBr com a 2.83.7: aos 3:12 ameaça 90, vida 100 %, missão do Papai Noel cumprida, nenhuma tarefa longa
   (pior quadro 12,7 ms). Janela das 18:00 da Invasão: 187.545 × previsto ≈187,5 mil.
+
+## 2.83.9 (19/12) — Mercado anuncia item de missão (peça com iid que não é equipamento) e chave
+- Dono, 19/12: "não está vendendo os itens de quest que tenho no baú". Ao vivo na ShamanBr, o ANUNCIAR retirava the orb of light
+  undying ×3, trophy of obujos e nail case ×2 do depósito e logo dizia "não está na mochila": essas peças têm iid sem ser equipamento,
+  e na mochila o jogo as mostra só em `bagInstances` — a contagem por nome (`bag`) não as inclui. O `market_create` delas pede o iid,
+  uma ordem por peça (quantity 1), conferido ao vivo.
+- A chave retirada do depósito (The Imperor key) vai para a bolsa de chaves (`keyBag`), não para a mochila; o `market_create` sem iid
+  a anuncia de lá (conferido ao vivo). `mkNaMochila` conta também a bolsa de chaves.
+- Teste novo (mercado.test.js): duas peças com iid no depósito → retira, uma ordem por peça com o iid, sem "não está na mochila".
+- Os 4 itens de missão continuam na lista "nunca vender" do Auto Hunt/Venda (o Silas pede itens assim): só o ANUNCIAR do Mercado,
+  por escolha do dono, os vende.

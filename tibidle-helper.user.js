@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.83.8
+// @version      2.83.9
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.83.8';
+    const VERSAO = '2.83.9';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -21498,13 +21498,45 @@
         } catch (e) { MK.erro = e.message; avisar('mercado', 'mercado: ' + e.message, 'erro'); }
         finally { MK.ocupado = null; MK.progresso = null; MK.parar = false; renderizar(); }
     }
-    /* quantas unidades estão na mochila agora (cópia: a peça pelo iid) */
+    /* quantas unidades estão na mochila agora (cópia: a peça pelo iid).
+     * 2.83.9 — item de missão (the orb of light undying, trophy of obujos, nail case) chega como peça com iid sem ser equipamento:
+     * na mochila ele mora só em bagInstances, nunca na contagem por nome — e o ANUNCIAR dizia "não está na mochila" logo depois
+     * de retirar (dono, 19/12: "não tá vendendo os itens de quest"). E a chave retirada do depósito vai para a bolsa de chaves
+     * (keyBag), não para a mochila; o market_create a anuncia de lá (conferido ao vivo com The Imperor key, 19/12). */
+    function mkSoltosNaMochila(it, bag) {
+        let n = 0;
+        for (const [k, v] of Object.entries((bag && bag.bag) || {})) if (mkMin(k) === it.n) n += Number(v) || 0;
+        return n;
+    }
+    const mkPecasDaPilha = (it, bag) => ((bag && bag.inst) || []).filter(x => x && x.iid && mkMin(x.name) === it.n);
+    function mkNaBolsaDeChaves(it, bag) {
+        let kb = bag && bag.chaves;
+        if (!kb) { const sh = lerShellFibra(); kb = sh && sh.keyBag; }
+        let n = 0;
+        if (kb && typeof kb === 'object' && !Array.isArray(kb)) for (const [k, v] of Object.entries(kb)) if (mkMin(NOMES.nome(k)) === it.n) n += Number(v) || 0;
+        return n;
+    }
     function mkNaMochila(it, bag) {
         if (!bag) return 0;
         if (it.tipo === 'copia') return (bag.inst || []).some(x => x && x.iid === it.iid) ? 1 : 0;
-        let n = 0;
-        for (const [k, v] of Object.entries(bag.bag || {})) if (mkMin(k) === it.n) n += Number(v) || 0;
-        return n;
+        return Math.max(mkSoltosNaMochila(it, bag), mkPecasDaPilha(it, bag).length, mkNaBolsaDeChaves(it, bag));
+    }
+    /* 2.83.9 — a pilha que na mochila são peças com iid: uma ordem por peça (quantity 1 + iid), como o jogo aceita */
+    async function mkAnunciarPecas(it, pecas) {
+        let taxa = 0, n = 0;
+        for (const x of pecas) {
+            const r = await mkPedir('market_create', { side: 'SELL', asset: 'ITEM', itemName: it.nome, unitPrice: it.preco, quantity: 1, iid: x.iid, requestId: mkRid() });
+            if (r.erro) {
+                log(`mercado: ${it.nome} (${x.iid}) NÃO anunciado — ${mkErroTexto(r.erro)}`, 'erro');
+                if (MK_PARA_TUDO.has(r.erro)) return { ok: n > 0, taxa, pararTudo: r.erro };
+                continue;
+            }
+            const ord = (r.data && r.data.order) || {};
+            taxa += ord.creationFeePaid != null ? ord.creationFeePaid : mkTaxa(it.preco, 1, MK.taxa); n++;
+            await dorme(400);
+        }
+        if (n) log(`mercado: anunciado ${n}× ${it.nome} a ${mkFmt(it.preco)} (uma ordem por peça · taxa ${mkFmt(taxa)}, não volta)`, 'ok');
+        return { ok: n > 0, taxa };
     }
     async function mkAnunciarUm(it) {
         /* 1) depósito → mochila (item empilhável só é anunciado da mochila) */
@@ -21514,7 +21546,7 @@
             if (r.erro) {
                 log(`mercado: ${it.nome}: retirar do depósito falhou — ${mkErroTexto(r.erro)}; anuncio só o que já está na mochila`, 'erro');
                 if (MK_PARA_TUDO.has(r.erro)) return { ok: false, pararTudo: r.erro };
-            } else if (r.data && r.data.bag) bag = { bag: r.data.bag, inst: Array.isArray(r.data.bagInstances) ? r.data.bagInstances : [] };
+            } else if (r.data && r.data.bag) bag = { bag: r.data.bag, inst: Array.isArray(r.data.bagInstances) ? r.data.bagInstances : [], chaves: r.data.keyBag || null };
         }
         /* 2) conferir a mochila */
         const naMochila = mkNaMochila(it, bag || mkBagAtual());
@@ -21525,6 +21557,12 @@
         if (mkAbaixoDoNpc(it.preco, qtd, it.npc, MK.taxa) !== false) { log(`mercado: ${it.nome} a ${mkFmt(it.preco)} não passa do NPC — não anunciei`, 'erro'); return { ok: false }; }
         /* v2.35.4 — o cadeado de novo, na hora de mandar: o dono pode ter protegido depois de marcar */
         if (!MK.protLido || estaProtegida({ iid: it.iid, nome: it.nome })) { log(`mercado: ${it.nome} ${MK.protLido ? 'está com cadeado (Proteger)' : '— a lista do cadeado não chegou do jogo'} — não anunciei`, 'erro'); return { ok: false }; }
+        /* 2.83.9 — pilha que na mochila é só peça com iid (item de missão): uma ordem por peça; a peça com cadeado fica */
+        if (it.tipo !== 'copia') {
+            const b = bag || mkBagAtual();
+            const pecas = mkPecasDaPilha(it, b).filter(x => !estaProtegida({ iid: x.iid, nome: x.name }));
+            if (!mkSoltosNaMochila(it, b) && pecas.length) return mkAnunciarPecas(it, pecas.slice(0, qtd));
+        }
         /* 3) a ordem */
         const data = { side: 'SELL', asset: 'ITEM', itemName: it.nome, unitPrice: it.preco, quantity: qtd, requestId: mkRid() };
         if (it.iid) data.iid = it.iid;
