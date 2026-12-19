@@ -787,6 +787,38 @@ t('vm (2.84.1): bloco recusado — os itens dele voltam ao caminho antigo (uma r
     const log = logTxt(M.W);
     assert(/retirada em bloco \(3 item\(ns\)\) falhou/.test(log) && /3 anunciado\(s\)/.test(log), log.slice(-800));
 });
+t('vm (2.84.2): fila parada depois da retirada em bloco — o que não virou anúncio volta ao depósito num pedido só', async () => {
+    const guardados = [];
+    const M = await mundoMercado({ bag: {}, depot: DEP_3.map(x => Object.assign({}, x)), catalogo: CAT_3, stats: { 'orc tooth': { avg: 412, min: 1, max: 1, samples: 1 } },
+        interceptar: (o) => {
+            if (o.type === 'market_create') return { type: 'error', data: { code: 'rate_limited', key: 'server.mercado.rateLimited' } };
+            if (o.type === 'depot_store') { guardados.push(...o.data.items); return { type: 'depot_result', data: { requestId: o.data.requestId, bag: {}, bagInstances: [], entries: [], used: 0, total: 100 } }; }
+            return undefined;
+        } });
+    await M.atualizar();
+    for (const k of ['n:small ruby', 'n:orc tooth', 'n:wolf paw']) await M.marcar(k);
+    await M.clicar('tb-mk-anunciar'); await M.clicar('tb-mk-anunciar');
+    await M.W.avancar(120000);
+    igual(M.S.tipos('depot_withdraw', 'market_create', 'depot_store').map(x => x.o.type), ['depot_withdraw', 'market_create', 'market_create', 'depot_store'], 'parou no rate_limited e devolveu');
+    igual(guardados.map(x => x.name + '×' + x.count).sort(), ['orc tooth×3', 'small ruby×2', 'wolf paw×4']);
+    const log = logTxt(M.W);
+    assert(/3 item\(ns\) retirado\(s\) e não anunciado\(s\) voltaram ao depósito/.test(log), log.slice(-600));
+});
+t('vm (2.84.2): devolver ao depósito falhou — o aviso diz quantos ficaram na mochila', async () => {
+    const M = await mundoMercado({ bag: {}, depot: DEP_3.map(x => Object.assign({}, x)), catalogo: CAT_3, stats: { 'orc tooth': { avg: 412, min: 1, max: 1, samples: 1 } },
+        interceptar: (o) => {
+            if (o.type === 'market_create') return { type: 'error', data: { code: 'rate_limited', key: 'server.mercado.rateLimited' } };
+            if (o.type === 'depot_store') return { type: 'error', data: { code: 'not_in_city', key: 'server.cidade.soNaCidade' } };
+            return undefined;
+        } });
+    await M.atualizar();
+    for (const k of ['n:small ruby', 'n:orc tooth', 'n:wolf paw']) await M.marcar(k);
+    await M.clicar('tb-mk-anunciar'); await M.clicar('tb-mk-anunciar');
+    await M.W.avancar(120000);
+    const log = logTxt(M.W);
+    assert(/3 item\(ns\) retirado\(s\) e não anunciado\(s\) ficaram NA MOCHILA/.test(log), log.slice(-600));
+    assert(/⚠ 3 item\(ns\) ficaram na mochila sem anúncio/.test(log), 'o aviso final não diz quantos ficaram:\n' + log.slice(-600));
+});
 t('vm (2.83.9): item de missão com iid no depósito (não é equipamento) — retira e anuncia uma ordem por peça, com o iid', async () => {
     /* como o jogo de 19/12: a peça retirada aparece só em bagInstances (a contagem por nome não a inclui) e o market_create pede o iid */
     const S0 = { inst: [] };

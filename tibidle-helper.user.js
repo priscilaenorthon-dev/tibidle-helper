@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.84.1
+// @version      2.84.2
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.84.1';
+    const VERSAO = '2.84.2';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -21220,7 +21220,7 @@
                           market_list: 'market_list_result', market_stats: 'market_stats_result', market_copies: 'market_copies_result',
                           market_create: 'market_create_result', market_cancel: 'market_cancel_result', market_claim: 'market_claim_result',
                           market_history: 'market_history_result', market_execute: 'market_execute_result',
-                          depot_withdraw: 'depot_result', forge_salvage_batch: 'forge_salvage_batch_result',
+                          depot_withdraw: 'depot_result', depot_store: 'depot_result', forge_salvage_batch: 'forge_salvage_batch_result',
                           purify_all: 'purify_all_result', sell_loot: 'sell_result', depot_store_all: 'depot_result', // v2.35.7 — ciclo de venda pelo socket (celular)
                           party_get_snapshot: 'party_snapshot', forge_lastro: 'forge_lastro_result', // v2.22.0
                           forge_refine: 'forge_refine_result', forge_rarity: 'forge_rarity_result', forge_attr: 'forge_attr_result', forge_craft: 'forge_craft_result',
@@ -21592,7 +21592,8 @@
                 if (MK_PARA_TUDO.has(r.erro)) return { ok: false, pararTudo: r.erro };
             } else if (r.data && r.data.bag) bag = { bag: r.data.bag, inst: Array.isArray(r.data.bagInstances) ? r.data.bagInstances : [], chaves: r.data.keyBag || null };
         }
-        /* 2) conferir a mochila */
+        /* 2) conferir a mochila; 2.84.2: a mochila do bloco sem o item (resposta sem bag) → confere na mochila atual */
+        if (bagPronto && bag === bagPronto && !mkNaMochila(it, bag)) bag = null;
         const naMochila = mkNaMochila(it, bag || mkBagAtual());
         const qtd = Math.min(it.qtd, naMochila);
         if (!qtd) { log(`mercado: ${it.nome} não está na mochila — não anunciei`, 'erro'); return { ok: false }; }
@@ -21635,6 +21636,7 @@
         log(`mercado: anunciando ${plano.n} item(ns) · taxa prevista ${mkFmt(plano.taxa)}`, 'info');
         try {
             const ret = await mkRetirarEmBlocos(plano.itens); // 2.84.1
+            const anunciados = new Set();
             if (ret.pararTudo) res.parou = mkErroTexto(ret.pararTudo);
             for (let i = 0; i < plano.itens.length && !res.parou; i++) {
                 if (MK.parar) { res.parou = 'parado por você'; break; }
@@ -21642,14 +21644,23 @@
                 const it = noBloco ? Object.assign({}, it0, { retirar: [] }) : it0;
                 MK.progresso = `anunciando ${i + 1}/${plano.n}: ${it.nome}`; renderizar();
                 const r = await mkAnunciarUm(it, noBloco ? ret.bag : null);
-                if (r.ok) { res.ok++; res.taxa += r.taxa || 0; MK.marcados.delete(it.chave); delete MK.digitados[it.chave]; if (it.iid) MK.liberadas.delete(it.iid); }
+                if (r.ok) { res.ok++; res.taxa += r.taxa || 0; MK.marcados.delete(it.chave); delete MK.digitados[it.chave]; if (it.iid) MK.liberadas.delete(it.iid); anunciados.add(it0.chave); }
                 else res.falha++;
                 if (r.pararTudo) { res.parou = mkErroTexto(r.pararTudo); break; }
+            }
+            /* 2.84.2 — o que saiu do depósito no bloco e não virou anúncio (PARAR, erro que para tudo, falha do item) volta para o
+             * depósito num pedido só: na mochila, o auto-sell do jogo venderia ao NPC na próxima caçada (revisão de 19/12) */
+            const sobra = plano.itens.filter(x => ret.feitos.has(x.chave) && !anunciados.has(x.chave));
+            if (sobra.length) {
+                MK.progresso = `devolvendo ${sobra.length} item(ns) ao depósito…`; renderizar();
+                const dv = await mkPedir('depot_store', { items: sobra.flatMap(x => x.retirar), requestId: mkRid() });
+                if (dv.erro) { res.naMochila = sobra.length; log(`mercado: ${sobra.length} item(ns) retirado(s) e não anunciado(s) ficaram NA MOCHILA — devolver ao depósito falhou (${mkErroTexto(dv.erro)}); guarde antes de caçar (o auto-sell venderia ao NPC)`, 'erro'); }
+                else log(`mercado: ${sobra.length} item(ns) retirado(s) e não anunciado(s) voltaram ao depósito`, 'info');
             }
             if (res.ok && !res.parou) { MK.progresso = 'relendo suas ordens…'; renderizar(); await mkLerMinhas(); }
         } catch (e) { falhou('mercado (anunciar)', e); res.parou = e.message; }
         finally { MK.ocupado = null; MK.progresso = null; MK.parar = false; _travaJogo = null; renderizar(); }
-        avisar('mercado', `mercado: ${res.ok} anunciado(s) · taxa paga ${mkFmt(res.taxa)}` + (res.falha ? ` · ${res.falha} não anunciado(s) (ver Log)` : '') + (res.parou ? ` · fila parada: ${res.parou}` : ''),
+        avisar('mercado', `mercado: ${res.ok} anunciado(s) · taxa paga ${mkFmt(res.taxa)}` + (res.falha ? ` · ${res.falha} não anunciado(s) (ver Log)` : '') + (res.parou ? ` · fila parada: ${res.parou}` : '') + (res.naMochila ? ` · ⚠ ${res.naMochila} item(ns) ficaram na mochila sem anúncio — guarde antes de caçar` : ''),
                res.falha || res.parou ? 'erro' : 'ok');
     }
     /* v2.14.12 — SUAS VENDAS dos últimos 30 dias: market_history {page, type:'sell', period:'30d'}, página a página

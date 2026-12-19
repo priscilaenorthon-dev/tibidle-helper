@@ -8511,3 +8511,14 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
 - Testes: `testes/mercado.test.js` (bloco único com 3 itens; bloco recusado → retirada por item; a fila antiga reordenada).
 - Sem teste ao vivo da retirada em bloco: o depósito só abre na cidade (`not_in_city`) e a regra é não tirar a conta da caçada
   para isso — a primeira leva grande de anúncios na cidade confere.
+
+## 2.84.2 (19/12) — Mercado: o que foi retirado em bloco e não virou anúncio volta ao depósito
+- Teste ao vivo da 2.84.1 (a pedido do dono, ShamanBr na cidade): 10 anúncios baratos cancelados, guardados no depósito e
+  reanunciados ao mesmo preço pela aba Mercado — 1 `depot_withdraw` com os 10 itens, depois 10 `market_create` a cada 3,5 s
+  (35 s de anúncios; 57 s com a releitura das ordens), 0 falhas, taxa 3.161.
+- Revisão independente achou: com a retirada em bloco, PARAR ou um erro que para a fila (rate_limited, sem resposta…) deixava
+  a fila inteira na mochila sem anúncio — e o auto-sell do jogo venderia ao NPC na próxima caçada (antes, no máximo 1 item).
+  Agora o que saiu no bloco e não foi anunciado volta ao depósito num `depot_store {items}` só; se isso falhar, o Log e o aviso
+  final dizem quantos itens ficaram na mochila ("guarde antes de caçar").
+- Bloco que responde sem a mochila: o item que não aparece nela é conferido de novo na mochila atual do jogo antes de desistir.
+- Testes: `testes/mercado.test.js` (fila parada → devolve ao depósito; devolução recusada → aviso com a contagem).
