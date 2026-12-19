@@ -8399,3 +8399,7 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   janela rodando/preparando), compra os buffs da próxima janela e liga o TOP 100. Tabela "Simulador" na tela (casa, barra, dano previsto).
 - ShamanBr (nível 316, Minotaur Warlord, 19/12): projeção 248 mil por janela × 215 mil do preset antigo no mesmo motor; o 100º fechou
   com ~214 mil por janela em 12/12 e 18/12.
+
+## 2.83.1 (19/12) — um botão só na Invasão
+- Dono: "é melhor deixar só um botão". Saiu o ⚔ SIMULAR E PREPARAR: o TOP 100 já faz tudo ao ligar e a cada minuto (inscrição,
+  preset do simulador, buffs de Slow/Dano/todo elemento da barra, corte). A tabela "Simulador" continua na tela, só leitura.

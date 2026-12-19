@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.83.0
+// @version      2.83.1
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.83.0';
+    const VERSAO = '2.83.1';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19698,7 +19698,7 @@
     }
     /* ---- Invasão (2.17.0): estado, socket, plano, salvar e tela — só o SALVAR (botão ou a chave "automático") envia algo ---- */
     const INV = { hoje: null, t: 0, pedidoT: 0, salvando: false, salvoEm: 0, lendo: false, erro: null, aviso: null, topo: null, meu: null, conf: 0, esperas: [],
-                  meta: null, metaT: 0, corte: null, agindo: false, agenteT: 0, joinT: 0, buffTent: {}, ultRuns: null, ultProx: null, passos: {}, sim: null, preparando: false, confSim: 0 };
+                  meta: null, metaT: 0, corte: null, agindo: false, agenteT: 0, joinT: 0, buffTent: {}, ultRuns: null, ultProx: null, passos: {}, sim: null };
     /* v2.72.0 — o botão único TOP 100: ligado = os 4 agentes (inscrição, preset, buffs, vigia do corte) rodam sozinhos */
     const invLigado = () => ler('inv_top100', false) === true;
     const INV_PEDIR_MS = 15 * 60000;
@@ -20059,67 +20059,14 @@
         log(`invasão (top 100): ${jan} — comprei ${ok.length ? nomes(ok) + ' (' + pgInt(gasto) + ' de ouro)' : 'nada'}${falta.length ? ' · sem confirmação: ' + nomes(falta) : ''}`, falta.length ? 'erro' : 'ok');
         invPasso('buffs', jan + ': ' + (nomes(ja) || '—') + (falta.length ? ' · faltou ' + nomes(falta) : ''), falta.length ? 'erro' : 'ok');
     }
-    /* 2.83.0 — SIMULAR E PREPARAR (dono, 19/12: "quando eu clicar no botão ele vai comprar todos os buffs, se inscrever se não tiver
-     * inscrito e fazer a melhor combinação possível de acordo com o simulador"). Um toque arma, o 2º faz, em ordem: lê a invasão do
-     * dia → inscreve (se abertas) → simula de novo → salva o preset (nunca com janela rodando/preparando) → compra os buffs da próxima
-     * janela → liga o TOP 100 (as janelas seguintes do dia saem sozinhas) → projeção × corte no Log. */
-    async function invSimularPreparar() {
-        if (INV.preparando) return;
-        if (!socketAberto()) { INV.aviso = 'o socket do jogo não foi capturado — F5 com o helper instalado'; renderizar(); return; }
-        INV.preparando = true; INV.erro = null; INV.aviso = null; renderizar();
-        if (INV.agindo) await esperarQue(() => !INV.agindo, 20000, 200); // o TOP 100 no meio de um passo: espera ele terminar
-        INV.agindo = true;
-        const passo = (k, txt, nivel) => { invPasso(k, txt, nivel); log('invasão (simulador): ' + txt, nivel === 'erro' ? 'erro' : nivel === 'info' ? 'info' : 'ok'); };
-        try {
-            { const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); }
-            if (!INV.hoje || !INV.hoje.def) throw new Error('o jogo não mandou a invasão de hoje — abra a janela Invasão do jogo uma vez');
-            /* 1 — inscrição */
-            let est = invEstadoJanelas(INV.meta, Date.now());
-            if (est === 'abertas') {
-                INV.joinT = Date.now();
-                enviarWS({ type: 'invasion_join', data: { requestId: mkRid() } });
-                await esperarQue(() => INV.meta && INV.meta.inscrito, 6000, 200);
-                passo('inscricao', INV.meta && INV.meta.inscrito ? 'inscrito agora' : 'inscrição enviada sem confirmação', INV.meta && INV.meta.inscrito ? 'ok' : 'erro');
-            } else passo('inscricao', est === 'encerrada' ? 'as janelas de hoje acabaram' : est === 'sem_invasao' ? 'sem invasão hoje' : 'já inscrito', 'info');
-            /* 2 — simulação nova (o replay mais recente da conta calibra o dano) */
-            if (!INV.meu && !INV.lendo) { try { await invLerReplays(true); } catch (e) { /* sem replay: calibração padrão */ } }
-            INV.sim = null;
-            const P = invPlanoHoje();
-            if (!P || !P.sim) throw new Error('o simulador não rodou: faltam o catálogo de magias ou o dano delas (/spell-numbers) — abra a aba Magia uma vez');
-            /* 3 — preset */
-            est = invEstadoJanelas(INV.meta, Date.now());
-            if (est === 'rodando' || est === 'preparando') passo('preset', 'janela em curso — o preset sai quando ela acabar (o TOP 100 salva sozinho)', 'info');
-            else {
-                INV.salvoRuim = null; INV.salvoEm = 0;
-                await invSalvarPreset('simulador');
-                const quer = invMontarPreset(INV.hoje.preset, P.plano), ok = invPresetIgual(quer, (INV.hoje && INV.hoje.preset && INV.hoje.preset.membros) || []);
-                passo('preset', ok ? 'preset do simulador salvo e conferido no jogo' : 'preset enviado, mas a releitura não bateu — confira na janela Invasão do jogo', ok ? 'ok' : 'erro');
-            }
-            /* 4 — buffs da próxima janela (todos os que a barra simulada usa) */
-            est = invEstadoJanelas(INV.meta, Date.now());
-            const prox = invProximaIdx(INV.meta, Date.now());
-            if (est === 'inscrito' && prox != null) {
-                const tent = ler('inv_buff_tent', {}) || {}; delete tent[INV.hoje.date + '|' + prox]; guardar('inv_buff_tent', tent); // o toque do dono vale nova tentativa
-                await invComprarBuffs(Object.assign({}, INV.meta, { proximaIdx: prox }), INV.hoje);
-            } else invPasso('buffs', est === 'rodando' || est === 'preparando' ? 'janela em curso — compro os da próxima quando ela acabar' : 'sem próxima janela para comprar', 'info');
-            /* 5 — TOP 100 ligado para as próximas janelas */
-            if (!invLigado()) { guardar('inv_top100', true); INV.agenteT = Date.now(); INV.ultRuns = null; INV.ultProx = undefined; log('invasão: TOP 100 LIGADO pelo simulador — as próximas janelas do dia saem sozinhas', 'ok'); }
-            /* 6 — projeção */
-            const s = INV.sim, c = INV.corte && INV.corte.date === INV.hoje.date ? INV.corte : null;
-            if (s) log(`invasão (simulador): projeção ${pgInt(s.total)} por janela no boss (${INV_VOCS.map(v => s.plano[v] ? VOC_ROTULO[v] + ' ' + pgInt(s.plano[v].dano) : '').filter(Boolean).join(' · ')})${c && c.corte ? ` · o ${INV_TOP}º tem ${pgInt(c.corte)} no dia` : ''}`, 'ok');
-        } catch (e) { INV.erro = e.message; falhou('invasão (simulador)', e); }
-        finally { INV.preparando = false; INV.agindo = false; renderizar(); }
-    }
     /* v2.72.0 — UM BOTÃO SÓ (dono, 30/11): TOP 100 ligado/desligado. Ligar pede 2 toques (gasta ouro com buffs); desligar, 1.
      * O resto da tela é só leitura: o que cada agente fez, a situação no ranking e o plano por personagem. */
     function pgTelaInvasao() {
         const d = INV.hoje, on = invLigado(), agora = Date.now();
-        const ajuda = `<details class="pg-aj" data-k="pg-inv-aj"><summary>? como funciona</summary><div>Só os ${INV_TOP} primeiros do dia ganham prêmio, e o que pontua é o dano NO BOSS. Ligado, o helper faz sozinho, a cada minuto: <b>1 inscrição</b> (grátis) quando abre; <b>2 preset</b> da party — o do <b>simulador</b> (2.83.0): para cada personagem, todas as barras de 1 a 4 magias que ele tem, em todas as ordens, nas casas que mais veem o boss, lançamento a lançamento como o jogo faz (a cada 2 s a 1ª magia pronta e ao alcance; o ataque da arma nos segundos ímpares; regras medidas em 24 replays, erro de 0,6 % no dano), com o dano desta conta calibrado pelo seu último replay; e munição de ALVO ÚNICO no Paladino; <b>3 buffs</b> antes de cada janela — Slow 25 %, Dano +10 % e o +25 % de cada elemento que a barra usa (o que ninguém usa não entra), nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}; ~135 mil de ouro por janela, nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}; <b>4 corte</b> — depois de cada janela lê o ranking e mostra a posição e quanto falta para o ${INV_TOP}º. Precisa da página do jogo aberta. Desligado, nada é enviado. <b>⚔ SIMULAR E PREPARAR</b> (2 toques) faz os passos 1–3 agora para a próxima janela e liga o TOP 100.</div></details>`;
+        const ajuda = `<details class="pg-aj" data-k="pg-inv-aj"><summary>? como funciona</summary><div>Só os ${INV_TOP} primeiros do dia ganham prêmio, e o que pontua é o dano NO BOSS. Ligado, o helper faz sozinho, a cada minuto: <b>1 inscrição</b> (grátis) quando abre; <b>2 preset</b> da party — o do <b>simulador</b> (2.83.0): para cada personagem, todas as barras de 1 a 4 magias que ele tem, em todas as ordens, nas casas que mais veem o boss, lançamento a lançamento como o jogo faz (a cada 2 s a 1ª magia pronta e ao alcance; o ataque da arma nos segundos ímpares; regras medidas em 24 replays, erro de 0,6 % no dano), com o dano desta conta calibrado pelo seu último replay; e munição de ALVO ÚNICO no Paladino; <b>3 buffs</b> antes de cada janela — Slow 25 %, Dano +10 % e o +25 % de cada elemento que a barra usa (o que ninguém usa não entra), nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}; ~135 mil de ouro por janela, nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}; <b>4 corte</b> — depois de cada janela lê o ranking e mostra a posição e quanto falta para o ${INV_TOP}º. Precisa da página do jogo aberta. Desligado, nada é enviado.</div></details>`;
         const conf = INV.conf > agora;
         const bt = `<button type="button" class="tb-bt ${on ? '' : 'pri'}" id="pg-inv-top" style="flex:1">${on ? '■ TOP 100 LIGADO — tocar para desligar' : conf ? 'confirmar: ligar e comprar buffs (~135 mil/janela)?' : '▶ LIGAR TOP 100 AUTOMÁTICO'}</button>`;
-        const confS = INV.confSim > agora;
-        const btS = `<button type="button" class="tb-bt pri" id="pg-inv-sim" style="flex:1" ${INV.preparando ? 'disabled' : ''}>${INV.preparando ? '… simulando e preparando' : confS ? 'confirmar: inscrever, salvar o preset do simulador e comprar os buffs?' : '⚔ SIMULAR E PREPARAR A PRÓXIMA JANELA'}</button>`;
-        let h = `<div class="pg-form">${btS}</div><div class="pg-form">${bt}</div>`;
+        let h = `<div class="pg-form">${bt}</div>`;
         if (!d) { if (on || !INV.pedidoT) invPedirHoje(false); return h + `<div class="pg-cx pg-mut">Pedindo a invasão de hoje ao jogo…</div>` + ajuda; }
         const def = d.def || {}, boss = def.boss || {};
         const el = (boss.elements || []).filter(e => e && e.percent).map(e => `${rotuloElem(e.type)} ${e.percent > 0 ? '−' + e.percent + ' %' : '+' + (-e.percent) + ' %'}`).join(' · ') || 'sem resistências';
@@ -20166,15 +20113,6 @@
         return h + ajuda;
     }
     function ligarInvasao() {
-        const bs = $('#pg-inv-sim');
-        if (bs) {
-            bs.onclick = () => {
-                const agora = Date.now();
-                if (INV.preparando) return;
-                if (INV.confSim > agora) { INV.confSim = 0; invSimularPreparar().catch(e => falhou('invasão (simulador)', e)); return; }
-                INV.confSim = agora + 6000; renderizar(); setTimeout(() => { if (INV.confSim && Date.now() >= INV.confSim) { INV.confSim = 0; renderizar(); } }, 6100);
-            };
-        }
         const bt = $('#pg-inv-top'); if (!bt) return;
         bt.onclick = () => {
             const agora = Date.now();
