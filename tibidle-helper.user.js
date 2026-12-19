@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.83.7
+// @version      2.83.8
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.83.7';
+    const VERSAO = '2.83.8';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -20108,6 +20108,9 @@
         if (INV.lendo) return;
         if (!socketAberto()) { if (!silencioso) { INV.aviso = 'o socket do jogo não foi capturado — F5 com o helper instalado'; renderizar(); } return; }
         INV.lendo = true; INV.erro = null; INV.aviso = null; renderizar();
+        /* 2.83.8 — o invasion_watch faz o JOGO abrir a tela do replay por cima de tudo (cobria a Sobrevivência: dono, 19/12, "ele está
+         * morrendo"). Aberta por nós = fechada no fim; se o dono já estava com ela aberta, fica. */
+        const replayAbertoAntes = !!tid('invasao-exibicao-fechar');
         try {
             const date = INV.hoje && INV.hoje.date; if (!date) throw new Error('sem a invasão de hoje');
             const rk = await invPedirResposta('invasion_ranking', { date }, 'invasion_ranking_data', 8000, x => x.date === date);
@@ -20146,7 +20149,11 @@
             /* v2.17.4 — o replay lido vira o modelo desta invasão (posições e magias do 1º), guardado para quando o boss voltar */
             if (!silencioso) { const tpl = invTemplateDoReplay(INV.topo); const id = INV.hoje && INV.hoje.preset && INV.hoje.preset.invasionId; if (tpl && id && Object.keys(tpl.pos).length) { invGuardarModelo(id, tpl, (INV.hoje.runs || []).length); log(`invasão: modelo de ${top.name} guardado para ${INV.hoje.bossName || id} — SALVAR aplica as posições e magias dele`, 'ok'); } }
         } catch (e) { if (!silencioso) INV.erro = e.message; falhou('invasão (replays)', e); }
-        finally { INV.lendo = false; renderizar(); }
+        finally {
+            INV.lendo = false;
+            if (!replayAbertoAntes) { await dorme(600); const f = tid('invasao-exibicao-fechar'); if (f) { f.click(); log('invasão: fechei a tela do replay que o jogo abriu com a leitura do helper', 'info'); } }
+            renderizar();
+        }
     }
     /* ---- v2.72.0 — TOP 100: os 4 agentes, a cada minuto com o botão ligado (chamados pelo amostrar) ----
      *  1 INSCRIÇÃO  invasion_join (grátis) quando as inscrições do dia estão abertas e a conta não está inscrita.
@@ -20190,7 +20197,9 @@
             if (!h || !h.preset) return;
             /* 4 — corte: depois de cada janela que rodou (ou na 1ª passada do dia) relê o ranking e o 1º (aprende o modelo) */
             const nRuns = (h.runs || []).length;
-            if (INV.ultRuns !== nRuns || ((!INV.corte || INV.corte.date !== h.date) && Date.now() - (INV.corteTentT || 0) > 5 * 60000)) {
+            /* 2.83.8 — com a Sobrevivência aberta, nada de replay (o jogo abre a tela dele por cima da partida): fica para o próximo minuto */
+            const svAberta = !!tid('sobrevivencia-camada');
+            if (!svAberta && (INV.ultRuns !== nRuns || ((!INV.corte || INV.corte.date !== h.date) && Date.now() - (INV.corteTentT || 0) > 5 * 60000))) {
                 INV.ultRuns = nRuns;
                 await invAprenderAuto();
                 if ((!INV.corte || INV.corte.date !== h.date || Date.now() - (INV.corte.t || 0) > 5 * 60000) && Date.now() - (INV.corteTentT || 0) > 5 * 60000) { INV.corteTentT = Date.now(); await invLerReplays(true); }

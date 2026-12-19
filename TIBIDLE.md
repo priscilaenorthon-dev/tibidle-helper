@@ -8460,3 +8460,15 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
 - O agente do TOP 100 e o salvar preset esperam a simulação desta chave (`invPlanoHojePronto`) antes de montar o preset.
 - `invPlanoHoje` guarda o plano por 5 s enquanto INV.hoje/sim/meu/topo não mudam (custava ~20 ms a cada desenho da tela).
 - Teste novo: a busca em pedaços dá o mesmo resultado da inteira, nas 4 vocações da fixture.
+
+## 2.83.8 (19/12) — Invasão não abre mais o replay por cima do jogo; Sobrevivência conferida
+- Dono, 19/12: "o modo sobrevivência está morrendo muito rápido e não faz a quest do Papai Noel" (nas 3 contas). Duas causas, as
+  duas da Invasão TOP 100 (a ☠ não mudou desde a 2.79.0):
+  1. o simulador travava a tela 2,6 s (corrigido na 2.83.7). A partida da ☠ roda no cliente e, depois de um quadro lento, o jogo
+     recupera o tempo de uma vez (`dividaMs`/`quadrosLentosDaJanela`): o Cavaleiro "vivia" os segundos travados sem o robô reagir;
+  2. o `invasion_watch` que o helper manda para ler o replay faz o JOGO abrir a tela "Replay da janela" por cima de tudo — a cada
+     janela nova e a cada F5 — e ela cobria a partida.
+- Agora: com a Sobrevivência aberta o agente não lê replay (fica para o minuto seguinte); a tela de replay aberta pela leitura do
+  helper é fechada no fim (se já estava aberta antes, fica).
+- Conferido ao vivo na ShamanBr com a 2.83.7: aos 3:12 ameaça 90, vida 100 %, missão do Papai Noel cumprida, nenhuma tarefa longa
+  (pior quadro 12,7 ms). Janela das 18:00 da Invasão: 187.545 × previsto ≈187,5 mil.
