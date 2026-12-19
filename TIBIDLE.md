@@ -8449,3 +8449,14 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   números do /spell-numbers da conta, não o jogo. O Vokim (1º) fez 455.601, com o dobro do dano por lançamento.
 - O fator medido fica guardado (`inv_k`) e vale até o próximo replay; o padrão passa a ser o de 19/12.
 - Velocidade do boss pelo replay do dia: o Minotaur Warlord anda 2.000 ms/casa com o Slow (1.500 sem), não 1.887 como o Vozerion.
+
+## 2.83.7 (19/12) — Invasão: o simulador não trava mais o jogo
+- Dono, 19/12: "o modo invasão que você fez está travando meu jogo" (aberto num navegador novo). Medido na aba: com o cache vazio a
+  simulação levava **2,6 s de uma vez** na linha do jogo (≈2 mil barras × casas × personagem), e num navegador recém-aberto a chave
+  do cache muda várias vezes enquanto os dados chegam — eram vários congelamentos seguidos.
+- Agora a tela **nunca calcula**: `invPlanoSimulador` devolve o resultado da chave atual ou, se a chave mudou, o de antes (mesma
+  invasão e dia) e agenda `invSimCalcular`, que roda em pedaços de ~12 ms (`invsimMelhorAsync` + `invFolga`, por MessageChannel —
+  em aba de fundo o setTimeout cai para 1/s). Um cálculo por vez; se a chave mudou no meio, repete 20 s depois.
+- O agente do TOP 100 e o salvar preset esperam a simulação desta chave (`invPlanoHojePronto`) antes de montar o preset.
+- `invPlanoHoje` guarda o plano por 5 s enquanto INV.hoje/sim/meu/topo não mudam (custava ~20 ms a cada desenho da tela).
+- Teste novo: a busca em pedaços dá o mesmo resultado da inteira, nas 4 vocações da fixture.

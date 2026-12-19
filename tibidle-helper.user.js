@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.83.6
+// @version      2.83.7
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.83.6';
+    const VERSAO = '2.83.7';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19089,6 +19089,22 @@
         }
         return res.sort((a, b) => b.dano - a.dano).slice(0, o.top || 12);
     }
+    /* 2.83.7 — o mesmo, em pedaços: folga() devolve uma promessa quando é hora de soltar o navegador (senão null). Dono, 19/12:
+     * "o modo invasão está travando meu jogo" — a busca inteira levava 2,6 s de uma vez na linha do jogo. */
+    async function invsimMelhorAsync(o, folga) {
+        const barras = invsimBarras(o.cands || [], 4), res = [];
+        for (const pos of o.casas || []) {
+            let melhor = null;
+            for (const kit of barras) {
+                const p = folga && folga(); if (p) await p;
+                const r = invsimJanela({ path: o.path, ms: o.ms, pos, kit, ataque: o.ataque });
+                if (!melhor || r.dano > melhor.dano + 1e-9 || (Math.abs(r.dano - melhor.dano) < 1e-9 && kit.length > melhor.kit.length)) melhor = { pos, kit, dano: r.dano, casts: r.casts, porSkill: r.porSkill };
+            }
+            if (!melhor) { const r = invsimJanela({ path: o.path, ms: o.ms, pos, kit: [], ataque: o.ataque }); melhor = { pos, kit: [], dano: r.dano, casts: r.casts, porSkill: r.porSkill }; }
+            res.push(melhor);
+        }
+        return res.sort((a, b) => b.dano - a.dano).slice(0, o.top || 12);
+    }
     /* os 4 juntos: a combinação de casas diferentes de MAIS dano somado — busca exata nas melhores de cada um (12⁴ ≈ 21 mil
      * combinações; 2.83.3: a gulosa, a vocação de mais dano primeiro, podia tirar a casa boa de outra e perder no total) */
     function invsimParty(porVoc) {
@@ -19838,7 +19854,8 @@
         }
         return { k: den > 0 ? num / den : INVSIM_K_PADRAO[v], ataque, medido: den > 0 };
     }
-    function invPlanoSimulador(d) {
+    /* 2.83.7 — a parte barata (o que a simulação usa e a chave do cache); o cálculo pesado fica em invSimCalcular, em pedaços */
+    function invSimBase(d) {
         const def = d && d.def; if (!def || !Array.isArray(def.path) || !def.path.length || !CAT.magias) return null;
         const lvl = nivelAtual() || 1;
         const slow = ((d.buffs || []).find(b => b && b.tipo === 'slow') || {}).fator || 0.75;
@@ -19860,6 +19877,11 @@
         /* chave do cache: os números arredondados a ~5 % (sem ts/fonte, que mudam a cada releitura e refaziam a simulação inteira) */
         const assin = (v) => Object.entries(danosConhecidos(v, null, true)).map(([n, x]) => n + ':' + Math.round(Math.log(Math.max(1, (x.min + x.max) / 2)) * 20)).sort().join(',');
         const chave = JSON.stringify([def.invasionId, d.date, lvl, ms, casas.length, INV_VOCS.map(assin), meuHoje ? meuHoje.totalBoss + '|' + meuHoje.janela : 0]);
+        return { def, lvl, slow, elems, resist, casas, rangeRuna, meuHoje, ms, chave };
+    }
+    async function invSimCalcular(d, folga) {
+        const B = invSimBase(d); if (!B) return null;
+        const { def, lvl, resist, rangeRuna, meuHoje, ms, chave } = B;
         if (INV.sim && INV.sim.chave === chave) return INV.sim;
         const porVoc = {}, info = {};
         /* os buffs que estavam na janela do replay da conta (para tirar da calibração) */
@@ -19906,7 +19928,7 @@
             for (const al of [...new Set(esc.map(c => c.alcance).concat(ataque ? [ataque.alcance] : []))]) {
                 invCobertura(def, Math.min(al, 30), ms).sort((a, b) => b.ms - a.ms || a.dist - b.dist).slice(0, INVSIM_CASAS_POR_ALCANCE).forEach(c => sel.set(c.x + ',' + c.y, { x: c.x, y: c.y }));
             }
-            porVoc[v] = invsimMelhor({ path: def.path, ms, casas: [...sel.values()], cands: esc, ataque, top: 12 });
+            porVoc[v] = await invsimMelhorAsync({ path: def.path, ms, casas: [...sel.values()], cands: esc, ataque, top: 12 }, folga);
             if (porVoc[v] && ataque) porVoc[v].elemAtaque = ataque.elem;
             info[v] = { k: cal.k, medido: cal.medido, ataque: ataque ? Math.round(ataque.dano) : 0, cands: esc.map(c => c.nome) };
         }
@@ -19923,7 +19945,58 @@
         INV.sim = { chave, invasionId: def.invasionId, date: d.date, plano, porElem, total: Math.round(total), ms, info, t: Date.now() };
         return INV.sim;
     }
+    /* 2.83.7 — soltar o navegador a cada ~12 ms de conta. MessageChannel e não setTimeout: em aba de fundo o setTimeout cai para
+     * 1 por segundo e a simulação levaria minutos. */
+    function invFolga() {
+        let t0 = performance.now();
+        const MC = window.MessageChannel, canal = typeof MC === 'function' ? new MC() : null, fila = [];
+        if (canal) canal.port1.onmessage = () => { const r = fila.shift(); if (r) r(); };
+        return () => {
+            if (performance.now() - t0 < 12) return null;
+            return new Promise(r => { if (canal) { fila.push(r); canal.port2.postMessage(0); } else setTimeout(r, 0); }).then(() => { t0 = performance.now(); });
+        };
+    }
+    let _invSimJob = null;
+    function invSimAgendar(d) {
+        if (_invSimJob) return _invSimJob;
+        _invSimJob = (async () => {
+            try { return await invSimCalcular(d, invFolga()); }
+            catch (e) { falhou('invasão (simulador)', e); return null; }
+            finally {
+                _invSimJob = null;
+                try { renderizar(); } catch (e) { /* a tela redesenha no próximo tique */ }
+                /* a chave mudou enquanto calculava (número novo, replay lido): de novo, sem pressa */
+                const B = invSimBase(INV.hoje);
+                if (B && (!INV.sim || INV.sim.chave !== B.chave)) setTimeout(() => { if (!_invSimJob) invSimAgendar(INV.hoje); }, 20000);
+            }
+        })();
+        return _invSimJob;
+    }
+    /* A tela chama a cada desenho: nunca calcula aqui. Chave igual = o resultado; chave nova = agenda o cálculo e mostra o de
+     * antes (mesma invasão e dia) enquanto isso. */
+    function invPlanoSimulador(d) {
+        const B = invSimBase(d);
+        if (!B) { INV.sim = null; return null; }
+        if (INV.sim && INV.sim.chave === B.chave) return INV.sim;
+        invSimAgendar(d);
+        return INV.sim && INV.sim.invasionId === B.def.invasionId && INV.sim.date === d.date ? INV.sim : null;
+    }
+    /* o agente e o salvar preset: esperam a simulação desta chave terminar antes de montar o preset */
+    async function invPlanoHojePronto() {
+        invPlanoHoje();
+        for (let i = 0; i < 3 && _invSimJob; i++) { await _invSimJob; invPlanoHoje(); }
+        return invPlanoHoje();
+    }
+    /* 2.83.7 — a tela redesenha muitas vezes e o plano custava ~20 ms a cada vez: guarda por 5 s enquanto nada do que ele lê mudou */
+    let _invPlanoMemo = null;
     function invPlanoHoje() {
+        const m = _invPlanoMemo, ag = Date.now();
+        if (m && m.hoje === INV.hoje && m.sim === INV.sim && m.meu === INV.meu && m.topo === INV.topo && ag - m.t < 5000) return m.r;
+        const r = invPlanoHojeCalc();
+        _invPlanoMemo = { hoje: INV.hoje, sim: INV.sim, meu: INV.meu, topo: INV.topo, t: ag, r };
+        return r;
+    }
+    function invPlanoHojeCalc() {
         const d = INV.hoje, def = d && d.def, hunt = invHuntDoBoss(def);
         if (!hunt || !CAT.magias) return null;
         /* v2.17.6 — genérico (padrão): a média dos bosses da rotação, sem o veto de um boss só (as notas "de área" são a média ponderada) */
@@ -19975,7 +20048,7 @@
         /* 2.83.0 — o simulador por cima de tudo: ataques e casas que dão mais dano no boss com os números desta conta */
         let sim = null;
         if (ler('inv_simulador', true) !== false) { try { sim = invPlanoSimulador(d); } catch (e) { falhou('invasão (simulador)', e); } }
-        if (!sim) INV.sim = null; // 2.83.5 — sem simulação agora, nada do plano velho (buffs, projeção) fica valendo
+        if (!sim && ler('inv_simulador', true) === false) INV.sim = null; // 2.83.5 — simulador desligado: nada do plano velho fica valendo (2.83.7: sem dado, invPlanoSimulador já zera; calculando, vale o de antes)
         /* 2.83.5 — só com barra: sem números da vocação o simulador devolve barra vazia, e o preset ficaria sem magias */
         if (sim) for (const v of INV_VOCS) if (sim.plano[v] && planoFinal[v] && (sim.plano[v].ataques || []).length) planoFinal[v] = Object.assign({}, planoFinal[v], { ataques: sim.plano[v].ataques, pos: Object.assign({}, sim.plano[v].pos, { sim: true }), danoSim: sim.plano[v].dano });
         /* v2.72.0 — munição de alvo único no Paladino (o preset com ammo null usava a de área da caçada: ~310 por tiro × ~1.000) */
@@ -20010,7 +20083,7 @@
         if (INV.salvando) return;
         if (!socketAberto()) { INV.aviso = 'o socket do jogo não foi capturado — F5 com o helper instalado'; renderizar(); return; }
         { const e = invEstadoJanelas(INV.meta, Date.now()); if (e === 'rodando' || e === 'preparando') { INV.aviso = 'janela da invasão em curso — o preset sai quando ela acabar'; return; } } // revisão 2.72.0
-        const P = invPlanoHoje();
+        const P = await invPlanoHojePronto();
         if (!P || !INV.hoje || !INV.hoje.preset) { INV.aviso = 'sem a invasão de hoje ainda — abra a janela Invasão do jogo uma vez (ou espere o helper pedir)'; renderizar(); return; }
         INV.salvando = true; INV.erro = null; INV.aviso = null; renderizar();
         try {
@@ -20126,7 +20199,7 @@
             }
             if (INV.corte && INV.corte.date === h.date) { const c = INV.corte; invPasso('corte', c.janelas ? `${c.pos ? c.pos + 'º' : '—'} · corte ${pgInt(c.corte)} · ${c.margem >= 0 ? 'folga ' + pgInt(c.margem) : 'faltam ' + pgInt(-c.margem)}` : 'nenhuma janela nossa ainda hoje · corte ' + pgInt(c.corte), c.dentro || !c.janelas ? 'ok' : 'erro'); }
             /* 2 — preset: igual ao plano? (ataques, posição, munição). Nunca com janela rodando/preparando. */
-            const P = invPlanoHoje();
+            const P = await invPlanoHojePronto();
             if (P && !INV.salvando) {
                 const quer = invMontarPreset(h.preset, P.plano), igual = invPresetIgual(quer, h.preset.membros);
                 const pal = (quer.membros.find(x => x.vocation === 'PALADIN') || {}).ammo;

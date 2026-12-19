@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVSIM-PURO-INICIO'), fim = src.indexOf('/* @@INVSIM-PURO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVSIM-PURO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimBarras, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, invsimAreaDoJogo, invsimOffsets, invsimDir, INVSIM_ALCANCE };')();
+const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimBarras, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, invsimAreaDoJogo, invsimOffsets, invsimDir, invsimMelhorAsync, INVSIM_ALCANCE };')();
 const FX = require('./fixtures/invasao-replays-18-12.json');
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
@@ -108,4 +108,20 @@ t('2.83.4 — invsimComparar: real × previsto por personagem; sem projeção = 
     assert.strictEqual(M.invsimComparar(null, { totalBoss: 1 }), null); assert.strictEqual(M.invsimComparar({ total: 0 }, { totalBoss: 1 }), null);
 });
 
-console.log(`\n${n} testes ok${process.exitCode ? ' · FALHARAM' : ''}`);
+// 2.83.7 — a busca em pedaços (o jogo travava 2,6 s com a busca inteira de uma vez): o mesmo resultado, soltando o navegador
+(async () => {
+    const nome = '2.83.7 — invsimMelhorAsync: mesmo resultado da busca inteira, e solta a linha (folga chamada a cada barra)';
+    try {
+        let chamadas = 0, soltou = 0;
+        const folga = () => { chamadas++; if (chamadas % 500) return null; soltou++; return new Promise(r => setImmediate(r)); };
+        for (const v of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) {
+            const c = FX.casos.find(x => x.vocation === v), casas = FX.casos.map(x => x.pos);
+            const o = { path: FX.path, ms: c.ms, casas, cands: c.kit, ataque: c.ataque, top: 12 };
+            const a = M.invsimMelhor(o), b = await M.invsimMelhorAsync(o, folga);
+            assert.deepStrictEqual(b.map(x => [x.pos, x.kit.map(k => k.nome), Math.round(x.dano)]), a.map(x => [x.pos, x.kit.map(k => k.nome), Math.round(x.dano)]), v);
+        }
+        assert(chamadas > 0 && soltou > 0, `folga chamada ${chamadas}× e soltou ${soltou}×`);
+        n++; console.log('ok  ', nome);
+    } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; }
+    console.log(`\n${n} testes ok${process.exitCode ? ' · FALHARAM' : ''}`);
+})();
