@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.84.4
+// @version      2.84.5
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.84.4';
+    const VERSAO = '2.84.5';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -835,7 +835,8 @@
         return ler('voc_manual', 'SORCERER');
     }
 
-    function nivelAtual() {
+    /* v2.84.5 — o nível LIDO (tela ou frame), ou null: quem decide algo que vai ao jogo não pode usar o piso de nivelAtual */
+    function nivelLido() {
         const el = tid('rail-level-n') || tid('mobile-hud-level'); // v2.35.7 — celular
         const n = el && parseInt((el.textContent || '').replace(/\D/g, ''));
         if (n) return n;
@@ -843,7 +844,10 @@
          * socket tem. Em 27/09 22:52 o boot leu "nível 1" e gravou 6 magias
          * com nível 1 na tabela de dano. */
         if (ESTADO_WS.frame && ESTADO_WS.frame.nivel) return ESTADO_WS.frame.nivel;
-        return ler('nivel_manual', 1); // sem leitura, assume o piso: nunca libera magia por engano
+        return null;
+    }
+    function nivelAtual() {
+        return nivelLido() || ler('nivel_manual', 1); // sem leitura, assume o piso: nunca libera magia por engano
     }
 
     function ouroAtual() {
@@ -20011,7 +20015,9 @@
     }
     function invPlanoHojeCalc() {
         const d = INV.hoje, def = d && d.def, hunt = invHuntDoBoss(def);
-        if (!hunt || !CAT.magias) return null;
+        /* v2.84.5 — sem o nível lido, nada de plano (ao vivo 19/12 20:30: logo depois do F5 o nível caía no piso 1 e o TOP 100 salvou
+         * na Invasão um preset só com magias de nível 1 — Buzz, Scorch, Mud Attack, Lesser Front Sweep; corrigido 10 min depois) */
+        if (!hunt || !CAT.magias || !nivelLido()) return null;
         /* v2.17.6 — genérico (padrão): a média dos bosses da rotação, sem o veto de um boss só (as notas "de área" são a média ponderada) */
         const generico = ler('inv_generico', true) !== false;
         const huntG = generico ? invHuntGenerica(def) : hunt;

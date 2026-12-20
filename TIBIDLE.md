@@ -8555,3 +8555,16 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   - as de nível 200+ (destruction, naga, cobra, falcon, +1 a +3 ML na ficha) não estavam à venda.
   O texto agora mostra as duas opções.
 - Testes: `testes/treinador.test.js` (alarme pelo total; integrações D e E com o total coerente).
+
+## 2.84.5 (19/12) — a Invasão não monta o plano sem o nível lido
+- Ao vivo, 19/12 às 20:30: logo depois do F5, o `nivelAtual()` ainda não tinha o nível e caía no piso 1. O plano da Invasão viu
+  só as magias de nível 1, e o TOP 100 salvou no jogo um preset com Buzz, Scorch, Mud Attack, Chill Out, Lesser Front Sweep e
+  Lesser Ethereal Spear. Ele mesmo corrigiu 10 min depois, e a janela das 22:00 rodou com o preset bom.
+- Agora `nivelLido()` devolve o nível da tela ou do frame, ou null; `nivelAtual()` continua com o piso para o resto. O
+  `invPlanoHojeCalc` não monta plano sem o nível lido, e o TOP 100 espera a próxima passada.
+- Janela das 22:00, a primeira com refinos, imbuements e armas novas: 209.310 contra 187.545 às 18:00 (+11,6 %).
+  - Por vocação: Paladino +16 %, Druida +11 %, Cavaleiro +8 %, Feiticeiro +7 %.
+  - A projeção (187.545) não viu o equipamento novo: o simulador da Invasão só aprende o ganho pelo fator medido, depois do
+    replay. `inv_k` subiu 8–10 % por vocação.
+  - Dia: 118º de 1.110 com 582.544; corte do 100º em 688.467.
+- Teste: `testes/invasao.test.js` (sem nível, não monta; com o nível da tela ou do frame, monta).

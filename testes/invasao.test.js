@@ -170,4 +170,18 @@ t('2.72.0 — invMontarPreset leva a munição do plano; sem ela mantém a do jo
     assert.strictEqual(M.invMontarPreset(atual, { PALADIN: { ammo: 'crystalline arrow' } }).membros.find(m => m.vocation === 'PALADIN').ammo, 'crystalline arrow');
     assert.strictEqual(M.invMontarPreset(atual, {}).membros.find(m => m.vocation === 'PALADIN').ammo, 'burst arrow');
 });
+t('2.84.5 — sem o nível lido (logo depois do F5) o plano da Invasão não sai: nada de preset só com magias de nível 1', () => {
+    const corpo = (nome) => { const i = src.indexOf('function ' + nome + '('); assert(i > 0, nome); let k = src.indexOf('{', i), prof = 0;
+        for (let j = k; j < src.length; j++) { if (src[j] === '{') prof++; else if (src[j] === '}' && --prof === 0) return src.slice(i, j + 1); } };
+    const montar = (tela, frame) => new Function('tid', 'ESTADO_WS', 'INV', 'CAT', 'invHuntDoBoss', 'notasElementos', 'ler', 'invHuntGenerica',
+        corpo('nivelLido') + corpo('invPlanoHojeCalc') + ' return { nivelLido, invPlanoHojeCalc };')(
+        (id) => (id === 'rail-level-n' && tela ? { textContent: tela } : null), { frame }, { hoje: { def: DEF } }, { magias: [{ name: 'x' }] },
+        () => ({ monsters: [{}] }), () => { chamou++; return null; }, () => true, (d) => ({ monsters: [{}] }));
+    let chamou = 0;
+    let F = montar(null, null);
+    assert.strictEqual(F.nivelLido(), null); assert.strictEqual(F.invPlanoHojeCalc(), null); assert.strictEqual(chamou, 0, 'sem nível não chega a montar o plano');
+    F = montar('Nível 318', null); assert.strictEqual(F.nivelLido(), 318); F.invPlanoHojeCalc(); assert.strictEqual(chamou, 1, 'com o nível da tela, monta');
+    F = montar(null, { nivel: 318 }); assert.strictEqual(F.nivelLido(), 318, 'o frame também vale');
+});
+
 console.log(`${n} testes ok` + (process.exitCode ? ' · FALHARAM' : ''));
