@@ -8540,3 +8540,18 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
      não há veredito "acima"/"abaixo". E o justo da revisão também não passa da igual ou melhor (potência ≥) −1.
 - Testes: `testes/mercado.test.js` (teto corta o "seu anúncio"; melhor de potência menor não é teto; digitado fica; revisão de
   um lado só não diz "abaixo"; com as duas pontas, diz, e o novo preço fica abaixo da melhor). Os dois falham na 2.84.2.
+
+## 2.84.4 (19/12) — alarme "o ouro acaba" sem contar a reserva duas vezes; wands e rods baratas com encaixe
+- Revisão dos suprimentos (pedido do dono): o helper não repõe poção nem munição, e não precisa. No jogo, poção, runa e munição
+  são cobradas em ouro a cada uso (o travado paga primeiro); não há estoque, e a caçada nunca para para comprar. Sem ouro, o
+  jogo pausa os suprimentos pagos.
+- Bug do treinador: "O ouro acaba em X h" dividia o `ouroLivre` pelo gasto por hora. Só que o `ouroLivre` (`trOuroLivre`) já tira
+  3 h de gasto e o ouro travado. Exemplo: 300 mil com gasto de 60 mil/h dava "acaba em 2 h", e o ouro dura 5 h. Agora as horas
+  saem do ouro total (`foto.ouro`), que é o que paga o suprimento. Sem o total, fica o jeito antigo.
+- Melhorias (2.84.0) dizia que a jungle wand/rod era a única arma de mago com encaixe. Pelo catálogo `/item/info`, não é:
+  - wand of voodoo/starstorm/draconia e underworld/northwind rod também têm 2 encaixes com nível mágico (sem crítico, +0 ML na
+    ficha);
+  - no Mercado de 19/12 custavam 15–95 mil, contra ~1,5 milhão da jungle;
+  - as de nível 200+ (destruction, naga, cobra, falcon, +1 a +3 ML na ficha) não estavam à venda.
+  O texto agora mostra as duas opções.
+- Testes: `testes/treinador.test.js` (alarme pelo total; integrações D e E com o total coerente).

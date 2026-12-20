@@ -805,6 +805,13 @@ t('erros: ouro/h negativo e ouro livre < 3 h dele → "O ouro acaba em 2 h nesta
     assert.strictEqual(erro(fErros({ medidoAtual: Object.assign({}, ma, { min: 3 }), ouroLivre: 200000 }), 'ouro'), undefined, '< 5 min');
     assert.strictEqual(erro(fErros({ medidoAtual: ma, ouroLivre: null }), 'ouro'), undefined, 'ouro livre desconhecido');
 });
+t('2.84.4 erros: as horas saem do ouro total (o travado paga o suprimento), não do livre — que já tira 3 h de gasto', () => {
+    const ma = { xpH: 540000, min: 10, ouroH: -60000 };
+    /* 300 mil, gasto de 60 mil/h: o livre (300 mil − 3 h de gasto) dá 120 mil → o alarme antigo dizia "acaba em 2 h"; dura 5 h */
+    assert.strictEqual(erro(fErros({ medidoAtual: ma, ouro: 300000, ouroLivre: 120000 }), 'ouro'), undefined, '5 h de ouro não é alarme');
+    const c = erro(fErros({ medidoAtual: ma, ouro: 120000, ouroLivre: 0 }), 'ouro');
+    assert(c); assert.strictEqual(c.numeros.horas, 2); assert(/contando o travado/.test(c.porque), c.porque);
+});
 t('erros: slot vazio → "<Voc> sem <slot>" (erro, abrir-equip, impacto 5, medido); vários slots num conselho só', () => {
     let c = erro(fErros({ party: partyTopo({ KNIGHT: { boots: null } }) }), 'slot-KNIGHT');
     assert(c); assert.strictEqual(c.titulo, 'Cavaleiro sem bota'); assert.strictEqual(c.estado, 'erro'); assert.strictEqual(c.impacto, 5);
@@ -1424,13 +1431,13 @@ t('integração B (limitada por spawn): lure no topo; sem refino nem Legado no t
     assert.strictEqual(p[0], 'upar:lure'); assert(!p.some(id => /^forja:refino|^legado:/.test(id)), p.join(' | '));
 });
 t('integração D (saldo −300 mil/h, 400 mil livres): "ouro acaba" no topo e o Selo fora do plano do Dinheiro', () => {
-    const r = T.trRodar(cenario({ botas: true, mortes: [], ouroLivre: 400000, medidoAtual: { xpH: 540000, ouroH: -300000, abatesH: 600, min: 30 } }), T.TR_BASE);
+    const r = T.trRodar(cenario({ botas: true, mortes: [], ouro: 400000, ouroLivre: 400000, medidoAtual: { xpH: 540000, ouroH: -300000, abatesH: 600, min: 30 } }), T.TR_BASE);
     assert.strictEqual(r.passos[0].id, 'erros:ouro');
     const plano = r.todos.find(c => c.id === 'ouro:plano');
     assert(!plano || !plano.numeros.escolhidos.includes('mult:selo'), plano && plano.titulo);
 });
 t('integração E (ouro livre −100 mil e prejuízo): o aviso de ouro sai uma vez só', () => {
-    const r = T.trRodar(cenario({ botas: true, mortes: [], ouroLivre: -100000, medidoAtual: { xpH: 540000, ouroH: -300000, abatesH: 600, min: 30 } }), T.TR_BASE);
+    const r = T.trRodar(cenario({ botas: true, mortes: [], ouro: 50000, ouroLivre: -100000, medidoAtual: { xpH: 540000, ouroH: -300000, abatesH: 600, min: 30 } }), T.TR_BASE);
     assert.strictEqual(r.passos[0].id, 'erros:ouro'); assert(!r.todos.some(c => c.agente === 'ouro'), r.todos.filter(c => c.agente === 'ouro').map(c => c.id).join());
 });
 t('integração G (lucro +117 mil/h, ouro livre −200 mil): nada de "Não gaste" como erro; grátis não é penalizado', () => {

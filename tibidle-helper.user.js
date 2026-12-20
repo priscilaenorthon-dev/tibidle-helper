@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.84.3
+// @version      2.84.4
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.84.3';
+    const VERSAO = '2.84.4';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -9483,10 +9483,13 @@
     const ML_DANO_ARMA = { KNIGHT: ['dano_fisico'], PALADIN: ['dano_elem_sagrado', 'dano_fisico'],
                            SORCERER: ['dano_elem_energia', 'dano_elem_fogo', 'dano_magico'], DRUID: ['dano_elem_gelo', 'dano_elem_terra', 'dano_magico'] };
     const ML_DANO_ARMA_TXT = { KNIGHT: 'dano físico %', PALADIN: 'dano sagrado % (ou físico %)', SORCERER: 'dano de energia/fogo % (ou dano mágico %)', DRUID: 'dano de gelo/terra % (ou dano mágico %)' };
-    /* v2.84.0 — as únicas armas de mago com encaixe de imbuement (catálogo /item/info, 19/12): 2 encaixes que aceitam Epiphany (nível
-     * mágico), Strike (crítico) e Void (mana); no Mercado a ~1,5 M. Epiphany T2 (+2 ML, ~130 mil) rende mais por ouro que o T3 (+4 ML, ~960 mil). */
-    const ML_ARMA_COM_ENCAIXE = { SORCERER: 'a jungle wand (nível 150) tem 2 — nível mágico (Epiphany), crítico (Strike) e mana (Void); no Mercado a ~1,5 M',
-                                  DRUID: 'a jungle rod (nível 150) tem 2 — nível mágico (Epiphany), crítico (Strike) e mana (Void); no Mercado a ~1,5 M' };
+    /* v2.84.0 — armas de mago com encaixe de imbuement (catálogo /item/info, 19/12). A jungle wand/rod (nível 150, +1 ML na ficha) tem 2
+     * encaixes: Epiphany (nível mágico), Strike (crítico) e Void (mana); no Mercado a ~1,5 M. Epiphany T2 (+2 ML, ~130 mil) rende mais por
+     * ouro que o T3 (+4 ML, ~960 mil). v2.84.4 — não são as únicas (o 2.84.0 dizia isso): wand of voodoo/starstorm/draconia e underworld/
+     * northwind rod também têm 2 encaixes com nível mágico (sem crítico, +0 ML na ficha) e custam 15–95 mil no Mercado (19/12) — o +2 ML
+     * do Epiphany sai por ~150 mil no lugar de ~2,4 M. As de nível 200+ (destruction, naga, cobra, falcon) não estavam à venda. */
+    const ML_ARMA_COM_ENCAIXE = { SORCERER: 'a jungle wand (nível 150) tem 2 — nível mágico (Epiphany), crítico (Strike) e mana (Void); ~1,5 M no Mercado. Barata: wand of voodoo (nível 42) ou starstorm (37), 2 encaixes com nível mágico, ~15–35 mil',
+                                  DRUID: 'a jungle rod (nível 150) tem 2 — nível mágico (Epiphany), crítico (Strike) e mana (Void); ~1,5 M no Mercado. Barata: underworld rod (nível 42) ou northwind rod (22), 2 encaixes com nível mágico, ~95 mil' };
     const ML_IMBU_COMUNIDADE = { KNIGHT: [[2, 2]], PALADIN: [[2, 1], [3, 1]], SORCERER: [[2, 1], [3, 1]], DRUID: [[2, 1], [3, 1]] }; // [categoria, quantos]
     function mlChecklist(porVoc, ctx) {
         const out = {}, fase2 = faseEquip(ctx) === 2, n1 = (x) => Math.round(x * 10) / 10;
@@ -14965,12 +14968,15 @@
                 acao: { tipo: 'abrir-aguentar', rotulo: 'Aguentar' } }));
         }
         // 2) Ouro acabando: caçada com saldo/h negativo (≥ 5 min medidos) e ouro livre para menos de 3 h. Fato medido, impacto 10.
-        const ouroH = ma ? trNum(ma.ouroH) : NaN, livre = trNum(foto.ouroLivre);
-        if (ma && trNum(ma.min) >= 5 && ouroH < 0 && Number.isFinite(livre) && livre < 3 * -ouroH) {
-            const horas = Math.max(0, livre) / -ouroH;
+        /* v2.84.4 — as horas saem do ouro que PAGA o suprimento (o total: o travado paga primeiro). O ouroLivre já tira 3 h de gasto
+         * e o travado (trOuroLivre): dividir ele pelo gasto de novo contava a reserva duas vezes (300 mil, −60 mil/h → "acaba em 0 h";
+         * dura 5 h). Sem o total na foto, fica o livre (o jeito antigo). */
+        const ouroH = ma ? trNum(ma.ouroH) : NaN, livre = trNum(foto.ouroLivre), total = trNum(foto.ouro), caixa = Number.isFinite(total) ? total : livre;
+        if (ma && trNum(ma.min) >= 5 && ouroH < 0 && Number.isFinite(caixa) && caixa < 3 * -ouroH) {
+            const horas = Math.max(0, caixa) / -ouroH;
             out.push(trConselho('erros', 'ouro', { titulo: `O ouro acaba em ${trPct(horas)} h nesta caçada`, estado: 'erro', impacto: 10, confianca: 'medido',
-                porque: `A caçada gasta ${trQtd(-ouroH)} de ouro por hora e sobram ${trQtd(livre)} livres. Sem ouro as poções param e o grupo morre: baixe o gasto (magias/poções) ou troque de mapa.`,
-                numeros: { ouroH, ouroLivre: livre, horas },
+                porque: `A caçada gasta ${trQtd(-ouroH)} de ouro por hora e sobram ${trQtd(caixa)}${Number.isFinite(total) ? ' (contando o travado, que paga o suprimento primeiro)' : ' livres'}. Sem ouro as poções param e o grupo morre: baixe o gasto (magias/poções) ou troque de mapa.`,
+                numeros: { ouroH, ouroLivre: livre, ouro: Number.isFinite(total) ? total : null, horas },
                 acao: { tipo: 'abrir-magia', rotulo: 'Magia' } }));
         }
         // 3) Slot vazio (escudo só com arma de 1 mão; munição só com arma que gasta munição). Fato da foto: confiança medido, impacto 5.
