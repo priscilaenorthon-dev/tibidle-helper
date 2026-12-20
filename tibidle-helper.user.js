@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.84.2
+// @version      2.84.3
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.84.2';
+    const VERSAO = '2.84.3';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -20528,6 +20528,8 @@
     const mkMesmoCorte = (minha, outra) => mkMesmoEncaixe(minha, outra) && mkNaoInferior(minha, outra); // igual ou melhor
     const mkIgual = (minha, outra) => mkMesmoEncaixe(minha, outra) && Math.abs(mkRazaoComb(minha, outra) - 1) <= MK_VALOR_IGUAL + 1e-9;
     const mkInferior = (minha, outra) => mkMesmoEncaixe(minha, outra) && !mkNaoInferior(minha, outra);
+    /* v2.84.3 — TETO: igual ou melhor E potência maior ou igual (a de potência menor fica com o piso da potência, v2.64.1) */
+    const mkTetoDe = (minha, outra) => { const pm = mkPot(minha), po = mkPot(outra); return mkMesmoCorte(minha, outra) && (pm == null || (po != null && po >= pm)); };
     const MK_RAR = ['comum', 'incomum', 'raro', 'épico', 'lendário', 'mítico'];
     const mkCorteTxt = (f) => (MK_RAR[mkRar(f, 0)] || 'raridade ' + mkRar(f, 0)) + ' +' + mkRef(f, 0);
     /* "regen mana 1,3 + resist gelo 0,8" — o que a peça tem escrito nos encaixes ('' = nenhum) */
@@ -20888,13 +20890,18 @@
      * e encaixe), tirando as minhas (orderId nas minhas ordens); sem cópia igual,
      * a PARECIDA (encaixe do mesmo tipo, precoReferencia) dá a sugestão — v2.15.0.
      * Um pedido market_copies por CATEGORIA serve todas as peças dela. */
+    /* v2.64.3 — a regra antiga com UM lado só (só uma inferior, só uma melhor, ou a faixa da raridade) que se afasta mais de 2× da
+     * única referência não é preço justo. v2.84.3: a revisão usa o mesmo teste (antes julgava 'acima'/'baixo' por ela: onyx pendant
+     * terra 2,1 "vale 1,9 milhão", guardian shield regen. de vida 1,3 "vale 957") */
+    const mkJustoUmLado = (justo) => !!(justo && justo.preco != null && (justo.origem === 'faixa' ||
+        (justo.origem === 'justo' && !(justo.inferior && justo.melhor) && justo.ref > 0 && (justo.preco > 2 * justo.ref || justo.preco < justo.ref / 2)))); // extrapolou mais de 2× da única referência
     function mkRefCopia(x, e, minhas, meusIds, cat) {
         const n = x.n;
         if (!e.catalogo) return { ref: {}, pendente: { tipo: null, chave: 'catalogo', rotulo: 'catálogo do mercado' } };
         const c = e.catalogo[n] || null;
         const minhasDoItem = minhas.filter(o => mkMin(o.itemName) === n && o.forja);
         const meus = minhasDoItem.filter(o => mkIgualLinhas(x.forja, o.forja)).map(o => o.unitPrice); // v2.27.0 — o meu anúncio da mesma peça, sem olhar potência
-        let outros = [], parecidas = [], inferiores = [], pendente = null, justo = null, pisoPot = null;
+        let outros = [], parecidas = [], inferiores = [], pendente = null, justo = null, pisoPot = null, tetoMelhor = null;
         /* v2.64.0 — com a categoria conhecida, as cópias da categoria inteira são lidas mesmo sem cópia do item: são os vizinhos
          * (itens melhores e inferiores) do preço justo medido */
         if ((c && (Number(c.copyOrders) || 0) > minhasDoItem.length) || cat) {
@@ -20905,6 +20912,11 @@
                 /* v2.16.5 — "igual" = mesmo encaixe E valor da nobre em ±10 %; a melhor e a inferior entram pelo preço justo */
                 outros = doItem.filter(y => mkIgual(x.forja, y.instance && y.instance.forja)).map(y => y.unitPrice);
                 inferiores = doItem.filter(y => mkInferior(x.forja, y.instance && y.instance.forja)).map(y => Number(y.unitPrice)).filter(v => v > 0);
+                /* v2.84.3 — TETO DA IGUAL OU MELHOR (revisão de 19/12: 86 de 278 anúncios com alguém mais barato; knight armor regen. de
+                 * vida 1,3 a 50 mil com uma 1,5 a 20 mil): a cópia de outro vendedor com o mesmo encaixe, valor igual ou MAIOR que o
+                 * seu (a régua da revisão) e potência maior ou igual é o teto — ninguém paga mais pela sua */
+                const melhores = doItem.filter(y => mkTetoDe(x.forja, y.instance && y.instance.forja)).map(y => Number(y.unitPrice)).filter(v => v > 0);
+                if (melhores.length) tetoMelhor = Math.min(...melhores);
                 /* mesma raridade e refino com OUTROS encaixes: para a nota */
                 parecidas = doItem.filter(y => mkMesmoCorteSemEncaixe(x.forja, y.instance && y.instance.forja)).map(y => Number(y.unitPrice)).filter(v => v > 0);
                 /* sem cópia igual: o preço justo (ajustado pelo valor), a parecida, ou a faixa da raridade — todo item sai com preço */
@@ -20916,8 +20928,7 @@
                  * preço que ninguém paga (ao vivo 26/11: knight armor Rara 1,4 milhão contra uma inferior a 250 mil; guardian shield Raro
                  * 440 mil; royal helmet Incomum 364 mil a partir de uma melhor a 900 mil). Quando a conta de um lado só se afasta mais de 2× da
                  * única referência, ou é a faixa da raridade, manda o preço MEDIDO na categoria, se houver */
-                const umLado = !!(justo && justo.preco != null && (justo.origem === 'faixa' ||
-                    (justo.origem === 'justo' && !(justo.inferior && justo.melhor) && justo.ref > 0 && (justo.preco > 2 * justo.ref || justo.preco < justo.ref / 2)))); // extrapolou mais de 2× da única referência
+                const umLado = mkJustoUmLado(justo);
                 if (!outros.length && !meus.length && (!(justo && justo.preco != null) || umLado)) {
                     const st = e.stats && e.stats[n];
                     if (!doItem.length && c && Number(c.trades30d) > 0 && !st) pendente = { tipo: 'market_stats', data: { itemName: x.nome }, chave: 'stats:' + n, cache: 'stats', alvo: n, rotulo: 'vendas de ' + x.nome, erro: null };
@@ -20972,7 +20983,7 @@
         const nota = pendente || outros.length || meus.length ? null
             : temSug ? (partes.join(' · ') || null)
             : nobreTxt || `nenhuma cópia de ${x.nome} à venda — digite o preço (a média de 30 dias mistura todas as raridades)`;
-        return { ref: { outros, meus, media: null }, pendente, nota, encaixe: encaixe || null, justo: temSug ? justo : null, inferior: inferiores.length ? Math.min(...inferiores) : null, pisoPot };
+        return { ref: { outros, meus, media: null }, pendente, nota, encaixe: encaixe || null, justo: temSug ? justo : null, inferior: inferiores.length ? Math.min(...inferiores) : null, pisoPot, tetoMelhor };
     }
     function mkLinha(b, r, e, marcados) {
         const dig = e.digitados ? e.digitados[b.chave] : undefined;
@@ -20995,6 +21006,13 @@
             const novo = Math.max(1, Math.round(esc.ultPreco * (1 - MKJ_DESCIDA)));
             escNota = `voltou ${esc.seguidas}× (última a ${mkFmt(esc.ultPreco)}) → −25 %` + (esc.seguidas >= MKJ_VOLTAS ? ' · 3+ voltas: melhor NPC ou desmanche' : '');
             sug = { preco: novo, origem: 'escada', ref: esc.ultPreco, voltas: esc.seguidas };
+        }
+        /* v2.84.3 — teto da igual ou melhor: vale para toda sugestão (piso, potência, seu anúncio, preço medido, escada); o digitado fica */
+        let tetoNota = null;
+        if (r.tetoMelhor != null && sug.preco != null && sug.preco > r.tetoMelhor - 1) {
+            const teto = Math.max(1, r.tetoMelhor - 1);
+            tetoNota = `teto: uma cópia de outro vendedor com o mesmo encaixe e valor igual ou melhor está a ${mkFmt(r.tetoMelhor)} — a sua não passa de ${mkFmt(teto)}` + (sug.origem !== 'menor' ? ` (a regra dava ${mkFmt(sug.preco)})` : '');
+            sug = { preco: teto, origem: 'teto', ref: r.tetoMelhor, antes: sug.origem };
         }
         const bruto = temDig ? Math.floor(Number(dig)) : sug.preco;
         const preco = Number.isFinite(bruto) ? bruto : null;
@@ -21020,7 +21038,7 @@
         const c30 = b.tipo === 'pilha' && e.catalogo ? e.catalogo[b.n] : null;
         const giroNota = c30 && ok && npc > 0 && Number(c30.trades30d) >= 0 && b.qtd > 10 * Math.max(1, Number(c30.trades30d) || 0) && taxa > npc * 10
             ? `giro baixo: ${Number(c30.trades30d) || 0} negócio(s) em 30 dias — anunciar ${mkFmt(b.qtd)} paga ${mkFmt(taxa)} de taxa que não volta; melhor um lote pequeno no Mercado e o resto no NPC (${mkFmt(npc * b.qtd)} na hora)` : null;
-        const nota = [r.nota, potNota, escNota, giroNota, r.compra != null && preco != null && r.compra >= preco ? `há COMPRA aberta a ${r.compra} — aceitar no mercado do jogo é na hora e sem taxa` : null].filter(Boolean).join(' · ') || null;
+        const nota = [r.nota, potNota, escNota, tetoNota, giroNota, r.compra != null && preco != null && r.compra >= preco ? `há COMPRA aberta a ${r.compra} — aceitar no mercado do jogo é na hora e sem taxa` : null].filter(Boolean).join(' · ') || null;
         const faixa = r.justo && r.justo.rapido != null && /^medido/.test(r.justo.origem) ? { rapido: r.justo.rapido, justo: r.justo.preco, paciente: r.justo.paciente, confira: !!r.justo.confira } : null;
         return Object.assign(b, { sug, preco, origem, nota, faixa, encaixe: r.encaixe || null, compra: r.compra != null ? r.compra : null, taxa, liquido, npc, npcTotal: npc != null ? npc * b.qtd : null,
                                   abaixoNpc: abaixo, bloqueio, marcado: !bloqueio && marcados.has(b.chave) });
@@ -21144,7 +21162,7 @@
             const b = { id: o.id, nome: o.itemName || '?', n, lado: o.side, preco: o.unitPrice, qtd: Number(o.quantityRemaining) || 0, total: o.quantityTotal,
                         taxaPaga: o.creationFeePaid != null ? o.creationFeePaid : null, expira: o.expiresAt || null, forja: o.forja || null };
             if (!mkAbertaVenda(o)) return Object.assign(b, { situacao: o.side === 'BUY' ? 'compra' : 'vazia', menor: null, novo: null, taxaNova: null });
-            let outros = null, pendente = null, inferior = null, justo = null, justoOrigem = null, media = null;
+            let outros = null, pendente = null, inferior = null, justo = null, justoOrigem = null, media = null, tetoRev = null;
             const c = e.catalogo ? e.catalogo[n] || null : undefined;
             if (c === undefined) pendente = { tipo: null, chave: 'catalogo' };
             else if (o.forja) {
@@ -21156,11 +21174,14 @@
                     if (cp && !cp.erro) {
                         const doItem = (cp.copies || []).filter(y => y && (mkMin(y.itemName) === n || mkMin(y.instance && y.instance.name) === n) && !meusIds.has(y.orderId));
                         outros = doItem.filter(y => mkMesmoCorte(o.forja, y.instance && y.instance.forja)).map(y => y.unitPrice); // igual ou melhor
+                        const tt = doItem.filter(y => mkTetoDe(o.forja, y.instance && y.instance.forja)).map(y => Number(y.unitPrice)).filter(v => v > 0);
+                        if (tt.length) tetoRev = Math.min(...tt);
                         /* v2.16.5 — a inferior (mesmo encaixe, valor menor) não diz que a minha está cara: fica como piso */
                         const inf = doItem.filter(y => mkInferior(o.forja, y.instance && y.instance.forja)).map(y => Number(y.unitPrice)).filter(v => v > 0);
                         if (inf.length) inferior = Math.min(...inf);
                         const j = precoReferencia({ nome: o.itemName, forja: o.forja }, { [k]: cp }, meusIds);
-                        if (j && j.preco != null) { justo = j.preco; justoOrigem = j.origem; }
+                        /* v2.84.3 — régua de um lado só não julga (o anúncio também não a usa: vai para o preço medido) */
+                        if (j && j.preco != null && !mkJustoUmLado(j)) { justo = j.preco; justoOrigem = j.origem; }
                     }
                     else pendente = { tipo: 'market_copies', data, chave: k, cache: 'copias', alvo: k, rotulo: 'cópias de ' + (cat ? (MK_CATS[cat] || cat) : o.itemName), erro: cp ? cp.erro : null };
                 }
@@ -21179,6 +21200,8 @@
             }
             if (pendente && pendente.tipo && !pendente.erro && !pend.has(pendente.chave)) pend.set(pendente.chave, pendente);
             const menor = outros && outros.length ? Math.min(...outros) : null;
+            /* v2.84.3 — o preço justo da peça nunca passa da igual ou melhor (potência ≥) −1: a mesma regra do anúncio */
+            if (justo != null && tetoRev != null && justo > tetoRev - 1) justo = Math.max(1, tetoRev - 1);
             let situacao = pendente ? (pendente.erro ? 'erro' : 'pendente') : menor == null ? 'sozinho' : o.unitPrice < menor ? 'menor' : o.unitPrice === menor ? 'empate' : 'barato';
             let novo = menor != null && situacao !== 'menor' ? Math.max(1, menor - 1) : null;
             /* v2.27.0 — empilhável: o menor −1 não desce abaixo da média de 30 dias; se o meu já está no piso, não é 'barato' */
@@ -21245,7 +21268,7 @@
     };
     const mkErroTexto = (c) => MK_ERROS[c] ? MK_ERROS[c] + ' (' + c + ')' : String(c);
     const MK_ORIGEM = { menor: 'menor −1', parecida: 'parecida −1', justo: 'ajustado pelo valor', faixa: 'faixa da raridade', meu: 'seu anúncio', media: 'média 30 d', piso: 'piso da média 30 d', vazio: 'sem referência', digitado: 'digitado', pendente: 'falta ler',
-                        'medido-item': 'preço medido', 'medido-vendas': 'medido pelas vendas', 'medido-ficha': 'medido pela ficha', escada: '−25 % (voltou)', npc: 'vender no NPC', pisoPot: 'piso da potência' }; // v2.64.0/2.64.1
+                        'medido-item': 'preço medido', 'medido-vendas': 'medido pelas vendas', 'medido-ficha': 'medido pela ficha', escada: '−25 % (voltou)', npc: 'vender no NPC', pisoPot: 'piso da potência', teto: 'teto da igual ou melhor −1' }; // v2.64.0/2.64.1/2.84.3
     const MK_MOTIVO_CAIXA = { trade_proceeds: 'venda', order_cancelled: 'ordem cancelada', order_expired: 'ordem expirada', capacity: 'não coube', offline: 'offline' };
     const MK = { premiumAte: undefined, bag: null, bagInst: null, bag_t: 0, protMeta: { nomes: [], iids: [] }, protInv: { nomes: [], iids: [] }, protLido: false,
                  taxa: null, taxaWiki: false, tradeable: null, npc: null, restErro: null,
@@ -21920,7 +21943,7 @@
         h += `<div class="tb-sub" role="tablist">${abas.map(([k, n, c]) => `<button type="button" id="tb-mk-sub-${k}" class="${k === sub ? 'on' : ''}" role="tab" aria-selected="${k === sub}">${n}${c ? ` <b>${c}</b>` : ''}</button>`).join('')}</div>`;
         if (sub === 'anunciar') h += `<div class="tb-linha" style="margin:2px 0"><label class="tb-l" title="ligado: a reserva (2.ª melhor de cada slot de cada personagem) e as bases de forja (Épica ou melhor) da aba Equip ficam fora da lista. O melhor de cada um fica sempre fora."><input type="checkbox" id="tb-mk-guardar-res" ${ler('mk_guardar_reservas', false) ? 'checked' : ''}> guardar reservas e bases de forja do Equip</label></div>`; // v2.64.2
         h += sub === 'meus' ? mkTelaMeus() : sub === 'caixa' ? mkTelaCaixa() : mkTelaAnunciar(v || { linhas: [], fora: [], plano: { n: 0, itens: [], taxa: 0, liquido: 0 } });
-        h += aj('mk-ajuda', 'Preço sugerido: menor anúncio de OUTRO vendedor −1 (as suas ordens não contam; se o menor já é seu, fica o seu); sem concorrente, a média dos últimos 30 dias; sem histórico, digite. Forjado: só cópias da mesma raridade, do mesmo refino, com os MESMOS atributos nos encaixes e com o VALOR das linhas nobres em ±10 % do seu são "iguais" (menor −1). Sem igual, o preço é AJUSTADO pelo valor: a cópia inferior (ou a melhor) com o mesmo encaixe, numa curva de potência 4 (ao vivo: regen. de mana 1,1 → 25 mil, 2,0 → 450 mil); sem nenhuma com o encaixe, a mais barata da mesma raridade −1, ou a mais cara da raridade abaixo × 1,25. v2.64.0 — PREÇO MEDIDO: peça com linha nobre sem cópia parecida, ou item sem nenhuma cópia à venda, é comparada com TODOS os itens da categoria à venda (melhores e inferiores): o quanto valem a raridade, o refino, a potência e cada linha é medido na hora; o nível do item vem das cópias dele com outros encaixes, das vendas reais, ou da ficha (nível, NPC, força — "confira"). Preço = o medido +15 %, nunca acima de uma melhor do mesmo item nem abaixo de uma inferior; os botões rápido / justo / paciente só preenchem o preço. ESCADA: se o mesmo item voltou vencido perto deste preço, a linha sugere −25 % sobre o da última volta; depois de 3 voltas, NPC ou desmanche (nada re-anuncia sozinho). A nota diz de onde veio cada preço. Nunca abaixo do NPC: se o que sobra depois da taxa não passa do que o NPC paga, a linha vira "vender no NPC". Fora da lista: selado, imbuído, protegido, usado, o melhor de cada personagem (aba Equip — a reserva e as bases de forja só com a caixinha "guardar" ligada) e a sua lista "nunca vender" do Auto Hunt. Taxa de 5 % paga ao anunciar e que NUNCA volta; ordem vale 3 dias; o mercado não cruza ordens; o ouro da venda cai na Caixa. Ritmo: 1 pedido a cada 3,5 s (limite do jogo: 20 ações/min). Anunciar: retira do depósito → confere a mochila → cria a ordem → próximo.');
+        h += aj('mk-ajuda', 'Preço sugerido: menor anúncio de OUTRO vendedor −1 (as suas ordens não contam; se o menor já é seu, fica o seu); sem concorrente, a média dos últimos 30 dias; sem histórico, digite. Forjado: só cópias da mesma raridade, do mesmo refino, com os MESMOS atributos nos encaixes e com o VALOR das linhas nobres em ±10 % do seu são "iguais" (menor −1). Sem igual, o preço é AJUSTADO pelo valor: a cópia inferior (ou a melhor) com o mesmo encaixe, numa curva de potência 4 (ao vivo: regen. de mana 1,1 → 25 mil, 2,0 → 450 mil); sem nenhuma com o encaixe, a mais barata da mesma raridade −1, ou a mais cara da raridade abaixo × 1,25. v2.64.0 — PREÇO MEDIDO: peça com linha nobre sem cópia parecida, ou item sem nenhuma cópia à venda, é comparada com TODOS os itens da categoria à venda (melhores e inferiores): o quanto valem a raridade, o refino, a potência e cada linha é medido na hora; o nível do item vem das cópias dele com outros encaixes, das vendas reais, ou da ficha (nível, NPC, força — "confira"). Preço = o medido +15 %, nunca acima de uma melhor do mesmo item nem abaixo de uma inferior; os botões rápido / justo / paciente só preenchem o preço. ESCADA: se o mesmo item voltou vencido perto deste preço, a linha sugere −25 % sobre o da última volta; depois de 3 voltas, NPC ou desmanche (nada re-anuncia sozinho). v2.84.3 — TETO: nenhuma sugestão (piso, potência, seu anúncio, medido, escada) passa de uma cópia de outro vendedor com o mesmo encaixe, valor igual ou melhor e potência maior ou igual (−1); o que você digita fica. A nota diz de onde veio cada preço. Nunca abaixo do NPC: se o que sobra depois da taxa não passa do que o NPC paga, a linha vira "vender no NPC". Fora da lista: selado, imbuído, protegido, usado, o melhor de cada personagem (aba Equip — a reserva e as bases de forja só com a caixinha "guardar" ligada) e a sua lista "nunca vender" do Auto Hunt. Taxa de 5 % paga ao anunciar e que NUNCA volta; ordem vale 3 dias; o mercado não cruza ordens; o ouro da venda cai na Caixa. Ritmo: 1 pedido a cada 3,5 s (limite do jogo: 20 ações/min). Anunciar: retira do depósito → confere a mochila → cria a ordem → próximo.');
         return h + '</div>';
     }
     function ligarMercado() {

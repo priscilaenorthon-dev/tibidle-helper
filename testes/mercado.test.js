@@ -1245,4 +1245,36 @@ t('vm (2.64.2): o Equip só segura o melhor de cada um; encaixe que o Mercado pa
     assert(/base de forja \(Equip guarda para forjar/.test(html) && /melhor ou reserva de um personagem \(Equip\)/.test(html), 'motivos fora da lista');
 });
 
+t('2.84.3 teto da igual ou melhor: nenhuma sugestão passa de uma cópia de outro com o mesmo encaixe, valor ≥ e potência ≥ (−1); o digitado fica', () => {
+    const fj = (v, pot) => ({ raridade: 1, refino: 0, potenciaBase: pot, atributos: [{ id: 'regen_vida', valor: v }] });
+    const cp = (id, preco, forja) => ({ orderId: id, itemName: 'plate armor', unitPrice: preco, instance: { iid: 'i' + id, name: 'plate armor', forja } });
+    const e = (x) => base(Object.assign({ catalogo: { 'plate armor': { name: 'plate armor', copyOrders: 1, trades30d: 5 } }, copias: { 'cat:armaduras': { copies: [cp('b', 20000, fj(1.5, 200))] } },
+        depot: [{ itemName: 'plate armor', count: 1, iid: 'k1', forja: fj(1.3, 118) }], equip: { usadas: [], reservas: [], sobras: ['k1'] } }, x || {}));
+    /* revisão de 19/12: a knight armor regen. de vida 1,3 ia a 50 mil (o meu anúncio da mesma peça) com uma 1,5 a 20 mil à venda */
+    let l = linha(P2.mkMontar(e({ minhas: [ordem('m1', 'plate armor', 50000, { forja: fj(1.3, 118) })] })), 'i:k1');
+    assert.strictEqual(l.preco, 19999, JSON.stringify(l.sug)); assert.strictEqual(l.origem, 'teto');
+    assert(/teto: uma cópia de outro vendedor .* a 20\.000 — a sua não passa de 19\.999 \(a regra dava 50\.000\)/.test(l.nota), l.nota);
+    /* a melhor de potência MENOR não é teto (fica com o piso da potência) */
+    l = linha(P2.mkMontar(e({ copias: { 'cat:armaduras': { copies: [cp('b', 20000, fj(1.5, 100))] } }, minhas: [ordem('m1', 'plate armor', 50000, { forja: fj(1.3, 118) })] })), 'i:k1');
+    assert.strictEqual(l.preco, 50000); assert.strictEqual(l.origem, 'meu');
+    /* o preço que o dono digita não é mexido */
+    l = linha(P2.mkMontar(e({ digitados: { 'i:k1': '45000' } })), 'i:k1');
+    assert.strictEqual(l.preco, 45000); assert.strictEqual(l.origem, 'digitado');
+});
+
+t('2.84.3 revisão: régua de um lado só (extrapolou mais de 2× da única cópia) não julga "abaixo do valor"; o justo nunca passa da igual ou melhor −1', () => {
+    const fj = (v, pot) => ({ raridade: 1, refino: 0, potenciaBase: pot, atributos: [{ id: 'regen_vida', valor: v }] });
+    const cp = (id, preco, forja) => ({ orderId: id, itemName: 'plate armor', unitPrice: preco, instance: { name: 'plate armor', forja } });
+    const rev = (copies, preco) => P.mkRevisao(base({ catalogo: { 'plate armor': { name: 'plate armor', copyOrders: copies.length + 1, sellOrders: 0 } }, copias: { 'cat:armaduras': { copies } },
+        minhas: [ordem('m1', 'plate armor', preco, { forja: fj(2, 200) })] })).linhas[0];
+    /* só uma INFERIOR (1,0 a 10 mil): a curva levaria a minha 2,0 a ~160 mil — 16× a única referência; o anúncio já não usa isso */
+    const j = P.precoReferencia({ nome: 'plate armor', forja: fj(2, 200) }, { 'cat:armaduras': { copies: [cp('x', 10000, fj(1, 200))] } }, new Set());
+    assert(j.preco > 2 * 10000, 'a régua antiga extrapola: ' + j.preco);
+    let l = rev([cp('x', 10000, fj(1, 200))], 20000);
+    assert.strictEqual(l.situacao, 'sozinho', JSON.stringify(l)); assert.strictEqual(l.novo, null);
+    /* com as duas pontas (inferior e melhor), a régua vale; e o justo não passa da melhor −1 */
+    l = rev([cp('x', 10000, fj(1, 200)), cp('y', 30000, fj(2.2, 250))], 9000);
+    assert.strictEqual(l.situacao, 'baixo', JSON.stringify(l)); assert(l.novo <= 29999 && l.novo > 9000 / 0.7, String(l.novo));
+});
+
 rodar();

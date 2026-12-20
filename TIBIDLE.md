@@ -8522,3 +8522,21 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   final dizem quantos itens ficaram na mochila ("guarde antes de caçar").
 - Bloco que responde sem a mochila: o item que não aparece nela é conferido de novo na mochila atual do jogo antes de desistir.
 - Testes: `testes/mercado.test.js` (fila parada → devolve ao depósito; devolução recusada → aviso com a contagem).
+
+## 2.84.3 (19/12) — Mercado: teto da igual ou melhor, e a revisão sem a régua de um lado só
+- Dono: "ajustar os valores na nossa automação para da próxima ter um valor mais justo". Os anúncios abertos ficam como estão
+  ("deixa como está"); muda só a regra dos próximos.
+- REVISAR de 19/12 na ShamanBr (277 abertas): 86 com alguém mais barato (45 deles mais de 30 % acima), 10 empatados, 13 "acima do
+  justo", 43 "abaixo do valor". Duas causas na regra:
+  1. **O anúncio só comparava com a cópia "igual"** (valor da linha em ±10 %), e a revisão compara com a "igual ou melhor". Uma
+     cópia MELHOR mais barata não segurava o preço: knight armor regen. de vida 1,3 a 50 mil (o meu anúncio da mesma peça) com uma
+     1,5 a 20 mil; 3 platinum amulet gelo a 225 mil com uma igual-ou-melhor a 100 mil. Agora `mkRefCopia` devolve `tetoMelhor` (a
+     mais barata de outro vendedor com o mesmo encaixe, valor igual ou maior E potência maior ou igual — `mkTetoDe`) e `mkLinha`
+     corta toda sugestão nela −1 (piso, piso da potência, seu anúncio, medido, escada; origem `teto`, nota "a regra dava X").
+     O preço digitado não é mexido. A de potência menor não é teto (fica com o piso da potência da 2.64.1).
+  2. **A revisão julgava pela régua de um lado só** (só uma inferior ou só uma melhor, extrapolando mais de 2× — a que o anúncio
+     já trocava pelo preço medido desde a 2.64.3): onyx pendant terra 2,1 "vale 1,9 milhão", guardian shield regen. de vida 1,3
+     "vale 957", demon shield "vale 875 mil". Agora `mkJustoUmLado` (o mesmo teste do anúncio) tira essa régua da revisão: sem ela,
+     não há veredito "acima"/"abaixo". E o justo da revisão também não passa da igual ou melhor (potência ≥) −1.
+- Testes: `testes/mercado.test.js` (teto corta o "seu anúncio"; melhor de potência menor não é teto; digitado fica; revisão de
+  um lado só não diz "abaixo"; com as duas pontas, diz, e o novo preço fica abaixo da melhor). Os dois falham na 2.84.2.
