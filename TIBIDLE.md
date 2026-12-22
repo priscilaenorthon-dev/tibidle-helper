@@ -8603,3 +8603,20 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
 - Testes: `testes/pvp.test.js` (novo), `testes/invasao.test.js` (pacote e custo), `testes/casca.test.js` (15 ícones cabem em
   1366×768).
 
+## 2.86.0 (22/12) — Invasão: um preset por dia da semana
+- Pedido do dono: "faz o preset por dia da semana". Desde a 1.3.5, cada dia da semana tem uma invasão fixa
+  (`invasion_today_data.semana[{weekday, invasionId, nome, conjuntoId}]`), e cada invasão usa um conjunto (preset guardado),
+  que é o `padrao` até alguém ligar outro. Limite do jogo: 7 conjuntos contando o Padrão, nome com até 24 letras, sem repetir.
+- Quando o TOP 100 grava o preset do boss do dia, o helper agora grava num conjunto próprio, "TB <invasão>", ligado àquele dia
+  (`invasion_conjunto {requestId, op:{t:'criar', nome, membros, invasionId}}`, e `{t:'ligar', invasionId, id}` se for
+  preciso). Depois manda `invasion_preset_save {…, conjuntoId}`. Na semana seguinte o jogo entra com o preset daquele boss
+  mesmo com o PC desligado.
+  - Conjunto do dono ligado ao dia: o helper grava nele, como antes da 1.3.5.
+  - Com 7 conjuntos no jogo, o dia fica no Padrão.
+  - Servidor sem `semana`: grava como antes.
+- Funções puras: `invNomeConjunto`, `invConjuntoPlano` (salvar | ligar | criar | padrao) e `invSemanaResumo`. A tela do TOP 100
+  mostra a semana (✓ do helper · · Padrão · ◦ do dono).
+- Ao vivo em 22/12 (ShamanBr, A maré vermelha / Edward Teach): o "criar" com `invasionId` já liga o conjunto ao dia, e a
+  releitura mostrou seg ✓ e os outros 6 dias no Padrão. O preset foi salvo e confirmado no "TB A maré vermelha".
+- Testes: `testes/invasao.test.js` (nome, as 4 decisões, cheio, resumo da semana).
+

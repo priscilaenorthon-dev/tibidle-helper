@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invCustoTxt };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -218,6 +218,40 @@ t('invCustoTxt: inscrição + pacote; servidor antigo = null', () => {
     assert(M.invCustoTxt(Object.assign({}, PRECOS, { inscricaoPaga: true })).includes('(paga hoje)'));
     assert.strictEqual(M.invCustoTxt({ inscricao: 1 }), null);
     assert.strictEqual(M.invCustoTxt(null), null);
+});
+
+/* 2.86.0 — um preset por dia da semana (semana e conjuntos do invasion_today_data v2 de 22/12) */
+const SEMANA = [['a_mare_vermelha', 'A maré vermelha'], ['os_mortos_caminham', 'Os mortos caminham'], ['a_enchente', 'A enchente'], ['noite_carmesin', 'Noite Carmesin'],
+    ['o_inverno_chegou', 'O inverno chegou'], ['mintwallin_ataca', 'Mintwallin Ataca'], ['a_horda', 'A horda']].map(([invasionId, nome], i) => ({ weekday: i + 1, invasionId, nome, conjuntoId: 'padrao' }));
+const hojeCom = (conjuntos, liga) => ({ semana: SEMANA.map(s => Object.assign({}, s, liga && liga[s.invasionId] ? { conjuntoId: liga[s.invasionId] } : {})), conjuntos });
+t('invNomeConjunto: prefixo TB e no máximo 24 letras', () => {
+    assert.strictEqual(M.invNomeConjunto('A maré vermelha'), 'TB A maré vermelha');
+    assert(M.invNomeConjunto('Um nome de invasão muito comprido demais').length <= 24);
+});
+t('invConjuntoPlano: servidor antigo = null; só o Padrão = criar o do helper', () => {
+    assert.strictEqual(M.invConjuntoPlano({}, 'a_horda'), null);
+    assert.strictEqual(M.invConjuntoPlano(hojeCom([{ id: 'padrao' }]), null), null);
+    const p = M.invConjuntoPlano(hojeCom([{ id: 'padrao' }]), 'a_mare_vermelha');
+    assert.strictEqual(p.acao, 'criar'); assert.strictEqual(p.nome, 'TB A maré vermelha'); assert.strictEqual(p.dia.weekday, 1);
+});
+t('invConjuntoPlano: o do helper já ligado = salvar nele; criado e solto = ligar; o do dono ligado = salvar nele (marcado como dele)', () => {
+    const cj = [{ id: 'padrao' }, { id: 'c1', nome: 'TB A maré vermelha' }, { id: 'c2', nome: 'Meu boss' }];
+    assert.deepStrictEqual((({ acao, id, nosso }) => ({ acao, id, nosso }))(M.invConjuntoPlano(hojeCom(cj, { a_mare_vermelha: 'c1' }), 'a_mare_vermelha')), { acao: 'salvar', id: 'c1', nosso: true });
+    assert.strictEqual(M.invConjuntoPlano(hojeCom(cj), 'a_mare_vermelha').acao, 'ligar');
+    const dono = M.invConjuntoPlano(hojeCom(cj, { a_horda: 'c2' }), 'a_horda');
+    assert.strictEqual(dono.acao, 'salvar'); assert.strictEqual(dono.id, 'c2'); assert.strictEqual(dono.nosso, false);
+});
+t('invConjuntoPlano: 7 presets no jogo (com o Padrão) = fica o Padrão', () => {
+    const cheio = [{ id: 'padrao' }].concat([1, 2, 3, 4, 5, 6].map(i => ({ id: 'c' + i, nome: 'TB x' + i })));
+    assert.strictEqual(cheio.length, M.INV_CONJ_MAX);
+    const p = M.invConjuntoPlano(hojeCom(cheio), 'a_horda');
+    assert.strictEqual(p.acao, 'padrao'); assert.strictEqual(p.id, 'padrao');
+});
+t('invSemanaResumo: conta os dias com o preset do helper, em ordem de seg a dom', () => {
+    const r = M.invSemanaResumo(hojeCom([{ id: 'padrao' }, { id: 'c1', nome: 'TB A maré vermelha' }, { id: 'c2', nome: 'Meu' }], { a_mare_vermelha: 'c1', a_horda: 'c2' }));
+    assert.strictEqual(r.comNosso, 1); assert.strictEqual(r.total, 7);
+    assert.deepStrictEqual(r.dias.map(d => d.nosso ? '✓' : d.padrao ? '·' : '◦').join(''), '✓·····◦');
+    assert.strictEqual(M.invSemanaResumo(null).total, 0);
 });
 
 console.log(`${n} testes ok` + (process.exitCode ? ' · FALHARAM' : ''));

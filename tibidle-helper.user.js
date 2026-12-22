@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.85.0
+// @version      2.86.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.85.0';
+    const VERSAO = '2.86.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19014,6 +19014,38 @@
         if (!precos || !(Number(precos.pacotePorJanela) > 0)) return null;
         return `inscrição ${f(Number(precos.inscricao) || 0)}${precos.inscricaoPaga ? ' (paga hoje)' : ''} + pacote de buffs ${f(Number(precos.pacotePorJanela))} por janela`;
     }
+    /* 2.86.0 — UM PRESET POR DIA DA SEMANA (dono, 22/12: "faz o preset por dia da semana"). Desde o jogo 1.3.5 cada dia da semana
+     * tem a sua invasão fixa (invasion_today_data.semana[{weekday, invasionId, nome, conjuntoId}]), e cada invasão usa um "conjunto"
+     * (preset guardado) — 'padrao' até alguém ligar outro. O helper grava o preset calculado do dia num conjunto SEU ("TB <invasão>")
+     * ligado àquela invasão: na semana seguinte, mesmo com o PC desligado, o jogo entra com o preset daquele boss. Limite do jogo:
+     * 7 conjuntos contando o 'padrao' (server.invasao.conjuntosCheios), nome até 24 letras e sem repetir. Cheio = fica o 'padrao'.
+     * Conjunto do dono (nome sem o prefixo) ligado ao dia: o helper grava nele, como antes da 1.3.5 (o preset do dia era um só). */
+    const INV_CONJ_PADRAO = 'padrao', INV_CONJ_MAX = 7, INV_CONJ_PREFIXO = 'TB ';
+    const invNomeConjunto = (nome) => (INV_CONJ_PREFIXO + String(nome || '').trim()).slice(0, 24).trim();
+    const invConjuntoNosso = (c) => !!(c && c.id !== INV_CONJ_PADRAO && typeof c.nome === 'string' && c.nome.startsWith(INV_CONJ_PREFIXO));
+    /* hoje = invasion_today_data v2 · invasionId = a invasão do preset que vai ser gravado
+     * → null (servidor antigo, sem semana/conjuntos: grava como antes) ou { acao, id, nome, dia }:
+     *   'salvar' (já ligado a um conjunto nosso ou do dono: grava nele) · 'ligar' (nosso existe e está solto: liga e grava)
+     *   'criar' (cria o nosso com o preset e liga) · 'padrao' (cheio: grava no padrão, que vale para os dias sem conjunto) */
+    function invConjuntoPlano(hoje, invasionId) {
+        const sem = hoje && Array.isArray(hoje.semana) ? hoje.semana : null, cj = hoje && Array.isArray(hoje.conjuntos) ? hoje.conjuntos : null;
+        if (!sem || !cj || !invasionId) return null;
+        const dia = sem.find(s => s && s.invasionId === invasionId) || null;
+        const nome = invNomeConjunto((dia && dia.nome) || invasionId);
+        const ligado = dia && dia.conjuntoId && dia.conjuntoId !== INV_CONJ_PADRAO ? cj.find(c => c && c.id === dia.conjuntoId) : null;
+        if (ligado) return { acao: 'salvar', id: ligado.id, nome: ligado.nome || nome, dia, nosso: invConjuntoNosso(ligado) };
+        const solto = cj.find(c => invConjuntoNosso(c) && c.nome === nome);
+        if (solto) return { acao: 'ligar', id: solto.id, nome, dia, nosso: true };
+        if (cj.length >= INV_CONJ_MAX) return { acao: 'padrao', id: INV_CONJ_PADRAO, nome: 'Padrão', dia, nosso: false };
+        return { acao: 'criar', id: null, nome, dia, nosso: true };
+    }
+    /* a semana em texto curto para a tela: quantos dias já têm o conjunto do helper */
+    function invSemanaResumo(hoje) {
+        const sem = hoje && Array.isArray(hoje.semana) ? hoje.semana : [], cj = hoje && Array.isArray(hoje.conjuntos) ? hoje.conjuntos : [];
+        const nossos = new Set(cj.filter(invConjuntoNosso).map(c => c.id));
+        const dias = sem.slice().sort((a, b) => a.weekday - b.weekday).map(s => ({ weekday: s.weekday, nome: s.nome, conjuntoId: s.conjuntoId, nosso: nossos.has(s.conjuntoId), padrao: s.conjuntoId === INV_CONJ_PADRAO }));
+        return { dias, comNosso: dias.filter(d => d.nosso).length, total: dias.length, conjuntos: cj.length, max: INV_CONJ_MAX };
+    }
     /* a nossa situação no ranking do dia (invasion_ranking_data): posição, dano, o corte (dano do 100º) e a margem */
     function invCorte(rk, top) {
         const n = top || INV_TOP, lin = rk && Array.isArray(rk.linhas) ? rk.linhas : [], m = rk && rk.minha;
@@ -20142,6 +20174,35 @@
         invGuardarModelo(id, tpl, nRuns);
         if (antes !== JSON.stringify([tpl.pos, tpl.skills, tpl.sups]) || ler('inv_salvo_id', null) !== id) await invSalvarPreset('automático: modelo do 1º (' + (tpl.de || '?') + ')');
     }
+    /* 2.86.0 — o conjunto da invasão do dia (ver invConjuntoPlano): cria o "TB <invasão>" e liga ao dia, se preciso. Devolve o id para
+     * o invasion_preset_save {conjuntoId} ou null (servidor antigo ou o jogo recusou: grava como antes, no preset do dia). */
+    const INV_DIA_CURTO = ['', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+    async function invGarantirConjunto(preset) {
+        const plano = invConjuntoPlano(INV.hoje, preset.invasionId);
+        if (!plano) return { id: null, txt: '' };
+        const rid = () => 'tb-conj-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+        const reler = async () => { const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); };
+        const ligadoA = () => { const x = ((INV.hoje && INV.hoje.semana) || []).find(y => y && y.invasionId === preset.invasionId); return x ? x.conjuntoId : null; };
+        const dia = plano.dia ? INV_DIA_CURTO[plano.dia.weekday] || '' : '';
+        if (plano.acao === 'padrao') { log(`invasão: já há ${INV_CONJ_MAX} presets da Invasão no jogo — ${dia} fica com o Padrão`, 'info'); return { id: INV_CONJ_PADRAO, txt: ` · preset Padrão (${dia}; sem vaga para outro)` }; }
+        if (plano.acao === 'criar') {
+            enviarWS({ type: 'invasion_conjunto', data: { requestId: rid(), op: { t: 'criar', nome: plano.nome, membros: preset.membros, invasionId: preset.invasionId } } });
+            await dorme(700); await reler();
+            const c = ((INV.hoje && INV.hoje.conjuntos) || []).find(x => x && x.nome === plano.nome);
+            if (!c) { log(`invasão: o jogo não criou o preset "${plano.nome}" — o de ${dia} fica no Padrão`, 'erro'); return { id: null, txt: '' }; }
+            plano.id = c.id;
+        }
+        if (plano.acao === 'criar' || ligadoA() !== plano.id) {
+            /* ao vivo 22/12: o 'criar' com invasionId já liga ao dia — o 'ligar' só sai se a releitura não mostrar a ligação */
+            if (ligadoA() !== plano.id) {
+                enviarWS({ type: 'invasion_conjunto', data: { requestId: rid(), op: { t: 'ligar', invasionId: preset.invasionId, id: plano.id } } });
+                await dorme(500); await reler();
+            }
+            if (ligadoA() !== plano.id) { log(`invasão: o jogo não ligou "${plano.nome}" a ${dia} — grava no preset do dia`, 'erro'); return { id: null, txt: '' }; }
+            log(`invasão: preset "${plano.nome}" ${plano.acao === 'criar' ? 'criado e ' : ''}ligado a ${dia} (${(plano.dia && plano.dia.nome) || preset.invasionId}) — nas próximas semanas vale mesmo com o PC desligado`, 'ok');
+        }
+        return { id: plano.id, txt: ` · no preset "${plano.nome}" (${dia}${plano.nosso ? '' : ', seu'})` };
+    }
     async function invSalvarPreset(origem) {
         if (INV.salvando) return;
         if (!socketAberto()) { INV.aviso = 'o socket do jogo não foi capturado — F5 com o helper instalado'; renderizar(); return; }
@@ -20152,7 +20213,9 @@
         try {
             const preset = invMontarPreset(INV.hoje.preset, P.plano);
             if (!preset.invasionId) throw new Error('a invasão de hoje veio sem invasionId');
-            enviarWS({ type: 'invasion_preset_save', data: { requestId: 'tb-inv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), preset } });
+            let conj = { id: null, txt: '' };
+            try { conj = await invGarantirConjunto(preset); } catch (e) { falhou('invasão (preset da semana)', e); }
+            enviarWS({ type: 'invasion_preset_save', data: Object.assign({ requestId: 'tb-inv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), preset }, conj.id ? { conjuntoId: conj.id } : {}) });
             await dorme(700);
             const t0 = INV.t; invPedirHoje(true);
             await esperarQue(() => INV.t > t0, 6000, 150);
@@ -20160,7 +20223,7 @@
             const pedido = preset.membros.map(m => m.ataques.map(a => a.skill).join(',')).join(';');
             const ok = lido === pedido;
             INV.salvoEm = Date.now(); guardar('inv_salvo_id', preset.invasionId);
-            log(`invasão: preset ${ok ? 'salvo e confirmado' : 'enviado (a releitura não bateu — confira na janela Invasão do jogo)'} para ${INV.hoje.bossName || preset.invasionId} (${origem}) — ` +
+            log(`invasão: preset ${ok ? 'salvo e confirmado' : 'enviado (a releitura não bateu — confira na janela Invasão do jogo)'} para ${INV.hoje.bossName || preset.invasionId} (${origem})${conj.txt} — ` +
                 INV_VOCS.map(v => VOC_CURTO[v] + ': ' + ((P.plano[v].ataques || []).map(a => a.skill).join(', ') || '—') + (P.plano[v].pos ? ' @' + P.plano[v].pos.x + ',' + P.plano[v].pos.y : '')).join(' · '), ok ? 'ok' : 'erro');
             if (!ok) INV.aviso = 'enviado, mas a releitura não mostrou o preset novo — abra a janela Invasão do jogo e confira';
         } catch (e) { INV.erro = e.message; falhou('invasão (salvar)', e); }
@@ -20366,6 +20429,9 @@
         h += `<div class="pg-cx"><div class="pg-lin"><b>${escHtml(d.invasionNome || 'Invasão')}</b><span>${escHtml(d.bossName || boss.name || '?')}</span></div>
             <div class="pg-mut pg-peq">boss: ${escHtml(el)} · ${pgInt(d.participantes || 0)} participantes${prox && prox.startAtMs ? ' · próxima janela ' + hora(prox.startAtMs) : est === 'encerrada' ? ' · as janelas de hoje acabaram' : ''}</div>
             ${runs.length ? `<div class="pg-mut pg-peq">suas janelas de hoje: ${runs.join(' · ')} de dano no boss</div>` : ''}</div>`;
+        /* 2.86.0 — a semana: que dia já tem o preset do helper (vale com o PC desligado) */
+        { const S = invSemanaResumo(d); if (S.total) { h += `<div class="pg-cx pg-peq"><b>Preset por dia:</b> ${S.comNosso} de ${S.total} dias com o preset do helper` +
+            `<div class="pg-mut">${S.dias.map(x => `${INV_DIA_CURTO[x.weekday] || x.weekday} ${x.nosso ? '✓' : x.padrao ? '·' : '◦'}`).join(' ')} — ✓ do helper · · Padrão · ◦ seu. Cada dia ganha o seu quando o helper grava o preset daquele boss (TOP 100 ligado); depois vale mesmo com o PC desligado.</div></div>`; } }
         const c = INV.corte && INV.corte.date === d.date ? INV.corte : null;
         if (c) h += `<div class="${c.dentro ? 'pg-cx' : 'pg-atencao'}"><b>${c.pos ? c.pos + 'º' : '—'} de ${pgInt(c.participantes)}</b> com ${pgInt(c.dano)} · ${INV_TOP}º tem ${pgInt(c.corte)} → ${c.margem >= 0 ? 'folga de ' + pgInt(c.margem) : '<b>faltam ' + pgInt(-c.margem) + '</b>'}</div>`;
         if (on) {

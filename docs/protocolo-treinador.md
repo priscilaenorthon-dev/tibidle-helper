@@ -147,3 +147,11 @@ huntId 222), e nesse caso o servidor manda `resume` em vez de `welcome`. Os dois
 - `ranqueada_abrir {pedido}` → `ranqueada_janela {ok, pedido, conta:{mmr, vitorias, derrotas, posicao}}`; empurrados: `ranqueada_porta {fase, temporada{numero, fimMs}, horario{abre:1200, fecha:1260}, abreEm, fechaEm}`, `ranqueada_fila {estado: fora|na_fila|rival}`.
 - A luta corre num socket à parte (url, ticket, lutaId): mover, foco_inimigo, foco_aliado, ordem (slot), foco_do_slot. O helper não entra na fila nem luta.
 
+## Invasão: preset por dia da semana (jogo 1.3.5; testado em 22/12, 2.86.0)
+- `invasion_today {v:2, conjuntoId?}` → `invasion_today_data` com `conjuntos[{id, nome?}]` (até 7, com o `padrao`),
+  `semana[{weekday 1–7, invasionId, nome, conjuntoId}]` e `aberto{id, preset, avisos}` quando se pede um conjuntoId.
+- `invasion_conjunto {requestId, op}`: `{t:'criar', nome ≤24, membros[1–4], invasionId?}` (com invasionId já liga ao dia) ·
+  `{t:'ligar', invasionId, id}` · `{t:'renomear', id, nome}` · `{t:'apagar', id}` (o dia volta ao Padrão). Sem eco próprio: reler
+  o `invasion_today {v:2}`. Erros: conjuntosCheios, conjuntoRepetido, conjuntoNome, conjuntoSumiu.
+- `invasion_preset_save {requestId, preset, conjuntoId?}` grava naquele conjunto.
+
