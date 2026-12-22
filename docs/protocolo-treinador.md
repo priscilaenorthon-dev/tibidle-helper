@@ -39,7 +39,7 @@ Convenções que valem para todas:
 | Trocar itens por tentativas de boss (Silas) | `boss_deliver` | `{bossName, quantity, requestId}` (`quantity` = nº de tentativas) | `boss_deliver_result {requestId, bag, bagInstances, bossAttempts:{<boss>:n}, unlockedBosses?}` | **Provavelmente sim** (Silas, aba BOSSES). Não testado. | Itens de `access.items` do boss × `quantity`. Lista e `attemptsLeft` vêm de `GET /bosses/select` (HTTP com o token de autorização da sessão). |
 | Ligar/desligar o boss automático | `boss_auto_set` | `{enabled:true\|false}` | `boss_auto {enabled}` | Não indicado. | — |
 | Entrar no boss | `start_hunt` | `{huntId, lure, bossId:"<nome>", autoBoss?:bool}` (o helper já usa: huntId 800) | `hunt_started` / `error` (`boss_no_attempts`, `boss_locked`, `boss_week_lock`, `boss_cooldown`, `boss_key_required`, `level_too_low`) | Sim na prática: trocar de caçada passa pela cidade (pular direto dá erro — visto em 02/11). | 1 tentativa (`attemptsLeft`); alguns bosses pedem chave. |
-| Inscrever na Invasão | `invasion_join` | `{requestId}` | `invasion_update {invasao:{…, inscrito:true}, …}` (provável) | Não indicado (botão no ícone da Invasão, `invasao-icone`). | Inscrição sem custo no esquema. Buffs à parte: `invasion_buff_buy {buffId, requestId}` (ouro). |
+| Inscrever na Invasão | `invasion_join` | `{requestId, comBuff?}` | `invasion_update {invasao:{…, inscrito:true}, …}` (provável) | Não indicado (botão no ícone da Invasão, `invasao-icone`). | **Desde o jogo 1.3.5 (21/12/2026) a inscrição custa 500 × nível de ouro** (164.000 na ShamanBr, 328). Buffs: o pacote `invasion_buff_buy {buffId:'pacote_dia', requestId}` = 200.000 por janela aberta (uma compra cobre todas as abertas sem ele); há também pacote de 7 dias e a auto-inscrição do jogo (240 mil/janela). Preços em `invasion_today {v:2}` → `invasion_today_data.precos`. |
 | Sair da Invasão | `invasion_leave` | `{requestId, confirmar?:true}` | `invasion_leave_data {requestId, apagou, buffsEmRisco[{id,nome,precoGold}]}`; com `confirmar:true` sai | Não indicado. | Buffs comprados para a janela se perdem. |
 | Selo: adicionar pacto | `selo_adicionar` | `{huntId, requestId}` | `selo_state` | Não indicado (aba "Selo da Caçada" na tela da caçada). | Ouro: Rolar da faixa × [1, 3, 5] para o 1º/2º/3º pacto. |
 | Selo: rolar (Selo cheio) | `selo_rolar` | `{huntId, requestId}` | `selo_state` | Idem. | Rolar da faixa. Faixa = 10 × ⌊nível recomendado da hunt / 10⌋ (mín. 20); Rolar = arredonda(600 × ((faixa + 5)/25)^1,8) para 100 (ou 1.000 se ≥ 10 mil). |
@@ -63,7 +63,7 @@ Todas as ações acima têm formato limpo no esquema; nenhuma ficou como "abrir 
 |---|---|---|
 | Prey | `prey-open` (menu UTILIDADES) | `prey-panel`, `prey-hunt-sortear`, `prey-hunt-escolher`, `prey-opcao-<huntId>`, `prey-wildcards` |
 | Bênçãos | `blessing-open` (menu UTILIDADES) | `blessings-panel`, `bless-buy-<id>`, `bless-buy-all`, `bless-owned-<id>` |
-| Ampulhetas | `ampulheta-placa` | `ampulhetas-modal`, `ampulheta-<itemId>-usar`, `ampulheta-<itemId>-comprar`, `ampulheta-compra-ok` |
+| Ampulhetas | `ampulheta-placa` (até a 1.3.4); **1.3.5: menu do topo (`topmenu-menu`) → coluna Bônus → `ampulhetas-open`** (na mesma coluna: `prey-open`, `imbuements-open`, `blessing-open`) | `ampulhetas-modal`, `ampulheta-<itemId>-usar`, `ampulheta-<itemId>-comprar`, `ampulheta-compra-ok` |
 | Silas (ilhas e bosses) | `nav-quests-ilhas` (menu NAVEGAÇÃO; só na cidade) ou `explore-falar-silas` | `quests-ilhas-tab-ilhas`, `quests-ilhas-ilha-<id>`, `quests-ilhas-entregar`, `quests-ilhas-tab-bosses`, `quests-ilhas-boss-<nome>`, `quests-ilhas-boss-qty-input` |
 | Invasão | `invasao-icone` | `invasao-inscrever`, `invasao-preset-inscrever`, `invasao-cancelar`, `invasao-confirmar-saida`, `invasao-buff-<id>` |
 | Selo da Caçada | `selo-botao-<huntId>` ("+" no cartão da caçada, lista JOGAR/CAÇADAS; ao vivo 27/11) | `selo-adicionar`, `selo-rolar`, `selo-limpar`, `selo-ligar`, `selo-confirmar-aceitar` |
@@ -136,3 +136,14 @@ huntId 222), e nesse caso o servidor manda `resume` em vez de `welcome`. Os dois
 - **Horas de ampulheta usadas hoje**: só por `ampulheta_get` → `ampulheta_state.vocacoes[voc].hojeMs` (limite 8 h).
 - **Tentativas de boss**: só por `GET /bosses/select` (`attemptsLeft`) ou `boss_deliver_result.bossAttempts`.
 - **`legado`**: vem em `legacy_state {ativo, personagens?:[{vocation, visto}], avisar?, lancamento?}` (não estava na captura).
+
+## PvP Ranqueado (jogo 1.3.5, 21/12/2026) — aba ⚔ PvP do helper (2.85.0)
+- `pvp_preset {pedido:int ≥ 0, op}` → `pvp_presets {ok, pedido, lista:{presets[], ranqueada}, personagens[]}`. `pedido` em texto = `invalid_message`.
+  - `op:'ver'` (leitura) · `'criar'` · `'renomear'` · `'duplicar'` · `'excluir'` · `'posicao' {id, formacao}` · `'magias' {id, vocacao, slots:[4×{nome, gatilho?}|null]}`
+    · `'pinar' {id, vocacao, slot, iid|null}` · `'importar' {id, vocacao}` (pina o que ele veste; testado 22/12) · `'municao' {id, tipo:'arrow'|'bolt', nome}` (testado 22/12).
+  - preset = `{id, nome, padrao, formacao:{PALADIN:[c,l], SORCERER, DRUID}, slots:{VOC:[4]}, itens:{VOC:{slot:iid}}, municao:{arrow?, bolt?}}`; o Knight fica sempre na frente.
+    **Só os itens pinados entram na luta.** Com a conta na fila, o preset fica travado.
+  - `personagens[] = {vocacao, nivel, opcoes[{nome, grupo:ataque|cura|suporte|runa, mana, recarga (em vezes), numeros:{tipo, min, max, alvo}}], municoes:{arrow[], bolt[]}}`.
+- `ranqueada_abrir {pedido}` → `ranqueada_janela {ok, pedido, conta:{mmr, vitorias, derrotas, posicao}}`; empurrados: `ranqueada_porta {fase, temporada{numero, fimMs}, horario{abre:1200, fecha:1260}, abreEm, fechaEm}`, `ranqueada_fila {estado: fora|na_fila|rival}`.
+- A luta corre num socket à parte (url, ticket, lutaId): mover, foco_inimigo, foco_aliado, ordem (slot), foco_do_slot. O helper não entra na fila nem luta.
+

@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invCustoTxt };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -182,6 +182,42 @@ t('2.84.5 — sem o nível lido (logo depois do F5) o plano da Invasão não sai
     assert.strictEqual(F.nivelLido(), null); assert.strictEqual(F.invPlanoHojeCalc(), null); assert.strictEqual(chamou, 0, 'sem nível não chega a montar o plano');
     F = montar('Nível 318', null); assert.strictEqual(F.nivelLido(), 318); F.invPlanoHojeCalc(); assert.strictEqual(chamou, 1, 'com o nível da tela, monta');
     F = montar(null, { nivel: 318 }); assert.strictEqual(F.nivelLido(), 318, 'o frame também vale');
+});
+
+/* 2.85.0 — jogo 1.3.5 (21/12): inscrição paga (500 × nível) e pacote de buffs por janela ('pacote_dia', 200 mil) */
+const PRECOS = { nivel: 328, inscricao: 164000, inscricaoPaga: false, pacotePorJanela: 200000, pacoteAutoPorJanela: 240000 };
+const BUFFS9 = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map(id => ({ id }));
+t('invPacoteTem: pacote_dia ou todos os avulsos (a janela das 14:00 de 21/12)', () => {
+    assert.strictEqual(M.INV_PACOTE_ID, 'pacote_dia');
+    assert(M.invPacoteTem(['pacote_dia'], BUFFS9));
+    assert(M.invPacoteTem(BUFFS9.map(b => b.id), BUFFS9));
+    assert(!M.invPacoteTem(['a', 'b'], BUFFS9));
+    assert(!M.invPacoteTem([], []), 'sem lista de buffs e sem pacote = não coberta');
+    assert(!M.invPacoteTem(undefined, BUFFS9));
+});
+t('invJanelasAbertas: só as que ainda vão começar e não foram canceladas', () => {
+    const m = { janelas: [{ idx: 0, startAtMs: 100 }, { idx: 1, startAtMs: 500 }, { idx: 2, startAtMs: 900, cancelada: true }, { idx: 3, startAtMs: 1200 }] };
+    assert.deepStrictEqual(M.invJanelasAbertas(m, 300), [1, 3]);
+    assert.deepStrictEqual(M.invJanelasAbertas(null, 0), []);
+});
+t('invPacoteDecisao: servidor antigo = null; coberto pelo pacote de 7 dias; só cobra as janelas sem pacote', () => {
+    assert.strictEqual(M.invPacoteDecisao({ precos: {} }), null);
+    assert.strictEqual(M.invPacoteDecisao({}), null);
+    assert.strictEqual(M.invPacoteDecisao({ precos: PRECOS, pacote: { hoje: 'coberto' }, abertas: [1, 2] }).motivo, 'coberto');
+    const base = { precos: PRECOS, pacote: { hoje: 'fora' }, buffs: BUFFS9, abertas: [1, 2], buffsPorJanela: { 1: ['pacote_dia'] }, ouro: 5e6, reserva: 1e6 };
+    const d = M.invPacoteDecisao(base);
+    assert.deepStrictEqual(d, { comprar: true, custo: 200000, janelas: [2], motivo: null });
+    assert.strictEqual(M.invPacoteDecisao(Object.assign({}, base, { buffsPorJanela: { 1: ['pacote_dia'], 2: ['pacote_dia'] } })).motivo, 'ja');
+    assert.strictEqual(M.invPacoteDecisao(Object.assign({}, base, { ouro: 1.1e6 })).motivo, 'reserva', 'nunca come a reserva');
+    assert.strictEqual(M.invPacoteDecisao(Object.assign({}, base, { ouro: null })).motivo, 'sem_ouro');
+    const duas = M.invPacoteDecisao(Object.assign({}, base, { buffsPorJanela: {} }));
+    assert.strictEqual(duas.custo, 400000); assert.deepStrictEqual(duas.janelas, [1, 2]);
+});
+t('invCustoTxt: inscrição + pacote; servidor antigo = null', () => {
+    assert.strictEqual(M.invCustoTxt(PRECOS), 'inscrição 164000 + pacote de buffs 200000 por janela');
+    assert(M.invCustoTxt(Object.assign({}, PRECOS, { inscricaoPaga: true })).includes('(paga hoje)'));
+    assert.strictEqual(M.invCustoTxt({ inscricao: 1 }), null);
+    assert.strictEqual(M.invCustoTxt(null), null);
 });
 
 console.log(`${n} testes ok` + (process.exitCode ? ' · FALHARAM' : ''));

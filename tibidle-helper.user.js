@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.84.5
+// @version      2.85.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.84.5';
+    const VERSAO = '2.85.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -4360,6 +4360,12 @@
         return base;
     }
     function configAtiva(v) {
+        /* 2.85.0 — a barra que o jogo USA é o kit do preset ativo da conta (desde 25/11; a tela de atalhos mostra "Preset 1"). Os
+         * "perfis" antigos (profiles) o servidor ainda manda, mas ninguém mais grava neles: na ShamanBr, em 22/12, eles traziam a barra
+         * de 30/11 (Supreme Health Potion a 40, mana a 8 %) enquanto o jogo usava o setup do Palawar aplicado em 20/12 — o Boss montava
+         * a luta e a foto de devolver em cima dessa barra velha. Kit vazio (Preset 2/3 sem nada) = cai para os perfis como antes. */
+        const k = typeof kitAtivoDaConta === 'function' ? kitAtivoDaConta(ESTADO_WS.presets, v) : null;
+        if (k && typeof k === 'object' && ((Array.isArray(k.skills) && k.skills.some(Boolean)) || (Array.isArray(k.heals) && k.heals.some(Boolean)))) return k;
         const p = perfilDaVoc(v);
         const c = p.list[p.active] && p.list[p.active].config;
         if (c) return c;
@@ -5529,6 +5535,7 @@
     function observarRecebido(o) {
         try { observarProgresso(o); } catch { } // v2.11 — aba Progresso: só leitura (chaves, bestiário, prey, plano offline)
         try { invObservar(o); } catch (e) { falhou('invasão (observar)', e); } // v2.17.0 — invasão do dia e respostas esperadas
+        try { pvpObservar(o); } catch (e) { falhou('PvP (observar)', e); } // 2.85.0 — preset PvP, porta e fila da Ranqueada
         try { trObservar(o); } catch (e) { falhou('treinador (observar)', e); } // 2.67.0 — treinador: bênçãos, Invasão, ilhas, premium, ampulhetas, Selo e o player_profile do topo
         try { diagObservar(o); } catch { } // v2.11 — Diagnóstico: guarda só a FORMA das mensagens
         try { observarMercado(o); } catch (e) { falhou('observarMercado', e); } // v2.11 — aba Mercado: premium, mochila, protegidos, respostas do mercado
@@ -13944,7 +13951,7 @@
         return UI;
     };
     const guardarUI = (patch) => { UI = Object.assign(ui(), patch); guardar('ui', UI); };
-    const ICONES = [['estado', '⌂', 'Status'], ['magia', '✦', 'Magia'], ['autohunt', '↻', 'Auto Hunt'], ['scan', '◎', 'Scan'], ['equip', '⛨', 'Equip'], ['treinador', '▤', 'Progresso'], ['progresso', '⚑', 'Rotina'], ['mercado', '⚖', 'Mercado'], ['melhorias', '⇧', 'Melhorias'], ['forja', '⚒', 'Forja'], ['sobreviver', '🛡', 'Aguentar'], ['arena', '☠', 'Sobrevivência'], ['radar', '⌖', 'Radar'], ['log', '≡', 'Log']];
+    const ICONES = [['estado', '⌂', 'Status'], ['magia', '✦', 'Magia'], ['autohunt', '↻', 'Auto Hunt'], ['scan', '◎', 'Scan'], ['equip', '⛨', 'Equip'], ['treinador', '▤', 'Progresso'], ['progresso', '⚑', 'Rotina'], ['mercado', '⚖', 'Mercado'], ['melhorias', '⇧', 'Melhorias'], ['forja', '⚒', 'Forja'], ['sobreviver', '🛡', 'Aguentar'], ['arena', '☠', 'Sobrevivência'], ['pvp', '⚔', 'PvP'], ['radar', '⌖', 'Radar'], ['log', '≡', 'Log']];
     /* "?" com a explicação escondida; data-k preserva aberto/fechado ao repintar */
     const aj = (k, html, rotulo) => `<details class="tb-aj" data-k="${k}"><summary>${rotulo || '?'}</summary><div class="tb-mut">${html}</div></details>`;
 
@@ -18971,6 +18978,42 @@
         }
         return out;
     }
+    /* 2.85.0 — jogo 1.3.5 (21/12): os 9 buffs avulsos viraram UM pacote. O cliente manda invasion_buff_buy {buffId:'pacote_dia'} e o
+     * servidor cobra todas as janelas do dia ainda abertas que não têm o pacote (precos.pacotePorJanela, 200 mil cada). Medido em
+     * 21/12 na ShamanBr: a janela das 14:00 com os buffs deu 81,7 mil de dano no boss; as das 18:00 e 22:00, sem nenhum, 42 mil cada —
+     * o helper ainda pedia os ids avulsos. O pacote de 7 dias (pacote.hoje === 'coberto') já cobre o dia: nada a comprar.
+     * Janela coberta = tem 'pacote_dia' ou tem TODOS os buffs avulsos da lista (assim veio a janela das 14:00 de 21/12). */
+    const INV_PACOTE_ID = 'pacote_dia';
+    function invPacoteTem(lista, buffs) {
+        const l = Array.isArray(lista) ? lista : [];
+        if (l.includes(INV_PACOTE_ID)) return true;
+        const ids = (Array.isArray(buffs) ? buffs : []).map(b => b && b.id).filter(Boolean);
+        return ids.length > 0 && ids.every(id => l.includes(id));
+    }
+    /* as janelas que ainda vão começar (não canceladas), como o cliente conta para cobrar o pacote */
+    function invJanelasAbertas(m, agora) {
+        return (m && Array.isArray(m.janelas) ? m.janelas : []).filter(j => j && !j.cancelada && Number(j.startAtMs) > agora).map(j => j.idx);
+    }
+    /* o = { precos, pacote, buffs, buffsPorJanela, abertas: [idx], ouro, reserva } → null (servidor antigo: sem preço do pacote) ou
+     *     { comprar, custo, janelas, motivo: 'coberto' | 'ja' | 'sem_ouro' | 'reserva' | null } */
+    function invPacoteDecisao(o) {
+        o = o || {};
+        const p = o.precos, porJ = p && Number(p.pacotePorJanela);
+        if (!(porJ > 0)) return null;
+        if (o.pacote && o.pacote.hoje === 'coberto') return { comprar: false, custo: 0, janelas: [], motivo: 'coberto' };
+        const faltam = (Array.isArray(o.abertas) ? o.abertas : []).filter(i => !invPacoteTem((o.buffsPorJanela || {})[String(i)], o.buffs));
+        if (!faltam.length) return { comprar: false, custo: 0, janelas: [], motivo: 'ja' };
+        const custo = faltam.length * porJ, ouro = Number(o.ouro);
+        if (o.ouro == null || !Number.isFinite(ouro)) return { comprar: false, custo, janelas: faltam, motivo: 'sem_ouro' };
+        if (ouro - custo < (Number(o.reserva) || 0)) return { comprar: false, custo, janelas: faltam, motivo: 'reserva' };
+        return { comprar: true, custo, janelas: faltam, motivo: null };
+    }
+    /* o que a invasão custa por dia, para os textos: inscrição (500 × nível desde a 1.3.5) e o pacote por janela; servidor antigo = null */
+    function invCustoTxt(precos, fmt) {
+        const f = fmt || (n => String(n));
+        if (!precos || !(Number(precos.pacotePorJanela) > 0)) return null;
+        return `inscrição ${f(Number(precos.inscricao) || 0)}${precos.inscricaoPaga ? ' (paga hoje)' : ''} + pacote de buffs ${f(Number(precos.pacotePorJanela))} por janela`;
+    }
     /* a nossa situação no ranking do dia (invasion_ranking_data): posição, dano, o corte (dano do 100º) e a margem */
     function invCorte(rk, top) {
         const n = top || INV_TOP, lin = rk && Array.isArray(rk.linhas) ? rk.linhas : [], m = rk && rk.minha;
@@ -19824,7 +19867,8 @@
         if (!socketAberto()) return false;
         if (!forcar && Date.now() - INV.pedidoT < INV_PEDIR_MS) return false;
         INV.pedidoT = Date.now();
-        try { enviarWS({ type: 'invasion_today', data: {} }); return true; } catch (e) { falhou('invasão (pedir hoje)', e); return false; }
+        /* 2.85.0 — o cliente 1.3.5 pede v:2 (a resposta traz precos, pacote e conjuntos) */
+        try { enviarWS({ type: 'invasion_today', data: { v: 2 } }); return true; } catch (e) { falhou('invasão (pedir hoje)', e); return false; }
     }
     function invPedirResposta(tipo, data, espera, ms, casa) {
         return new Promise((res) => {
@@ -20175,7 +20219,7 @@
         }
     }
     /* ---- v2.72.0 — TOP 100: os 4 agentes, a cada minuto com o botão ligado (chamados pelo amostrar) ----
-     *  1 INSCRIÇÃO  invasion_join (grátis) quando as inscrições do dia estão abertas e a conta não está inscrita.
+     *  1 INSCRIÇÃO  invasion_join (1.3.5: 500 de ouro × nível) quando as inscrições do dia estão abertas e a conta não está inscrita.
      *  2 PRESET     invasão nova ou preset do jogo diferente do plano → salva (modelo do 1º + kit + munição de alvo único).
      *  3 BUFFS      antes de cada janela: Slow, elemento principal, Dano +10 %, 2º elemento (invBuffsParaComprar), com reserva de ouro.
      *  4 CORTE      depois de cada janela: ranking do dia → posição, dano do 100º e margem (Log + tela); relê o 1º (modelo). */
@@ -20252,6 +20296,11 @@
         finally { INV.agindo = false; if (ABA === 'progresso') renderizar(); }
     }
     async function invComprarBuffs(m, h, prox, simOk) {
+        { // 2.85.0 — servidor 1.3.5: o pacote do dia no lugar dos avulsos
+            const o = ouroAtual();
+            const pac = invPacoteDecisao({ precos: h.precos, pacote: h.pacote, buffs: h.buffs, buffsPorJanela: h.buffsPorJanela, abertas: invJanelasAbertas(m, Date.now()), ouro: o > 0 ? o : null, reserva: INV_RESERVA_OURO });
+            if (pac) return invComprarPacote(m, h, prox, pac);
+        }
         const idx = String(prox != null ? prox : m.proximaIdx), chave = h.date + '|' + idx, jan = 'janela ' + (Number(idx) + 1);
         const comprados = () => ((INV.hoje && INV.hoje.buffsPorJanela && INV.hoje.buffsPorJanela[idx]) || []);
         const nomes = (lst) => lst.map(id => ((h.buffs || []).find(b => b.id === id) || { nome: id }).nome).join(', ');
@@ -20276,13 +20325,37 @@
         log(`invasão (top 100): ${jan} — comprei ${ok.length ? nomes(ok) + ' (' + pgInt(gasto) + ' de ouro)' : 'nada'}${falta.length ? ' · sem confirmação: ' + nomes(falta) : ''}`, falta.length ? 'erro' : 'ok');
         invPasso('buffs', jan + ': ' + (nomes(ja) || '—') + (falta.length ? ' · faltou ' + nomes(falta) : ''), falta.length ? 'erro' : 'ok');
     }
+    /* 2.85.0 — o pacote do dia: uma compra cobre todas as janelas abertas sem ele (o servidor cobra 200 mil por janela) */
+    async function invComprarPacote(m, h, prox, pac) {
+        const idx = String(prox != null ? prox : m.proximaIdx), chave = h.date + '|' + idx, jan = 'janela ' + (Number(idx) + 1);
+        if (!pac.comprar) {
+            const txt = pac.motivo === 'coberto' ? 'o pacote de 7 dias cobre hoje' : pac.motivo === 'ja' ? jan + ': pacote de buffs comprado'
+                : pac.motivo === 'reserva' ? `${jan}: sem compra — o pacote custa ${pgInt(pac.custo)} (${pac.janelas.length} janela${pac.janelas.length > 1 ? 's' : ''}) e o ouro ficaria abaixo de ${pgInt(INV_RESERVA_OURO)}`
+                : jan + ': ouro não lido — não compro';
+            invPasso('buffs', txt, pac.motivo === 'coberto' || pac.motivo === 'ja' ? 'ok' : 'erro'); return;
+        }
+        const tent = ler('inv_buff_tent', {}) || {};
+        for (const k of Object.keys(tent)) if (!k.startsWith(h.date + '|')) delete tent[k];
+        if ((tent[chave] || 0) >= 2) { invPasso('buffs', jan + ': o jogo não confirmou o pacote (2 tentativas) — não tento mais nesta janela', 'erro'); return; }
+        if (invEstadoJanelas(INV.meta, Date.now()) !== 'inscrito' || invProximaIdx(INV.meta, Date.now()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — compro na próxima passada', 'info'); return; }
+        tent[chave] = (tent[chave] || 0) + 1; guardar('inv_buff_tent', tent);
+        enviarWS({ type: 'invasion_buff_buy', data: { buffId: INV_PACOTE_ID, requestId: mkRid() } });
+        await dorme(900);
+        const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150);
+        const bpj = (INV.hoje && INV.hoje.buffsPorJanela) || {};
+        const ok = invPacoteTem(bpj[idx], (INV.hoje && INV.hoje.buffs) || h.buffs);
+        if (ok) { const t2 = ler('inv_buff_tent', {}) || {}; t2[chave] = 2; guardar('inv_buff_tent', t2); }
+        log(`invasão (top 100): ${ok ? `pacote de buffs comprado para ${pac.janelas.length} janela${pac.janelas.length > 1 ? 's' : ''} (${pgInt(pac.custo)} de ouro)` : 'pedi o pacote de buffs, mas o jogo não confirmou'}`, ok ? 'ok' : 'erro');
+        invPasso('buffs', ok ? `${jan}: pacote comprado (${pgInt(pac.custo)})` : jan + ': pacote sem confirmação — tento de novo no próximo minuto', ok ? 'ok' : 'erro');
+    }
     /* v2.72.0 — UM BOTÃO SÓ (dono, 30/11): TOP 100 ligado/desligado. Ligar pede 2 toques (gasta ouro com buffs); desligar, 1.
      * O resto da tela é só leitura: o que cada agente fez, a situação no ranking e o plano por personagem. */
     function pgTelaInvasao() {
         const d = INV.hoje, on = invLigado(), agora = Date.now();
-        const ajuda = `<details class="pg-aj" data-k="pg-inv-aj"><summary>? como funciona</summary><div>Só os ${INV_TOP} primeiros do dia ganham prêmio, e o que pontua é o dano NO BOSS. Ligado, o helper faz sozinho, a cada minuto: <b>1 inscrição</b> (grátis) quando abre; <b>2 preset</b> da party — o do <b>simulador</b> (2.83.0): para cada personagem, todas as barras de 1 a 4 magias que ele tem, em todas as ordens, nas casas que mais veem o boss, lançamento a lançamento como o jogo faz (a cada 2 s a 1ª magia pronta e ao alcance; o ataque da arma nos segundos ímpares; regras medidas em 24 replays, erro de 0,6 % no dano), com o dano desta conta calibrado pelo seu último replay; e munição de ALVO ÚNICO no Paladino; <b>3 buffs</b> antes de cada janela — Slow 25 %, Dano +10 % e o +25 % de cada elemento que a barra usa (o que ninguém usa não entra); ~135 mil de ouro por janela, nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}; <b>4 corte</b> — depois de cada janela lê o ranking e mostra a posição e quanto falta para o ${INV_TOP}º. Precisa da página do jogo aberta. Desligado, nada é enviado.</div></details>`;
+        const custoTxt = invCustoTxt(d && d.precos, pgInt); // 2.85.0
+        const ajuda = `<details class="pg-aj" data-k="pg-inv-aj"><summary>? como funciona</summary><div>Só os ${INV_TOP} primeiros do dia ganham prêmio, e o que pontua é o dano NO BOSS. Ligado, o helper faz sozinho, a cada minuto: <b>1 inscrição</b> quando abre (desde a 1.3.5, 21/12, o jogo cobra 500 de ouro por nível da conta); <b>2 preset</b> da party — o do <b>simulador</b> (2.83.0): para cada personagem, todas as barras de 1 a 4 magias que ele tem, em todas as ordens, nas casas que mais veem o boss, lançamento a lançamento como o jogo faz (a cada 2 s a 1ª magia pronta e ao alcance; o ataque da arma nos segundos ímpares; regras medidas em 24 replays, erro de 0,6 % no dano), com o dano desta conta calibrado pelo seu último replay; e munição de ALVO ÚNICO no Paladino; <b>3 buffs</b> antes da janela — desde a 1.3.5 é o pacote do dia (Slow, Dano +10 % e todos os elementos juntos), 200 mil por janela, uma compra só para as janelas que faltam; nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}${custoTxt ? ' (hoje: ' + custoTxt + ')' : ''}; <b>4 corte</b> — depois de cada janela lê o ranking e mostra a posição e quanto falta para o ${INV_TOP}º. Precisa da página do jogo aberta. Desligado, nada é enviado.</div></details>`;
         const conf = INV.conf > agora;
-        const bt = `<button type="button" class="tb-bt ${on ? '' : 'pri'}" id="pg-inv-top" style="flex:1">${on ? '■ TOP 100 LIGADO — tocar para desligar' : conf ? 'confirmar: ligar e comprar buffs (~135 mil/janela)?' : '▶ LIGAR TOP 100 AUTOMÁTICO'}</button>`;
+        const bt = `<button type="button" class="tb-bt ${on ? '' : 'pri'}" id="pg-inv-top" style="flex:1">${on ? '■ TOP 100 LIGADO — tocar para desligar' : conf ? 'confirmar: ligar e pagar ' + (custoTxt || 'buffs (~135 mil/janela)') + '?' : '▶ LIGAR TOP 100 AUTOMÁTICO'}</button>`;
         let h = `<div class="pg-form">${bt}</div>`;
         if (!d) { if (on || !INV.pedidoT) invPedirHoje(false); return h + `<div class="pg-cx pg-mut">Pedindo a invasão de hoje ao jogo…</div>` + ajuda; }
         const def = d.def || {}, boss = def.boss || {};
@@ -20341,7 +20414,7 @@
             if (invLigado()) { guardar('inv_top100', false); INV.conf = 0; log('invasão: TOP 100 desligado — nada mais é enviado', 'info'); renderizar(); return; }
             if (INV.conf > agora) {
                 INV.conf = 0; guardar('inv_top100', true); INV.agenteT = 0; INV.ultRuns = null; INV.ultProx = undefined;
-                log('invasão: TOP 100 LIGADO — inscrição, preset do simulador, buffs (~135 mil/janela, reserva ' + pgInt(INV_RESERVA_OURO) + ') e vigia do corte', 'ok');
+                log('invasão: TOP 100 LIGADO — inscrição, preset do simulador, buffs (' + (invCustoTxt(INV.hoje && INV.hoje.precos, pgInt) || '~135 mil/janela') + ', reserva ' + pgInt(INV_RESERVA_OURO) + ') e vigia do corte', 'ok');
                 invAgente().catch(e => falhou('invasão (top 100)', e));
                 renderizar(); return;
             }
@@ -24710,7 +24783,11 @@
         const clicar = (el) => { if (!el) return false; try { el.click(); return true; } catch { return false; } };
         switch (tela) {
         case 'loja': return clicar(tid('hud-store') || tid('premium-cta')); // hud-store = botão da Loja na barra de cima (bundle 27/11, docs/protocolo-treinador.md)
-        case 'ampulheta': return clicar(tid('ampulheta-placa'));
+        case 'ampulheta': { // 2.85.0 — jogo 1.3.5: a placa saiu da cena; as Ampulhetas ficam em MENU › Bônus (ampulhetas-open)
+            if (clicar(tid('ampulheta-placa')) || clicar(tid('ampulhetas-open'))) return true;
+            if (!clicar(tid('topmenu-menu'))) return false;
+            return clicar(await esperarQue(() => tid('ampulhetas-open'), 2000, 100));
+        }
         case 'selo': { // ao vivo 27/11: o Selo de cada caçada é o "+" selo-botao-<huntId> no cartão da caçada (lista de CAÇADAS/JOGAR)
             const id = acao && acao.huntId != null ? String(acao.huntId) : (ESTADO_WS.huntId != null ? String(ESTADO_WS.huntId) : null);
             if (!id) return false;
@@ -25011,7 +25088,13 @@
             return;
         }
         const md = document.querySelector('[data-testid="sobrevivencia-medalhao"]');
-        if (md) md.click();
+        if (md) { md.click(); return; }
+        /* 2.85.0 — jogo 1.3.5 (21/12): o medalhão saiu da cena; a Sobrevivência agora fica no ícone Minigames (minigames-icone →
+         * hz-mini-sobrevivencia → a mesma tela de entrada). Sem isto o ▶ JOGAR COM O ROBÔ não fazia nada (dono, 22/12). */
+        const mini = document.querySelector('[data-testid="hz-mini-sobrevivencia"]');
+        if (mini) { mini.click(); return; }
+        const ic = document.querySelector('[data-testid="minigames-icone"]');
+        if (ic) { ic.click(); setTimeout(() => { const m2 = document.querySelector('[data-testid="hz-mini-sobrevivencia"]'); if (m2) m2.click(); }, 700); }
     }
     const SV_COR = { cristal: '#3ddc6a', orbe: '#5aa9ff', caveira: '#f2f2f2', comida: '#ff9f43', gelo: '#9be7ff', bau: '#ffd23f' };
     function svDesenhar() {
@@ -25116,6 +25199,220 @@
     }
     setTimeout(svIniciar, 3000); // volta ligado se o dono deixou ligado
     /* @@ARENA-FIM */
+    /* @@PVP-PURO-INICIO — 2.85.0: PvP Ranqueado 4 contra 4 (jogo 1.3.5, 21/12/2026). Puro: testes/pvp.test.js roda este trecho no node.
+     * Lido no cliente (textos e esquema do socket, 22/12/2026):
+     *  - preset PvP (pvp_preset → pvp_presets) = formação (o Knight fica sempre na casa da frente; Paladin, Sorcerer e Druid em
+     *    [coluna, linha]), 4 teclas por vocação ({nome, gatilho} — o gatilho só existe na cura: "usa com vida até N %"), itens PINADOS
+     *    por vocação (o que o personagem veste NÃO entra sozinho na luta) e munição {arrow, bolt}. Até 10 presets; a Ranqueada usa o
+     *    marcado em lista.ranqueada. Com a conta na fila, o preset fica travado.
+     *  - personagens[].opcoes = magias e runas com os números DO PvP (não os da caçada): mana, recarga em vezes ("fica N vezes fora"),
+     *    dano/cura min–max e alvo (unico | area | area_do_alvo · proprio | amigo | area). Runa não gasta mana.
+     *  - na luta, cada personagem age na sua vez (a speed dá o intervalo) e faz UMA ação: golpe da arma, ataque, cura ou suporte.
+     * NÃO se sabe (até medir uma luta): o intervalo de cada vez, a regeneração de mana na luta, quantos inimigos a área pega e o golpe
+     * da arma. As constantes abaixo são estimativas e servem só para COMPARAR barras entre si — nada aqui é o dano real de uma luta. */
+    const PVP_VOCS = ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID'];
+    const PVP_VEZES = 60; // vezes numa luta: os suportes de time (Train/Enchant/Heal Party) duram 60 — estimativa
+    const PVP_SEG_VEZ = 2; // segundos por vez, para a regeneração de mana — estimativa
+    const PVP_ALVOS = { unico: 1, area: 2, area_do_alvo: 2 }; // 4 contra 4 numa caixa pequena: a área pega ~2 — estimativa
+    const PVP_GANHO_MIN = 3; // % — abaixo disso a barra do dono fica como está
+    const pvpMedia = (o) => { const n = o && o.numeros; return n && Number.isFinite(Number(n.min)) && Number.isFinite(Number(n.max)) ? (Number(n.min) + Number(n.max)) / 2 : 0; };
+    const pvpEhAtaque = (o) => !!(o && o.numeros && o.numeros.tipo === 'dano' && (o.grupo === 'ataque' || o.grupo === 'runa'));
+    const pvpPorLanc = (o, cfg) => pvpMedia(o) * ((((cfg && cfg.alvos) || PVP_ALVOS)[o && o.numeros && o.numeros.alvo]) || 1);
+    const pvpOpcao = (pers, nome) => (pers && Array.isArray(pers.opcoes) && nome ? pers.opcoes.find(o => o && o.nome === nome) : null) || null;
+    /* a barra de ataque numa luta, vez a vez: em cada vez, a 1ª tecla de ataque pronta e com mana; sem nenhuma, golpe da arma (fora
+     * da conta). Curas e suportes ocupam a tecla mas não entram aqui. slots = opções (ou null) · ficha = { mana, regenVez } */
+    function pvpDanoBarra(slots, ficha, cfg) {
+        cfg = cfg || {};
+        const vezes = cfg.vezes || PVP_VEZES, max = Math.max(0, Number(ficha && ficha.mana) || 0), reg = Math.max(0, Number(ficha && ficha.regenVez) || 0);
+        const s = (Array.isArray(slots) ? slots : []).map(o => pvpEhAtaque(o) ? o : null);
+        const falta = s.map(() => 0), usos = {}, porMagia = {};
+        let mana = max, total = 0, golpes = 0;
+        for (let v = 0; v < vezes; v++) {
+            let usou = -1;
+            for (let i = 0; i < s.length; i++) {
+                const o = s[i]; if (!o || falta[i] > 0) continue;
+                const custo = Number(o.mana) || 0; if (custo > mana) continue;
+                usou = i; mana -= custo;
+                const d = pvpPorLanc(o, cfg); total += d;
+                usos[o.nome] = (usos[o.nome] || 0) + 1; porMagia[o.nome] = (porMagia[o.nome] || 0) + d;
+                break;
+            }
+            if (usou < 0) golpes++;
+            for (let i = 0; i < s.length; i++) if (i !== usou && falta[i] > 0) falta[i]--;
+            if (usou >= 0) falta[usou] = Math.max(0, Number(s[usou].recarga) || 0);
+            mana = Math.min(max, mana + reg);
+        }
+        return { total: Math.round(total), usos, porMagia, golpes };
+    }
+    /* a barra sugerida: as curas e os suportes do dono ficam onde estão (com o gatilho dele); as teclas que sobram recebem a melhor
+     * combinação de ataques (todas as combinações; em cada uma, o de mais dano por lançamento primeiro). Ganho < 3 % = fica a do dono.
+     * atual = [{nome, gatilho}|null ×4] · devolve { slots, total, totalAtual, ganhoPct, igual, d, dAtual } */
+    function pvpSugerirBarra(pers, atual, ficha, cfg) {
+        const ops = (pers && Array.isArray(pers.opcoes) ? pers.opcoes : []).filter(o => pvpEhAtaque(o) && pvpMedia(o) > 0);
+        const at = [0, 1, 2, 3].map(i => (Array.isArray(atual) && atual[i]) || null);
+        const fica = at.map(t => { const o = t && pvpOpcao(pers, t.nome); return o && !pvpEhAtaque(o) ? t : null; });
+        const livres = fica.map((t, i) => t ? -1 : i).filter(i => i >= 0);
+        const ord = (l) => l.slice().sort((a, b) => pvpPorLanc(b, cfg) - pvpPorLanc(a, cfg) || (Number(b.recarga) || 0) - (Number(a.recarga) || 0) || String(a.nome).localeCompare(String(b.nome)));
+        const montar = (ataques) => { const r = fica.slice(), q = ord(ataques); livres.forEach((i, k) => { r[i] = q[k] ? { nome: q[k].nome } : null; }); return r; };
+        const comoOps = (barra) => barra.map(t => t ? pvpOpcao(pers, t.nome) : null);
+        const dAtual = pvpDanoBarra(comoOps(at), ficha, cfg);
+        const k = Math.min(livres.length, ops.length);
+        let melhor = null;
+        const comb = (ini, esc) => {
+            if (esc.length === k) { const b = montar(esc), d = pvpDanoBarra(comoOps(b), ficha, cfg); if (!melhor || d.total > melhor.d.total) melhor = { b, d }; return; }
+            for (let i = ini; i <= ops.length - (k - esc.length); i++) { esc.push(ops[i]); comb(i + 1, esc); esc.pop(); }
+        };
+        if (k > 0) comb(0, []);
+        const fica0 = { slots: at, total: dAtual.total, totalAtual: dAtual.total, ganhoPct: 0, igual: true, d: dAtual, dAtual };
+        if (!melhor) return fica0;
+        const igual = JSON.stringify(melhor.b.map(t => t && t.nome)) === JSON.stringify(at.map(t => t && t.nome));
+        const ganho = dAtual.total > 0 ? (melhor.d.total / dAtual.total - 1) * 100 : (melhor.d.total > 0 ? 100 : 0);
+        if (igual || ganho < PVP_GANHO_MIN) return fica0;
+        return { slots: melhor.b, total: melhor.d.total, totalAtual: dAtual.total, ganhoPct: Math.round(ganho), igual: false, d: melhor.d, dAtual };
+    }
+    /* o que está errado no preset que a Ranqueada usa: itens pinados, munição do Paladino, tecla vazia, magia que sumiu, nenhuma cura */
+    function pvpChecar(preset, personagens) {
+        if (!preset) return [{ nivel: 'erro', voc: null, chave: 'preset', txt: 'o preset da Ranqueada ainda não foi lido' }];
+        const r = [], itens = preset.itens || {};
+        for (const v of PVP_VOCS) {
+            const iv = itens[v] || {}, n = Object.keys(iv).filter(k => iv[k]).length;
+            if (!n) r.push({ nivel: 'erro', voc: v, chave: 'itens', txt: 'nenhum item pinado — entra na luta sem equipamento' });
+            const sl = (preset.slots && preset.slots[v]) || [], p = (personagens || []).find(x => x && x.vocacao === v) || null;
+            const vazias = [0, 1, 2, 3].filter(i => !sl[i]).length;
+            if (vazias) r.push({ nivel: 'aviso', voc: v, chave: 'teclas', txt: vazias + (vazias === 1 ? ' tecla vazia' : ' teclas vazias') });
+            if (p) for (const t of sl) if (t && !pvpOpcao(p, t.nome)) r.push({ nivel: 'aviso', voc: v, chave: 'teclas', txt: t.nome + ' não está entre as magias que ele pode usar' });
+            if (p && !sl.some(t => t && (pvpOpcao(p, t.nome) || {}).grupo === 'cura')) r.push({ nivel: 'aviso', voc: v, chave: 'cura', txt: 'nenhuma cura na barra' });
+        }
+        const mun = preset.municao || {};
+        if (!mun.arrow && !mun.bolt) r.push({ nivel: 'erro', voc: 'PALADIN', chave: 'municao', txt: 'sem munição escolhida' });
+        return r;
+    }
+    /* a munição de mais ataque de cada tipo (alvo único e área), entre as que o jogo oferece ao Paladino */
+    function pvpMelhorMunicao(m) {
+        const best = (l, area) => (Array.isArray(l) ? l : []).filter(x => x && x.nome && !!x.area === area).sort((a, b) => (Number(b.ataque) || 0) - (Number(a.ataque) || 0))[0] || null;
+        return { arrow: best(m && m.arrow, false), bolt: best(m && m.bolt, false), arrowArea: best(m && m.arrow, true), boltArea: best(m && m.bolt, true) };
+    }
+    /* a porta da Ranqueada em texto (ranqueada_porta: fase aberta | fechada | sem_temporada | …) */
+    function pvpPortaTxt(p, agora, hora) {
+        const h = hora || (ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+        if (!p || !p.fase) return 'situação da Ranqueada ainda não lida';
+        const falta = (ms) => { const s = Math.max(0, Math.round((ms - agora) / 60000)); const d = Math.floor(s / 1440), hh = Math.floor((s % 1440) / 60), mm = s % 60; return (d ? d + 'd ' : '') + (d || hh ? hh + 'h ' : '') + mm + 'min'; };
+        const temp = p.temporada && p.temporada.numero ? ` · temporada ${p.temporada.numero}` + (p.temporada.fimMs ? ` (acaba em ${falta(p.temporada.fimMs)})` : '') : '';
+        const hor = p.horario && Number.isFinite(p.horario.abre) && Number.isFinite(p.horario.fecha) ? ` · fila das ${String(Math.floor(p.horario.abre / 60)).padStart(2, '0')}:${String(p.horario.abre % 60).padStart(2, '0')} às ${String(Math.floor(p.horario.fecha / 60)).padStart(2, '0')}:${String(p.horario.fecha % 60).padStart(2, '0')}` : '';
+        if (p.fase === 'aberta') return `ABERTA até ${p.fechaEm ? h(p.fechaEm) : '?'}${temp}`;
+        if (p.fase === 'fechada') return `fechada · abre ${p.abreEm ? 'em ' + falta(p.abreEm) + ' (' + h(p.abreEm) + ')' : '—'}${hor}${temp}`;
+        if (p.fase === 'sem_temporada') return 'sem temporada agora';
+        return p.fase + temp;
+    }
+    /* @@PVP-PURO-FIM */
+    /* ---- 2.85.0 — aba ⚔ PvP: lê o preset da Ranqueada, a porta e a fila (consultas, ao abrir a aba). Muda o preset só por botão, com
+     * 2 toques, e nunca com a conta na fila (o jogo trava). Não entra na fila nem luta: isso é do dono, na tela do jogo. */
+    const PVP = { lista: null, pers: null, porta: null, fila: null, conta: null, t: 0, pedidoT: 0, pend: null, resp: null, conf: null, confT: 0, ocupado: false, msg: null, memo: null };
+    const PVP_ROT = { KNIGHT: 'Cavaleiro', PALADIN: 'Paladino', SORCERER: 'Feiticeiro', DRUID: 'Druida' };
+    let _pvpPedido = Math.floor(Math.random() * 1e6);
+    const pvpRid = () => (_pvpPedido = (_pvpPedido + 1) % 2000000000);
+    function pvpObservar(o) {
+        if (!o || typeof o.type !== 'string') return;
+        const d = o.data && typeof o.data === 'object' ? o.data : null; if (!d) return;
+        if (o.type === 'pvp_presets') {
+            if (d.ok && d.lista) { PVP.lista = clonar(d.lista); if (Array.isArray(d.personagens)) PVP.pers = clonar(d.personagens); PVP.t = Date.now(); PVP.memo = null; }
+            if (PVP.pend != null && (d.pedido === PVP.pend || d.pedido == null)) PVP.resp = { ok: !!d.ok, pedido: d.pedido };
+        } else if (o.type === 'ranqueada_porta') PVP.porta = clonar(d);
+        else if (o.type === 'ranqueada_fila') PVP.fila = clonar(d);
+        else if (o.type === 'ranqueada_janela') { if (d.ok && d.conta) PVP.conta = clonar(d.conta); }
+        else return;
+        if (ABA === 'pvp') renderizar();
+    }
+    function pvpLer(forcar) {
+        if (!socketAberto() || (!forcar && Date.now() - PVP.pedidoT < 60000)) return;
+        PVP.pedidoT = Date.now();
+        try { enviarWS({ type: 'pvp_preset', data: { pedido: pvpRid(), op: 'ver' } }); enviarWS({ type: 'ranqueada_abrir', data: { pedido: pvpRid() } }); }
+        catch (e) { falhou('PvP (ler)', e); }
+    }
+    async function pvpOp(op, extra) {
+        const pedido = pvpRid(); PVP.pend = pedido; PVP.resp = null;
+        enviarWS({ type: 'pvp_preset', data: Object.assign({ pedido, op }, extra || {}) });
+        await esperarQue(() => PVP.resp && PVP.resp.pedido === pedido, 5000, 100);
+        const r = PVP.resp; PVP.pend = null;
+        return !!(r && r.pedido === pedido && r.ok);
+    }
+    const pvpPreset = () => { const L = PVP.lista; if (!L || !Array.isArray(L.presets) || !L.presets.length) return null; return L.presets.find(p => p && p.id === L.ranqueada) || L.presets[0]; };
+    const pvpNaFila = () => !!(PVP.fila && PVP.fila.estado && PVP.fila.estado !== 'fora');
+    function pvpFicha(v) { const m = manaDoPersonagem(v); return { mana: m.manaMax, regenVez: (m.regen || 0) * PVP_SEG_VEZ }; }
+    function pvpSugestoes(preset) {
+        const chave = JSON.stringify([PVP.t, preset && preset.id, preset && preset.slots, PVP_VOCS.map(v => pvpFicha(v))]);
+        if (PVP.memo && PVP.memo.chave === chave) return PVP.memo.r;
+        const r = {};
+        for (const v of PVP_VOCS) {
+            const p = (PVP.pers || []).find(x => x && x.vocacao === v); if (!p) continue;
+            r[v] = pvpSugerirBarra(p, (preset && preset.slots && preset.slots[v]) || [], pvpFicha(v));
+        }
+        PVP.memo = { chave, r }; return r;
+    }
+    function telaPvp() {
+        pvpLer(false);
+        const agora = Date.now(), preset = pvpPreset(), naFila = pvpNaFila(), conf = PVP.confT > agora ? PVP.conf : null;
+        const c = PVP.conta;
+        let h = `<div id="tb-pvp"><div class="tb-cx"><b>Ranqueada</b> <span class="tb-mut">${escHtml(pvpPortaTxt(PVP.porta, agora))}</span>` +
+            (c ? `<div>MMR <b>${numBR(c.mmr)}</b> · ${numBR(c.vitorias)} vitória(s) · ${numBR(c.derrotas)} derrota(s)${c.posicao ? ' · ' + c.posicao + 'º' : ''}</div>` : '') +
+            `<div class="${naFila ? 'tb-av' : 'tb-mut'}">${naFila ? '⏳ na fila (' + escHtml(PVP.fila.estado) + ') — o preset fica travado até sair' : 'fora da fila'}</div></div>`;
+        if (PVP.msg) h += `<div class="${PVP.msg.tipo === 'erro' ? 'tb-ruim' : 'tb-ok'}">${escHtml(PVP.msg.txt)}</div>`;
+        if (!preset) return h + `<div class="tb-mut">${socketAberto() ? 'lendo o preset PvP…' : 'socket do jogo fechado — dê F5 com o helper instalado'}</div>` + pvpAjuda() + `</div>`;
+        const ck = pvpChecar(preset, PVP.pers), dis = (naFila || PVP.ocupado) ? 'disabled' : '';
+        h += `<div class="tb-cx"><b>Preset da Ranqueada:</b> ${escHtml(preset.nome || (preset.padrao ? 'Padrão' : preset.id))}` +
+            (ck.length ? ck.map(i => `<div class="${i.nivel === 'erro' ? 'tb-ruim' : 'tb-av'}">${i.nivel === 'erro' ? '✗' : '!'} ${i.voc ? PVP_ROT[i.voc] + ': ' : ''}${escHtml(i.txt)}</div>`).join('') : '<div class="tb-ok">✓ itens, munição e teclas preenchidos</div>') + `</div>`;
+        const semItem = PVP_VOCS.filter(v => !Object.keys((preset.itens || {})[v] || {}).length);
+        h += `<button type="button" class="tb-bt tb-larga ${semItem.length ? 'pri' : ''}" id="tb-pvp-itens" ${dis} title="manda 'Importar equipados' do jogo para os 4: o que cada um veste agora fica pinado neste preset (troca os pinos que houver)">${conf === 'itens' ? 'confirmar: pinar nos 4 o que cada um veste agora?' : '⛨ PINAR O QUE CADA UM VESTE (4 vocações)'}</button>`;
+        const pal = (PVP.pers || []).find(x => x && x.vocacao === 'PALADIN'), mm = pvpMelhorMunicao(pal && pal.municoes), mun = preset.municao || {};
+        if (mm.arrow || mm.bolt) {
+            const quer = { arrow: mm.arrow && mm.arrow.nome, bolt: mm.bolt && mm.bolt.nome }, igual = quer.arrow === mun.arrow && quer.bolt === mun.bolt;
+            h += `<div class="tb-mut" style="margin-top:4px">Munição do Paladino: ${escHtml(mun.arrow || '—')} / ${escHtml(mun.bolt || '—')}. Mais forte de alvo único: ${escHtml(quer.arrow || '—')} (${mm.arrow ? mm.arrow.ataque : '—'}) e ${escHtml(quer.bolt || '—')} (${mm.bolt ? mm.bolt.ataque : '—'})${mm.arrowArea ? `; de área: ${escHtml(mm.arrowArea.nome)} (${mm.arrowArea.ataque})` : ''}.</div>`;
+            if (!igual) h += `<button type="button" class="tb-bt tb-larga" id="tb-pvp-mun" ${dis}>${conf === 'mun' ? 'confirmar: pôr ' + escHtml([quer.arrow, quer.bolt].filter(Boolean).join(' e ')) + '?' : '➶ PÔR A MUNIÇÃO MAIS FORTE'}</button>`;
+        }
+        const sug = pvpSugestoes(preset), muda = PVP_VOCS.filter(v => sug[v] && !sug[v].igual);
+        h += `<h4 style="margin:8px 0 2px">Barra de cada um <span class="tb-mut">(dano estimado em ${PVP_VEZES} vezes — só para comparar)</span></h4>`;
+        for (const v of PVP_VOCS) {
+            const s = sug[v], sl = (preset.slots && preset.slots[v]) || [];
+            const txt = (l) => [0, 1, 2, 3].map(i => l[i] ? escHtml(l[i].nome) + (l[i].gatilho ? ' ≤' + l[i].gatilho + '%' : '') : '<span class="tb-mut">vazio</span>').join(' · ');
+            h += `<div class="tb-cx"><b>${PVP_ROT[v]}</b> <span class="tb-mut">${s ? numBR(s.totalAtual) : '—'}</span><div>${txt(sl)}</div>` +
+                (s && !s.igual ? `<div class="tb-ok">→ ${txt(s.slots)} <b>+${s.ganhoPct}%</b> (${numBR(s.total)})</div>` : '') + `</div>`;
+        }
+        if (muda.length) h += `<button type="button" class="tb-bt tb-larga" id="tb-pvp-barra" ${dis} title="troca só as teclas de ATAQUE; curas e suportes ficam como estão">${conf === 'barra' ? 'confirmar: trocar os ataques de ' + muda.map(v => PVP_ROT[v]).join(', ') + '?' : '✦ APLICAR OS ATAQUES SUGERIDOS (' + muda.length + ')'}</button>`;
+        h += `<div class="tb-mut" style="margin-top:4px">Formação: o Cavaleiro fica sempre na frente${preset.formacao ? ' · ' + ['PALADIN', 'SORCERER', 'DRUID'].map(v => PVP_ROT[v] + ' ' + JSON.stringify((preset.formacao || {})[v] || '—')).join(' · ') : ''} (mude arrastando na tela de presets do jogo).</div>`;
+        return h + pvpAjuda() + `</div>`;
+    }
+    function pvpAjuda() {
+        return aj('pvp-ajuda', `A Ranqueada (jogo 1.3.5) é 4 contra 4 ao vivo, com MMR e divisões (Madeira → Mestre); todos começam com 1.000 e o prêmio da divisão chega no Resgatar quando a temporada acaba. A luta usa o <b>preset PvP</b>, separado do da caçada: 4 teclas por personagem, a formação e os <b>itens pinados</b> — o que o personagem veste NÃO entra sozinho; sem pino ele luta sem equipamento. Os números das magias no PvP são outros (o servidor manda dano, mana e recarga em "vezes"). A sugestão de ataques mantém suas curas e suportes e testa todas as combinações de ataques, vez a vez, com a sua mana (uma vez a cada ${PVP_SEG_VEZ} s e a área pegando ~${PVP_ALVOS.area} inimigos — estimativas até medirmos uma luta). O helper só lê a fila e o preset; os botões mudam o preset (2 toques, nunca com a conta na fila). Entrar na fila e lutar é com você, na tela do jogo.`);
+    }
+    async function pvpExecutar(tipo) {
+        const preset = pvpPreset(); if (!preset || pvpNaFila() || PVP.ocupado) return;
+        PVP.ocupado = true; PVP.msg = null; renderizar();
+        const feitas = [], falhas = [];
+        try {
+            if (tipo === 'itens') {
+                for (const v of PVP_VOCS) { (await pvpOp('importar', { id: preset.id, vocacao: v }) ? feitas : falhas).push(PVP_ROT[v]); await dorme(300); }
+            } else if (tipo === 'mun') {
+                const pal = (PVP.pers || []).find(x => x && x.vocacao === 'PALADIN'), mm = pvpMelhorMunicao(pal && pal.municoes);
+                for (const t of ['arrow', 'bolt']) if (mm[t] && (preset.municao || {})[t] !== mm[t].nome) { (await pvpOp('municao', { id: preset.id, tipo: t, nome: mm[t].nome }) ? feitas : falhas).push(mm[t].nome); await dorme(300); }
+            } else if (tipo === 'barra') {
+                const sug = pvpSugestoes(preset);
+                for (const v of PVP_VOCS) {
+                    const s = sug[v]; if (!s || s.igual) continue;
+                    const slots = s.slots.map(t => t ? (t.gatilho ? { nome: t.nome, gatilho: t.gatilho } : { nome: t.nome }) : null);
+                    (await pvpOp('magias', { id: preset.id, vocacao: v, slots }) ? feitas : falhas).push(PVP_ROT[v]); await dorme(300);
+                }
+            }
+        } catch (e) { falhou('PvP (' + tipo + ')', e); falhas.push(e.message); }
+        finally { PVP.ocupado = false; }
+        const nome = { itens: 'itens pinados', mun: 'munição', barra: 'ataques' }[tipo];
+        PVP.msg = { tipo: falhas.length ? 'erro' : 'ok', txt: `${nome}: ${feitas.length ? 'feito em ' + feitas.join(', ') : 'nada feito'}${falhas.length ? ' · o jogo não confirmou: ' + falhas.join(', ') : ''}` };
+        log('PvP: ' + PVP.msg.txt, PVP.msg.tipo);
+        pvpLer(true); renderizar();
+    }
+    function ligarPvp() {
+        const dois = (id, tipo) => { const b = $('#' + id); if (!b) return; b.onclick = () => { if (PVP.conf === tipo && PVP.confT > Date.now()) { PVP.conf = null; pvpExecutar(tipo); } else { PVP.conf = tipo; PVP.confT = Date.now() + 6000; renderizar(); setTimeout(renderizar, 6100); } }; };
+        dois('tb-pvp-itens', 'itens'); dois('tb-pvp-mun', 'mun'); dois('tb-pvp-barra', 'barra');
+    }
     /* @@SOBREVIVER-INICIO — aba SOBREVIVER 🛡 (2.34.0): para um mapa de nível 150+ ou um boss/Elite forte, o que vestir (corpo, mochila,
      * depósito) com a defesa pesando 3×, os consumíveis da luta, o que comprar no Mercado e o plano (Protector, prey de defesa,
      * poções, lure). Só lê; EQUIPAR, CONSUMÍVEIS e COMPRAR são botões de 2 toques, só na cidade. */
@@ -25744,7 +26041,7 @@
         const mesmaAba = _abaPintada === ABA;
         const html = ABA === 'estado' ? telaEstado() : ABA === 'autohunt' ? telaAutoHunt() : ABA === 'scan' ? telaScan()
             : ABA === 'magia' ? telaMagia() : ABA === 'treinador' ? telaTreinador() : ABA === 'equip' ? telaEquip()
-            : ABA === 'progresso' ? telaProgresso() : ABA === 'mercado' ? telaMercado() : ABA === 'melhorias' ? telaMelhorias() : ABA === 'radar' ? telaRadar() : ABA === 'forja' ? telaForja() : ABA === 'sobreviver' ? telaSobreviver() : ABA === 'arena' ? telaArena() : `<div id="tb-log"></div>`;
+            : ABA === 'progresso' ? telaProgresso() : ABA === 'mercado' ? telaMercado() : ABA === 'melhorias' ? telaMelhorias() : ABA === 'radar' ? telaRadar() : ABA === 'forja' ? telaForja() : ABA === 'sobreviver' ? telaSobreviver() : ABA === 'arena' ? telaArena() : ABA === 'pvp' ? telaPvp() : `<div id="tb-log"></div>`;
         if (mesmaAba && html === _htmlPintado) { if (ABA === 'log') pintarLog(); return; }
         if (mesmaAba) { const f = campoEmUso(c); if (f) { adiarRepinte(f); return; } }
         /* v2.3.0 — trocar o innerHTML zera a rolagem: marcar um mapa no Scan
@@ -25769,6 +26066,7 @@
         if (ABA === 'forja') ligarForja(); // v2.25.0
         if (ABA === 'sobreviver') ligarSobreviver(); // v2.34.0
         if (ABA === 'arena') ligarArena(); // v2.57.0
+        if (ABA === 'pvp') ligarPvp(); // 2.85.0
         if (ABA === 'melhorias') ligarMelhorias(); // v2.18.0
         if (ABA === 'scan') ligarScan(); // v2.11 — handlers do Scan ao lado da tela
         if (ABA === 'autohunt') ligarAutoHunt(); // v2.11 — handlers do Auto Hunt ao lado da tela

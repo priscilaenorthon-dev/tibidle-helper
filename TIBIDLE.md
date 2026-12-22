@@ -8568,3 +8568,38 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
     replay. `inv_k` subiu 8–10 % por vocação.
   - Dia: 118º de 1.110 com 582.544; corte do 100º em 688.467.
 - Teste: `testes/invasao.test.js` (sem nível, não monta; com o nível da tela ou do frame, monta).
+
+## 2.85.0 (22/12) — jogo 1.3.5: aba ⚔ PvP, Invasão paga, atalhos e Sobrevivência
+- Jogo 1.3.5 (21/12, assets v327). O socket foi de 659 para 803 tipos de mensagem e nenhum sumiu. Das 93 que o helper usa, só
+  as da Invasão mudaram. Os seletores da tela de caçada continuam todos; sumiram `ampulheta-placa` e o medalhão da Sobrevivência
+  na cena. O menu do topo ganhou a coluna Bônus (prey, imbuements, bênçãos, ampulhetas).
+- **Sobrevivência**: "Robô ligado" não fazia nada porque a entrada saiu da cena. `svRecomecar` agora tenta o medalhão, depois
+  `hz-mini-sobrevivencia`, e por fim abre `minigames-icone` e clica em `hz-mini-sobrevivencia`. Testado ao vivo em 22/12: o robô
+  entrou na partida sozinho depois do F5.
+- **Atalhos**: nada foi apagado pela atualização. O Preset 1 é o setup do Discord "Shadow Nexus — sem Magic Shield (Palawar)" que
+  o helper aplicou em 20/12; só a Ultimate Health Potion ≤40 do Cavaleiro não ficou gravada no servidor. Quem parecia "perder
+  atalhos" era o helper: `configAtiva` lia os perfis antigos (barra de 30/11) antes do preset ativo. Agora lê primeiro o kit do
+  preset ativo (`kitAtivoDaConta`). O Boss e o resto que usam `configAtiva` passam a ver a barra real.
+- **Ampulheta** (treinador): `trAbrirTela('ampulheta')` tenta `ampulheta-placa`, depois `ampulhetas-open` e, se preciso, abre o
+  `topmenu-menu`.
+- **Invasão 1.3.5**: a inscrição custa 500 × nível (164 mil na ShamanBr) e os buffs avulsos viraram o pacote `pacote_dia`, de
+  200 mil por janela aberta. Em 21/12, só a janela das 14:00 teve buff: 81,7 mil de dano no boss, contra 42 mil nas outras duas.
+  O dia fechou em 149º de 995.
+  - `invPedirHoje` manda `invasion_today {v:2}`.
+  - Funções puras novas: `invPacoteTem`, `invJanelasAbertas`, `invPacoteDecisao` (null em servidor antigo; não compra com o pacote
+    de 7 dias ativo, abaixo da reserva ou sem ouro lido) e `invCustoTxt`.
+  - `invComprarBuffs` passa para `invComprarPacote` quando o servidor manda o preço do pacote. Os textos do TOP 100 mostram o
+    custo novo (≈764 mil por dia com 3 janelas).
+- **Aba ⚔ PvP** (nova, 15º ícone, antes do Radar). Seção pura `@@PVP-PURO`: `pvpDanoBarra` simula a barra vez a vez (recarga em
+  vezes, mana e regeneração da ficha); `pvpSugerirBarra` mantém curas e suportes do dono e testa todas as combinações de
+  ataques, e só sugere com ganho ≥ 3 %; também `pvpChecar`, `pvpMelhorMunicao` e `pvpPortaTxt`.
+  - A tela lê o preset da Ranqueada, a porta, a fila e o MMR (consultas ao abrir, no máximo a cada 60 s).
+  - Três botões de 2 toques, travados com a conta na fila: PINAR O QUE CADA UM VESTE (`op:'importar'` × 4), PÔR A MUNIÇÃO MAIS
+    FORTE (`op:'municao'`) e APLICAR OS ATAQUES SUGERIDOS (`op:'magias'`).
+  - O helper não entra na fila nem luta.
+  - Constantes estimadas até medir uma luta: 60 vezes, 2 s por vez, área pega ~2 inimigos.
+  - Ao vivo em 22/12 (ShamanBr): o preset padrão estava sem itens e sem munição. Pinar e munição foram testados (crystalline
+    arrow e spectral bolt); os ataques sugeridos ficaram para o dono decidir.
+- Testes: `testes/pvp.test.js` (novo), `testes/invasao.test.js` (pacote e custo), `testes/casca.test.js` (15 ícones cabem em
+  1366×768).
+

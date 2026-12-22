@@ -105,13 +105,13 @@ t('faixa de retorno: aviso da aba, linha do Log depois do clique, 10 s, outra ab
     assert.strictEqual(C.escolherAviso(null, clique, { t: 2000 + 61000, msg: 'muito depois' }, 'estado', 2000 + 62000), null);
     assert.strictEqual(C.escolherAviso({ t: 2600, msg: 'avisar', tipo: 'ok' }, clique, linha, 'estado', 3000).msg, 'avisar', 'o mais novo vence');
 });
-t('2.57.0: trilho com 14 ícones (Radar, Melhorias, Forja, Aguentar, Sobrevivência; o Evento temporário saiu na 2.42.0) cabe inteiro em 1366×768 e no celular rola na horizontal', () => {
+t('2.85.0: trilho com 15 ícones (Radar, Melhorias, Forja, Aguentar, Sobrevivência, PvP; o Evento temporário saiu na 2.42.0) cabe inteiro em 1366×768 e no celular rola na horizontal', () => {
     const icones = (src.match(/const ICONES = \[(.*)\];/) || [])[1] || '';
     const nIco = (icones.match(/\['\w+', '/g) || []).length;
-    assert.strictEqual(nIco, 14, 'ICONES: ' + nIco); // 2.42.0: a aba Evento (Halloween 2026) saiu; 2.57.0: entrou a Sobrevivência
+    assert.strictEqual(nIco, 15, 'ICONES: ' + nIco); // 2.42.0: a aba Evento (Halloween 2026) saiu; 2.57.0: entrou a Sobrevivência; 2.85.0: o PvP
     /* TH = 312 px com 9 ícones (34 px + 1 de vão cada); com 13+ ícones o trilho fica denso (2.34.0: 31 px cada): 13 × 32 = 416 + 59 de folga */
     assert(/#tb-trilho\.tb-denso \.tb-ico\{height:31px\}/.test(src), 'trilho denso (31 px) com 13+ ícones');
-    const TH10 = TH - 9 * 4 + 5 * 31; // 14 ícones densos de 30 px (+1 de vão)
+    const TH10 = TH - 9 * 35 + 15 * 31; // 15 ícones densos de 30 px (+1 de vão)
     assert(/#tb-trilho\.tb-denso2 \.tb-ico\{height:30px\}/.test(src), 'trilho denso2 (30 px) com 14 ícones');
     const { J } = jogo(1366, 768);
     const p = C.lugarDoTrilho(1366, 768, TW, TH10, PADRAO, null, J);
