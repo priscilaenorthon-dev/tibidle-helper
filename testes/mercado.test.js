@@ -56,6 +56,10 @@ t('2.35.4 cadeado: sem a lista de protegidos do jogo (protLido false) nada fica 
     assert(!linha(r, 'i:e9'), 'protegida virou linha mesmo liberada pelo Equip');
     assert(/protegido/.test((r.fora.find(f => f.iid === 'e9') || {}).motivo));
 });
+t('cópia presa num preset da Invasão não vira linha, nem liberada pelo Equip', () => {
+    const r = P.mkMontar(base({ bagInst: [{ iid: 'e9', name: 'elvish bow', forja: { raridade: 1 } }], bag: { 'elvish bow': 1 }, protLido: true, pinadas: ['e9'], equip: { usadas: [], reservas: [], sobras: ['e9'] }, liberadas: ['e9'] }));
+    assert(!linha(r, 'i:e9') && /Invasão/.test((r.fora.find(f => f.iid === 'e9') || {}).motivo));
+});
 t('taxa = max(1, floor(preço × qtd × 5 %)) — igual ao cliente', () => {
     assert.strictEqual(P.mkTaxa(100, 1, 0.05), 5);
     assert.strictEqual(P.mkTaxa(10, 1, 0.05), 1, 'mínimo de 1');
