@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVSIM-PURO-INICIO'), fim = src.indexOf('/* @@INVSIM-PURO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVSIM-PURO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimBarras, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, invsimAreaDoJogo, invsimOffsets, invsimDir, invsimMelhorAsync, INVSIM_ALCANCE };')();
+const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimBarras, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, invsimAreaDoJogo, invsimOffsets, invsimDir, invsimMelhorAsync, invsimMsBase, invsimCavPerto, invsimGanhoNaJanela, INVSIM_ALCANCE };')();
 const FX = require('./fixtures/invasao-replays-18-12.json');
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
@@ -13,6 +13,26 @@ const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e
 t('a fixture: o caminho de 61 casas e o boss a 1,887 s por casa com o Slow', () => {
     assert.strictEqual(FX.path.length, 61); assert.strictEqual(FX.msSlow, 1887); assert(FX.casos.length >= 8);
     assert.deepStrictEqual([...new Set(FX.casos.map(c => c.vocation))].sort(), ['DRUID', 'KNIGHT', 'PALADIN', 'SORCERER']);
+});
+t('2.87.2 — velocidade por boss: Arachir 469 ms/casa (625 com o Slow, replay de 24/12); nome desconhecido = null', () => {
+    assert.strictEqual(Math.round(M.invsimMsBase('Arachir the Ancient One') / 0.75), 625);
+    assert.strictEqual(Math.round(M.invsimMsBase('Zushuka') / 0.75), 1819);
+    assert.strictEqual(M.invsimMsBase('Thraw'), 574); assert.strictEqual(M.invsimMsBase('necropharus'), 656);
+    assert.strictEqual(M.invsimMsBase('Boss Novo'), null); assert.strictEqual(M.invsimMsBase(''), null);
+});
+t('2.87.2 — invsimCavPerto: casa ao alcance do Paladino, livre, a de mais dano; null se a atual já serve', () => {
+    const cam = []; for (let i = 0; i < 12; i++) cam.push({ x: i, y: 0 });
+    const o = { path: cam, ms: 2000, casas: [{ x: 1, y: 1 }, { x: 8, y: 1 }, { x: 9, y: 3 }, { x: 10, y: 1 }], ocupadas: ['10,1'], alvo: { x: 10, y: 1 }, lim: 19, kit: [{ nome: 'g', cd: 2000, alcance: 1, dano: 10 }], ataque: null, atual: { x: 1, y: 1 } };
+    const r = M.invsimCavPerto(o); assert.deepStrictEqual(r.pos, { x: 8, y: 1 }); assert(r.dano > 0);
+    assert.strictEqual(M.invsimCavPerto(Object.assign({}, o, { atual: { x: 8, y: 1 } })), null);
+    assert.strictEqual(M.invsimCavPerto(Object.assign({}, o, { casas: [{ x: 1, y: 1 }] })), null);
+});
+t('2.87.2 — invsimGanhoNaJanela: o preset regravado depois da janela não conta o equipamento duas vezes', () => {
+    const a = { PALADIN: 5 }, b = { PALADIN: 9 };
+    assert.strictEqual(M.invsimGanhoNaJanela({ t: 200, v: b, ant: [{ t: 50, v: a }] }, 100), a);
+    assert.strictEqual(M.invsimGanhoNaJanela({ t: 50, v: a }, 100), a);
+    assert.strictEqual(M.invsimGanhoNaJanela({ t: 200, v: b }, 100), b);
+    assert.deepStrictEqual(M.invsimGanhoNaJanela(null, 100), {});
 });
 t('lançamentos: o simulador repete, magia a magia, o que o jogo lançou no boss nos replays', () => {
     for (const c of FX.casos) {

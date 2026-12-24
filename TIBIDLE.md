@@ -8670,3 +8670,22 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
 - `invDiaPago` (datas do pacote; a leitura de ontem serve): dia pago = nem inscrição nem buff. Sem a invasão de hoje lida, espera.
   Depois do último dia volta ao normal. Não se sabe se o jogo cobraria duas vezes; não foi testado.
 - Teste: `testes/invasao.test.js`.
+
+
+## 2.87.2 (24/12) — Invasão: velocidade de cada boss, Cavaleiro perto do Paladino
+- **Resultado de 24/12, 14:00 (Arachir, ShamanBr nível 337): 79º, 61.048 pontos em 38 s de boss; o 100º tinha 54.482.** Besta com spectral bolt
+  confirmada no replay; crítico 11 em 114 golpes (23/12: 2). O motor do cliente refeito fora do helper previa 60.543 para o mesmo preset.
+- O simulador previa 164.531: usava 1.415 ms por casa em todo boss ainda não visto no dia. O Arachir anda a 469 (625 com o Slow). Agora há a
+  tabela `INVSIM_MS_BOSS` (4 bosses medidos em replay; Thraw, Edward Teach e Necropharus pelo tempo de travessia do tibidle-community ÷ 61).
+  O replay do dia continua mandando quando existe.
+- `invsimCavPerto`: entre casas quase iguais (≤ 1 % da party) o Cavaleiro fica no alcance do Train Party. No Arachir: Blood Rage +795 no
+  Cavaleiro e −588 no Paladino = +207 (0,3 %): fica o Train Party (regra do dono: só acima de 1 %).
+- `invApoioCav`: o +3 do Train Party soma depois do Sharpshooter (sem o × 1,4); o Blood Rage multiplica só a skill treinada.
+- `invNotaPeca`: a parte do nível no tiro do Paladino não cresce com o ataque da arma. Custo mostra "inscrição grátis" (jogo 1.3.7).
+  `invSalvarPreset` não grava duas vezes seguidas.
+- `invsimGanhoNaJanela`: regravar o preset depois da janela fazia o ganho do equipamento contar duas vezes (71,7 mil no lugar de ~62 mil).
+- Imbuement NÃO gasta na Invasão: `remainingMs` = 72000000 nas 5 aplicações, antes e depois da janela de 24/12.
+- Bestiário e Loyalty contam no dano da Invasão (replay de 23/12: real ÷ motor 1,002 com os dois; 1,042 sem).
+- Testes: `testes/invasao.test.js`, `testes/invsim.test.js`.
+- **INVASÃO NO MÁXIMO em qualquer conta** (dono, 24/12): conta sem Premium ou com até 5 milhões não lê o Mercado, só monta (`invMaxModo`); a tela
+  diz quanto os buffs custam por janela e por dia antes do 2º toque. Terça usa o Necropharus de verdade (656 ms/casa), não o Minotaur (1.500).

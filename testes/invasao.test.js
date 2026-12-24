@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invMaximo, INV_MAX_RESERVA, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invMaximo, invMaxModo, invMaxBuffsTxt, INV_MAX_RESERVA, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -174,6 +174,28 @@ t('2.87.0 — Train Party × Blood Rage: quase empate = Train Party (pedido do d
     const r = M.invApoioCav(b); assert.strictEqual(r.suporte, 'Train Party'); assert(Math.abs(r.dif) < 1950, 'dif ' + r.dif);
     assert.strictEqual(M.invApoioCav(Object.assign({}, b, { perto: false })).suporte, 'Blood Rage');
     assert.strictEqual(M.invApoioCav(Object.assign({}, b, { cav: 60000 })).suporte, 'Blood Rage');
+});
+t('2.87.2 — Train Party soma +3 sem o × 1,4 do Sharpshooter; Blood Rage × 1,35 só na skill treinada', () => {
+    const b = { cav: 12950, cavSoma: 0, palFis: 55300, melee: 74, meleeT: 66, dist: 114, total: 158000 }, r = M.invApoioCav(b);
+    assert.strictEqual(r.ganhaPal, Math.round(55300 * 0.92 * 3 / 114));
+    assert(Math.abs(r.perdeCav - 12950 * 0.95 * (1 - 77 / 97)) < 2, 'perdeCav ' + r.perdeCav);
+    assert(M.invApoioCav(Object.assign({}, b, { meleeT: undefined })).perdeCav > r.perdeCav, 'sem a treinada, a conta antiga');
+});
+t('2.87.2 — arma do Paladino: a parte do nível não cresce com o ataque (besta 83 × arco 75 ≈ +9,8 % no tiro, não +10,7 %)', () => {
+    const p = (a) => ({ nome: 'royal crossbow', slot: 'weapon', attrs: { attack: a }, forja: { refino: 0, atributos: [] } });
+    const c = { lvl: 336, dist: 111, fatia: { PALADIN: { golpe: 1, magiaFis: 0, mag: 0, elem: {} } } }, g = M.invNotaPeca(p(5), 'PALADIN', c);
+    assert(Math.abs(g - 9.8) < 0.15, 'ganho ' + g);
+});
+t('2.87.2 — invMaxModo: o botão serve em conta sem Premium e sem ouro (só monta); jogo ocupado ou sem socket = erro', () => {
+    const b = { socket: true, trava: null, premium: true, ouro: 9e6, reserva: 5e6 };
+    assert.strictEqual(M.invMaxModo(b).mercado, true);
+    for (const x of [{ premium: false }, { ouro: 5e6 }, { ouro: 0 }, { ouro: null }]) { const r = M.invMaxModo(Object.assign({}, b, x)); assert.strictEqual(r.mercado, false); assert(r.motivo && !r.erro); }
+    assert(M.invMaxModo(Object.assign({}, b, { socket: false })).erro); assert(M.invMaxModo(Object.assign({}, b, { trava: 'Scan' })).erro);
+    assert.deepStrictEqual(M.invMaxBuffsTxt({ pacotePorJanela: 200000 }, 300000), { janela: 200000, dia: 600000, minimo: 500000 });
+    assert.strictEqual(M.invMaxBuffsTxt(null, 1), null);
+});
+t('2.87.2 — jogo 1.3.7: inscrição grátis no texto do custo', () => {
+    assert.strictEqual(M.invCustoTxt({ inscricao: 0, inscricaoPaga: true, pacotePorJanela: 200000 }), 'inscrição grátis + pacote de buffs 200000 por janela');
 });
 t('2.87.0 — invMontarPreset: o pino do plano entra, o null tira o do helper e o do dono fica', () => {
     const at = { invasionId: 'x', membros: [{ vocation: 'PALADIN', equipamento: { weapon: { iid: 'velho', pinado: true }, ring: { iid: 'dono', pinado: true }, head: { iid: 'h', pinado: false } } }] };
