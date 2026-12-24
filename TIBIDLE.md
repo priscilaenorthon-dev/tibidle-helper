@@ -8793,4 +8793,6 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Caçada: peça imbuída ou presa em preset da Invasão nunca é vendida, desmanchada ou anunciada (`pecaPresa`); equipamento sai do painel de venda do jogo, que vende por nome,
   e é decidido cópia a cópia; fila no `mkPedir`; Equip segura a trava comum; F5 no meio do ciclo retoma; depois de 12 h ou mochila cheia o Auto Hunt ligado vende e volta.
 - Scan: a foto dos kits sobrevive ao F5 (DEVOLVER na aba) e a lure "como está" usa a salva do mapa. Nível não lido não vira nível 1.
+- Ao vivo (24/12, ShamanBr): `invasion_today {v:2, conjuntoId}` devolve `aberto` com peças, magias, suporte e munição daquele preset, mas a POSIÇÃO é sempre a da invasão de
+  hoje. Conferir a posição dos outros dias dava "sem confirmação" falso em 5 deles; agora ela só é conferida no próprio dia. Anel de plasma não gastou na janela das 18:00.
 - Testes: `invasao`, `invsim`, `arena`, `autohunt`, `mercado`, `presets`.

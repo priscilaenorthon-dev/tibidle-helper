@@ -534,6 +534,11 @@ const SALVAR = ['invSalvarPreset', 'invGuardarPinos', 'invPresetIgual'], LIN = [
 const hojeSalvar = (nomeCj) => ({ date: 'd', bossName: 'b', preset: { invasionId: 'sab', membros: MEMBROS() }, conjuntos: [{ id: 'padrao' }, { id: 'c1', nome: nomeCj }], semana: [{ invasionId: 'ter', nome: 'Ter', weekday: 2, conjuntoId: 'c1' }, { invasionId: 'sab', nome: 'Sab', weekday: 6, conjuntoId: 'c1' }] });
 const aplicar = (o, INV) => { if (o.type === 'invasion_preset_save') { INV.hoje.preset.membros = o.data.preset.membros.map(m => Object.assign({}, m, { pinos: undefined, equipamento: Object.fromEntries(Object.entries(m.pinos).map(([s, iid]) => [s, { iid, name: 'x', pinado: true }])) })); } };
 const salvar = (J) => jogo(Object.assign({}, J, { amb: Object.assign({ invPlanoHojePronto: async () => { if (J.duranteOPlano) J.duranteOPlano(X.INV); return { plano: PLANO() }; }, invPedirHoje: () => { if (!J.mudo) X.INV.t++; }, invGarantirConjunto: async () => ({ id: 'c1', txt: '' }) }, J.amb) }), SALVAR, LIN);
+t('2.90.0 — nos outros dias a releitura traz a posição de hoje: só ela fica fora da conferência', () => {
+    const { F } = jogo({}, ['invPresetIgual'], []), quer = { membros: MEMBROS() }, tem = MEMBROS().map(m => Object.assign(m, { pos: { x: 9, y: 9 } }));
+    assert.strictEqual(F.invPresetIgual(quer, tem), false); assert.strictEqual(F.invPresetIgual(quer, tem, true), true);
+    tem[0].ataques = [{ skill: 'outra' }]; assert.strictEqual(F.invPresetIgual(quer, tem, true), false);
+});
 let X = null;
 const assinc = [
     ta('2.90.0 — salvar: preset do DONO ligado ao dia não é sobrescrito', async () => {

@@ -21122,7 +21122,7 @@
             await dorme(4000); { const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); }
             /* 2.90.0 — "gravado" só depois de ler de volta */
             const cid = pl.id || (((INV.hoje && INV.hoje.semana) || []).find(y => y && y.invasionId === id) || {}).conjuntoId, lido = cid && cid !== INV_CONJ_PADRAO ? await invLerConjunto(cid) : null;
-            if (!lido || !invPresetIgual(preset, lido.membros)) { falhas.push(dia.nome); log(`invasão: preset de ${INV_DIA_CURTO[dia.weekday] || ''} (${dia.nome}) enviado, mas ${lido ? 'a releitura não bateu' : 'o jogo não confirmou'}`, 'erro'); continue; }
+            if (!lido || !invPresetIgual(preset, lido.membros, true)) { falhas.push(dia.nome); log(`invasão: preset de ${INV_DIA_CURTO[dia.weekday] || ''} (${dia.nome}) enviado, mas ${lido ? 'a releitura não bateu' : 'o jogo não confirmou'}`, 'erro'); continue; }
             invGuardarPinos(iguais, novos);
             n++; log(`invasão: preset de ${INV_DIA_CURTO[dia.weekday] || ''} (${dia.nome}) gravado — ${INV_VOCS.map(v => `${VOC_CURTO[v]}: ${Object.values(E.troca[v] || {}).map(t => t.nome).join(', ') || 'set da caçada'}`).join(' · ')}`, 'ok');
         }
@@ -21223,14 +21223,15 @@
      *  4 CORTE      depois de cada janela: ranking do dia → posição, dano do 100º e margem (Log + tela); relê o 1º (modelo). */
     const INV_RESERVA_OURO = 300000;
     const invPasso = (k, txt, nivel) => { INV.passos[k] = { txt, nivel: nivel || 'ok', t: Date.now() }; };
-    function invPresetIgual(quer, tem) {
+    /* semPos: o jogo guarda a posição por invasão e, nos outros dias, a releitura traz a de HOJE (ao vivo, 24/12): ali ela não se confere */
+    function invPresetIgual(quer, tem, semPos) {
         return INV_VOCS.every(v => {
             const a = (quer.membros || []).find(x => x && x.vocation === v) || {}, b = (tem || []).find(x => x && x.vocation === v) || {};
             const sk = (l) => (l || []).filter(x => x && x.skill).map(x => x.skill).join();
             const ps = (q) => q && Number.isFinite(q.x) ? q.x + ',' + q.y : '';
             const am = (x) => String(x || '').trim().toLowerCase();
             const pn = (m) => { const o = m.pinos && typeof m.pinos === 'object' ? m.pinos : Object.fromEntries(Object.entries(m.equipamento || {}).filter(([, it]) => it && it.pinado && it.iid).map(([s, it]) => [s, it.iid])); return Object.keys(o).sort().map(s => s + ':' + o[s]).join(); }; // 2.87.0
-            return pn(a) === pn(b) && am(a.suporte) === am(b.suporte) && sk(a.ataques) === sk(b.ataques) && am(a.ammo) === am(b.ammo) && ps(a.pos) === ps(b.pos);
+            return pn(a) === pn(b) && am(a.suporte) === am(b.suporte) && sk(a.ataques) === sk(b.ataques) && am(a.ammo) === am(b.ammo) && (semPos || ps(a.pos) === ps(b.pos));
         });
     }
     /* 2.89.0 — destrancar as antigas: só com TODOS os 7 dias em presets do helper ("TB …") e já gravados (senão há pino que ele não enxerga) */
@@ -26354,8 +26355,8 @@
             };
         }
         const r = $('#tb-sv-recomecar'); if (r) r.onchange = () => { ARENA.recomecar = r.checked; guardar('sv_recomecar', r.checked); renderizar(); };
-        $$('[data-sv-buff]').forEach(cx => { cx.onchange = () => { const q = new Set(ler('sv_buffs', [])); if (cx.checked) q.add(cx.dataset.svBuff); else q.delete(cx.dataset.svBuff); guardar('sv_buffs', [...q]); renderizar(); }; });
-        const tr = $('#tb-sv-trocas'); if (tr) tr.onchange = () => { ARENA.trocas = +tr.value || 0; guardar('sv_trocas', ARENA.trocas); };
+        $$('[data-sv-buff]').forEach(cx => { cx.onchange = () => { const q = new Set(ler('sv_buffs', [])); if (cx.checked) q.add(cx.dataset.svBuff); else q.delete(cx.dataset.svBuff); guardar('sv_buffs', [...q]); ARENA.confirmarAte = 0; renderizar(); }; });
+        const tr = $('#tb-sv-trocas'); if (tr) tr.onchange = () => { ARENA.trocas = +tr.value || 0; guardar('sv_trocas', ARENA.trocas); ARENA.confirmarAte = 0; tr.blur(); renderizar(); }; // 2.90.0 — o valor do botão depende das trocas
         const m = $('#tb-sv-mapa'); if (m) m.onchange = () => { ARENA.mapa = m.checked; guardar('sv_mapa', m.checked); svDesenhar(); };
     }
     setTimeout(svIniciar, 3000); // volta ligado se o dono deixou ligado
