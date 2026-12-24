@@ -8738,3 +8738,19 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Plasma ao vivo (ShamanBr): anel novo é empilhável, sem iid; vestido ganha iid e o preset o lê; o pino é aceito, mas cai ("sumiu") quando o anel cheio volta à
   mochila. Na cidade 45 s vestido não gastaram nada.
 - Testes: `testes/invasao.test.js`.
+
+
+## Simulador da Invasão medido em 305 lutas (24/12, ainda sem versão)
+- Validador: `node testes/simulador/invasao-validar.js` (replays locais em `.playwright-mcp/`; `--script` compara outra versão). Bosses: Vozerion, Zushuka e Arachir.
+- **Não existe tique fixo de 2 s.** A magia sai assim que a recarga de grupo acabou e uma da barra está pronta e alcança o boss (o relógio anda de 100 em 100 ms).
+  No Arachir (625 ms por casa) o Cavaleiro perdia lançamentos no simulador: iguais 5 de 141 → 141 de 141, erro de dano mediano 7,4 % → 0,9 %.
+- **O golpe da arma e o suporte saem nos segundos pares desde o começo da janela** (não desde a entrada do boss). Antes da luta não se sabe quando o boss entra:
+  o simulador usa a média das fases. O golpe a mais ou a menos vale até 10 % do Paladino no Arachir. Com a média, o p90 dele cai de 10,0 % para 5,7 %, mas o
+  erro médio não melhora (2,9 % → 3,2 %).
+- **O golpe da arma fica guardado** (`inv_k2._atq`): é 65–70 % do Paladino e ~16 % dos magos, e na 1ª janela do dia a varinha valia 0. Sem medida, a
+  varinha/cajado do corpo (média × 1,196).
+- Calibrando no Zushuka e prevendo o Arachir (123 contas, cada uma prevista com a correção tirada da outra metade): erro mediano da party 11,3 % → 3,4 %, p90 16,3 % → 8,4 %.
+- Sorteio (crítico e dano mínimo–máximo): a mesma conta varia 1,4 % (desvio) entre janelas do Zushuka e ~2,3 % num boss rápido. Nem um simulador perfeito erraria
+  menos que ~1,6 % (mediana) e ~3,9 % (p90) numa janela do Arachir.
+- Não ajudou nas duas metades: tirar o crítico da calibração, fator por elemento, fator por magia, encolher o golpe do Cavaleiro.
+- Testes: `testes/invsim.test.js` + `testes/fixtures/invasao-replays-24-12.json` (12 lutas anônimas, com a hora de cada lançamento).

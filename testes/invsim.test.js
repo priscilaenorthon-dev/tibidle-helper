@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVSIM-PURO-INICIO'), fim = src.indexOf('/* @@INVSIM-PURO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVSIM-PURO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimBarras, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, invsimAreaDoJogo, invsimOffsets, invsimDir, invsimMelhorAsync, invsimMsBase, invsimCavPerto, invsimGanhoNaJanela, INVSIM_ALCANCE };')();
+const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimBarras, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, invsimAreaDoJogo, invsimOffsets, invsimDir, invsimMelhorAsync, invsimMsBase, invsimCavPerto, invsimGolpeGuardado, invsimGanhoNaJanela, INVSIM_ALCANCE };')();
 const FX = require('./fixtures/invasao-replays-18-12.json');
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
@@ -36,19 +36,41 @@ t('2.87.2 — invsimGanhoNaJanela: o preset regravado depois da janela não cont
 });
 t('lançamentos: o simulador repete, magia a magia, o que o jogo lançou no boss nos replays', () => {
     for (const c of FX.casos) {
-        const r = M.invsimJanela({ path: FX.path, ms: c.ms, pos: c.pos, kit: c.kit, ataque: c.ataque });
+        const r = M.invsimJanela({ path: FX.path, ms: c.ms, pos: c.pos, kit: c.kit, ataque: c.ataque ? Object.assign({ fase: 1000 }, c.ataque) : null }); // nesses replays o golpe caiu nos segundos ímpares
         for (const [s, q] of Object.entries(c.casts)) assert.strictEqual(r.casts[s] || 0, q, `${c.vocation} @${c.pos.x},${c.pos.y} ${s}`);
     }
+});
+t('lançamentos e HORAS do Arachir (24/12, 625 ms/casa): sem tique fixo de 2 s, a magia sai quando o boss entra no alcance', () => {
+    const F2 = require('./fixtures/invasao-replays-24-12.json');
+    assert.strictEqual(F2.casos.length, 12);
+    for (const c of F2.casos) {
+        const kit = c.kit.map(k => Object.assign({}, k, { areaJogo: M.invsimAreaDoJogo(k, F2.areas) }));
+        const o = { path: F2.path, ms: F2.ms, pos: c.pos, kit, log: true };
+        assert.deepStrictEqual(M.invsimJanela(o).lista, c.lista, c.vocation + ' @' + c.pos.x + ',' + c.pos.y);
+        if (c.golpes) assert.strictEqual(M.invsimJanela(Object.assign({ ataque: { alcance: c.vocation === 'KNIGHT' ? 1 : 7, dano: 1, fase: c.fase } }, o)).casts.Ataque, c.golpes, c.vocation + ' golpes da arma');
+    }
+});
+t('golpe da arma sem a fase: a média das 20 fases possíveis', () => {
+    const cam = []; for (let i = 0; i < 61; i++) cam.push({ x: i, y: 0 });
+    const o = { path: cam, ms: 625, pos: { x: 20, y: 3 }, kit: [] }; let s = 0;
+    for (let f = 0; f < 2000; f += 100) s += M.invsimJanela(Object.assign({ ataque: { alcance: 7, dano: 10, fase: f } }, o)).dano;
+    assert(Math.abs(M.invsimJanela(Object.assign({ ataque: { alcance: 7, dano: 10 } }, o)).dano - s / 20) < 1e-6);
+});
+t('invsimGolpeGuardado: o último medido passa para o boss seguinte; sem medida, a varinha do corpo; sem nada, null', () => {
+    assert.deepStrictEqual(M.invsimGolpeGuardado({ d: 110, el: 'COMBAT_ICEDAMAGE', g: 10 }, null, 0), { d: 110 / 1.1, el: 'COMBAT_ICEDAMAGE' });
+    const w = M.invsimGolpeGuardado(null, { de: 80, ate: 100, tipo: 'fire' }, 0);
+    assert.strictEqual(w.el, 'COMBAT_FIREDAMAGE'); assert(Math.abs(w.d - 90 * 1.196) < 1e-9);
+    assert.strictEqual(M.invsimGolpeGuardado(null, null, 5), null); assert.strictEqual(M.invsimGolpeGuardado({ d: 0 }, {}, 0), null);
 });
 t('dano: a soma da janela fica a ±2 % do dano real no boss', () => {
     let real = 0, prev = 0;
     for (const c of FX.casos) { real += c.danoBoss; prev += M.invsimJanela({ path: FX.path, ms: c.ms, pos: c.pos, kit: c.kit, ataque: c.ataque }).dano; }
     assert(Math.abs(prev - real) / real < 0.02, `previsto ${Math.round(prev)} × real ${real}`);
 });
-t('ritmo: um lançamento a cada 2 s; recarga própria respeitada; o ataque da arma nos segundos ímpares', () => {
+t('ritmo: um lançamento a cada 2 s; recarga própria respeitada; o ataque da arma a cada 2 s', () => {
     const path1 = []; for (let i = 0; i < 10; i++) path1.push({ x: i, y: 0 });
     const r = M.invsimJanela({ path: path1, ms: 2000, pos: { x: 5, y: 1 }, kit: [{ nome: 'longa', cd: 8000, alcance: 99, dano: 100 }, { nome: 'curta', cd: 2000, alcance: 99, dano: 10 }], ataque: { alcance: 99, dano: 1 } });
-    // 20 s de janela: 10 tiques de magia (0, 2, …, 18 s); a longa em 0, 8 e 16 s; a curta nos outros 7; 10 ataques (1, 3, …, 19 s)
+    // 20 s de janela: 10 tiques de magia (0, 2, …, 18 s); a longa em 0, 8 e 16 s; a curta nos outros 7; 10 ataques (um a cada 2 s)
     assert.strictEqual(r.casts.longa, 3); assert.strictEqual(r.casts.curta, 7); assert.strictEqual(r.casts.Ataque, 10);
     assert.strictEqual(r.dano, 3 * 100 + 7 * 10 + 10);
 });

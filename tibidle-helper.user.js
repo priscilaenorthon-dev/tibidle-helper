@@ -19294,16 +19294,16 @@
     /* @@INVSIM-PURO-INICIO — simulador da Invasão (2.83.0): a janela do boss lançamento a lançamento, puro (testes/invsim.test.js).
      * Regras medidas em 24 replays de 18/12 (Vozerion, do 1º ao 200º; o caminho de 61 casas é o mesmo em todas as invasões):
      *  - o boss entra em t0 e anda uma casa a cada msPorCelula (1.415 ms; com o Slow 25 %, 1.887): casa i = floor((t − t0)/ms);
-     *  - magia de ataque/runa: um lançamento a cada 2 s cravados desde t0 (t0, t0+2 s, …): a 1ª da barra que está pronta (recarga
-     *    própria) e alcança o boss; sem nenhuma, espera o próximo tique de 2 s;
-     *  - ataque básico ('Ataque'): nos segundos ímpares (t0+1 s, +3 s…), a cada 2 s, se o boss está ao alcance da arma;
+     *  - magia de ataque/runa: a 1ª da barra que está pronta (recarga própria) e alcança o boss, assim que a recarga de grupo (2 s)
+     *    acaba; sem nenhuma, tenta a cada 100 ms (conferido em 305 lutas de 3 bosses: lançamentos iguais em 1.219 de 1.220 personagens);
+     *  - ataque básico ('Ataque'): a cada 2 s, nos segundos pares desde o começo da janela, se o boss está ao alcance da arma;
      *  - alcance = distância de Chebyshev (casas) do personagem à casa do boss. Runa de área pega de qualquer ponto da cena
      *    (lançada a 13–16 casas); runa de alvo único 7; arco/varinha 7; corpo a corpo 1; Whirlwind Throw 5; strikes 3. */
     const INVSIM_ALCANCE = { 'sudden death rune': 7, 'Ethereal Spear': 7, 'Strong Ethereal Spear': 7, 'Lesser Ethereal Spear': 7, 'Divine Missile': 4,
         'Divine Caldera': 3, 'Whirlwind Throw': 5, 'Energy Wave': 5, 'Great Energy Beam': 5, 'Energy Beam': 5, 'Rage of the Skies': 5, 'Lightning': 4,
         'Groundshaker': 3, 'Eternal Winter': 5, 'Hell\'s Core': 5, 'Ice Wave': 5, 'Strong Ice Wave': 5, 'Terra Wave': 5, 'Great Fire Wave': 5,
         'Fire Wave': 5, 'Divine Grenade': 3, 'Physical Strike': 3 };
-    const INVSIM_GRUPO_MS = 2000, INVSIM_ATAQUE_MS = 2000;
+    const INVSIM_GRUPO_MS = 2000, INVSIM_ATAQUE_MS = 2000, INVSIM_QUADRO_MS = 100;
     /* alcance de uma magia: tabela medida; senão pela forma (runa de área = cena inteira; runa = alcance padrão; Strike = 3;
      * golpe do Cavaleiro = 1) */
     function invsimAlcance(m, voc, rangeRuna) {
@@ -19363,33 +19363,62 @@
         if (k.forma) { const dx = Math.abs(pos.x - b.x), dy = Math.abs(pos.y - b.y); return dx * dx + dy * dy <= k.forma.lim || (dx === 0 && dy <= k.forma.eixo) || (dy === 0 && dx <= k.forma.eixo); }
         return invsimCheb(pos, b) <= k.alcance;
     };
-    /* uma janela: o = { path:[{x,y}], ms, pos:{x,y}, kit:[{nome, cd (ms), alcance, dano}], ataque:{alcance, dano} | null }
-     * → { dano, casts {nome: n}, porSkill {nome: dano} }. O boss sai do caminho em t0 + path.length × ms. */
+    /* o boss está ao alcance de k (lido de pos) em cada casa do caminho? Guardado por magia: a busca repete a mesma casa em ~1.700 barras */
+    const INVSIM_VE = new WeakMap();
+    function invsimVe(k, pos, path) {
+        const c = INVSIM_VE.get(k);
+        if (c && c.path === path && c.x === pos.x && c.y === pos.y) return c.ve;
+        const ve = path.map(b => invsimAoAlcance(k, pos, b));
+        INVSIM_VE.set(k, { path, x: pos.x, y: pos.y, ve });
+        return ve;
+    }
+    /* uma janela: o = { path:[{x,y}], ms, pos:{x,y}, kit:[{nome, cd (ms), alcance, dano}], ataque:{alcance, dano, fase} | null, log }
+     * → { dano, casts {nome: n}, porSkill {nome: dano}, lista [[t, nome]] (só com log) }. O boss sai do caminho em t0 + path.length × ms.
+     * o relógio do jogo anda de 100 em 100 ms e não há tique fixo de 2 s: a magia sai no instante em que a recarga de grupo acabou
+     * E alguma da barra está pronta e alcança o boss (o Cavaleiro espera o boss chegar e solta na hora: 7,3 s, não 8 s). */
     function invsimJanela(o) {
-        const path = o.path || [], ms = Number(o.ms) || 1887, fim = path.length * ms, kit = (o.kit || []).filter(k => k && k.nome);
-        const pronto = kit.map(() => 0), casts = {}, porSkill = {}, grupo2 = {};
-        let dano = 0, livre = 0; // 2.83.5 — livre: a recarga de grupo (groupCooldownMs: 4 s nas ultimates de foco) segura o próximo tique
+        const path = o.path || [], ms = Number(o.ms) || 1887, n = path.length, fim = n * ms, kit = (o.kit || []).filter(k => k && k.nome);
+        const pronto = kit.map(() => 0), casts = {}, porSkill = {}, grupo2 = {}, lista = o.log ? [] : null;
+        let dano = 0;
+        const conta = (t, nome, d) => { casts[nome] = (casts[nome] || 0) + 1; porSkill[nome] = (porSkill[nome] || 0) + d; dano += d; if (lista) lista.push([t, nome]); };
+        const quadro = (t) => Math.ceil(t / INVSIM_QUADRO_MS - 1e-9) * INVSIM_QUADRO_MS;
+        const ve = kit.map(k => invsimVe(k, o.pos, path));
         // grupo2: a recarga do grupo secundário do jogo (focus 40 s: Hell's Core, Rage of the Skies, Eternal Winter e Wrath of Nature
         // dividem a mesma; special 8 s: os strikes fortes; ultimatestrikes 30 s; greatbeams 6 s) — uma lançada trava as outras do grupo
-        const casa = (t) => path[Math.min(path.length - 1, Math.floor(t / ms))];
-        for (let t = 0; t < fim; t += 1000) {
-            const b = casa(t), d = invsimCheb(o.pos, b);
-            if (t % INVSIM_GRUPO_MS === 0) {
-                for (let i = 0; i < kit.length; i++) {
-                    const k = kit[i];
-                    if (t < livre) break;
-                    if (t < pronto[i] || (k.g2 && t < (grupo2[k.g2] || 0)) || !invsimAoAlcance(k, o.pos, b)) continue;
-                    pronto[i] = t + Math.max(INVSIM_GRUPO_MS, Number(k.cd) || 0);
-                    livre = t + Math.max(INVSIM_GRUPO_MS, Number(k.gcd) || 0);
-                    if (k.g2) grupo2[k.g2] = t + (Number(k.cd2) || 0);
-                    casts[k.nome] = (casts[k.nome] || 0) + 1; porSkill[k.nome] = (porSkill[k.nome] || 0) + k.dano; dano += k.dano;
-                    break;
-                }
-            } else if (o.ataque && o.ataque.dano > 0 && (t % INVSIM_ATAQUE_MS) === 1000 && d <= o.ataque.alcance) {
-                casts.Ataque = (casts.Ataque || 0) + 1; porSkill.Ataque = (porSkill.Ataque || 0) + o.ataque.dano; dano += o.ataque.dano;
+        for (let t = 0; t < fim;) {
+            const c = Math.min(n - 1, Math.floor(t / ms));
+            let prox = quadro((c + 1) * ms), i = 0; // sem magia agora: tenta de novo quando o boss anda ou uma recarga acaba
+            for (; i < kit.length; i++) {
+                const k = kit[i], livreEm = Math.max(pronto[i], k.g2 ? (grupo2[k.g2] || 0) : 0);
+                if (!ve[i][c]) continue;
+                if (t >= livreEm) break;
+                if (livreEm < prox) prox = livreEm;
+            }
+            if (i < kit.length) {
+                const k = kit[i];
+                pronto[i] = quadro(t + Math.max(INVSIM_GRUPO_MS, Number(k.cd) || 0));
+                if (k.g2) grupo2[k.g2] = quadro(t + (Number(k.cd2) || 0));
+                conta(t, k.nome, k.dano);
+                prox = quadro(t + Math.max(INVSIM_GRUPO_MS, Number(k.gcd) || 0)); // 2.83.5 — recarga de grupo (4 s nas ultimates de foco)
+            }
+            t = Math.max(prox, t + INVSIM_QUADRO_MS);
+        }
+        if (o.ataque && o.ataque.dano > 0) {
+            /* o golpe da arma (e o suporte) sai nos segundos pares desde o começo da JANELA (t absoluto múltiplo de 2.000 ms, 278 de 278
+             * replays); o boss entra quando as ondas acabam, então a fase dentro da luta = (−t0) mod 2.000. Antes da luta não
+             * se sabe t0: vale a média das 20 fases (o golpe a mais ou a menos vale até 10 % do Paladino num boss de 38 s) */
+            const noAlc = path.map(b => invsimCheb(o.pos, b) <= o.ataque.alcance), casa = (t) => Math.min(n - 1, Math.floor(t / ms));
+            if (Number.isFinite(o.ataque.fase)) {
+                for (let t = o.ataque.fase; t < fim; t += INVSIM_ATAQUE_MS) if (noAlc[casa(t)]) conta(t, 'Ataque', o.ataque.dano);
+                if (lista) lista.sort((a, b) => a[0] - b[0]);
+            } else {
+                let q = 0;
+                for (let c = 0; c < n; c++) if (noAlc[c]) q += Math.ceil((c + 1) * ms / INVSIM_QUADRO_MS - 1e-9) - Math.ceil(c * ms / INVSIM_QUADRO_MS - 1e-9);
+                const tiros = q * INVSIM_QUADRO_MS / INVSIM_ATAQUE_MS;
+                if (tiros > 0) { casts.Ataque = Math.round(tiros); porSkill.Ataque = tiros * o.ataque.dano; dano += porSkill.Ataque; }
             }
         }
-        return { dano, casts, porSkill };
+        return lista ? { dano, casts, porSkill, lista } : { dano, casts, porSkill };
     }
     /* as barras possíveis: listas ordenadas de 1 a 4 magias tiradas dos candidatos (todas as ordens) */
     function invsimBarras(cands, max) {
@@ -19455,6 +19484,15 @@
      * tempo de travessia do tibidle-community (÷ 61), que bate com os 4 medidos. Em 24/12 o Arachir (38 s com Slow, não 115 s) saiu com casa
      * e barra de boss lento: 164 mil previstos, 61 mil reais. */
     const INVSIM_MS_BOSS = { zushuka: 1364, arachir: 469, vozerion: 1415, 'minotaur warlord': 1500, thraw: 574, 'edward teach': 557, necropharus: 656 }; // trecho do nome → ms
+    /* o golpe da arma sem replay de hoje: passa de um boss para o outro (123 contas, 23 → 24/12: razão mediana 1,00 no Paladino e 0,99 no
+     * Feiticeiro). guard = {d: dano por golpe sem buffs nem resistência, el, g: ganho % do set naquela medida}; sem medida, a varinha/cajado
+     * do corpo ({de, ate, tipo}: média da ficha × 1,196). ganhoRef = o ganho % que o resto da conta usa como base. → {d, el} | null */
+    function invsimGolpeGuardado(guard, arma, ganhoRef) {
+        const base = 1 + (Number(ganhoRef) || 0) / 100;
+        if (guard && guard.d > 0) return { d: guard.d * base / (1 + (Number(guard.g) || 0) / 100), el: guard.el || 'COMBAT_PHYSICALDAMAGE' };
+        const med = arma ? ((Number(arma.de) || 0) + (Number(arma.ate) || 0)) / 2 : 0;
+        return med > 0 && arma.tipo ? { d: med * 1.196 * base, el: 'COMBAT_' + String(arma.tipo).toUpperCase() + 'DAMAGE' } : null;
+    }
     function invsimMsBase(nome) {
         const n = String(nome || '').toLowerCase(), k = Object.keys(INVSIM_MS_BOSS).find(x => n.includes(x));
         return k ? INVSIM_MS_BOSS[k] : null;
@@ -20259,6 +20297,11 @@
             /* 2.83.6 — sem replay de hoje: o último fator medido da conta (guardado), não o padrão de outro dia (19/12: o padrão dava
              * 1,75/1,48/1,68/1,78 e o medido foi 1,23/1,08/1,20/1,23 — previsão 25 % alta na 1ª janela) */
             const kGuard = ler('inv_k2', {}) || {}; // 2.87.0 — inv_k2: o inv_k antigo foi medido sem reconhecer o pacote (37 % alto)
+            /* o golpe da arma também fica guardado: sem ele a 1ª janela do dia saía 12 % baixa (varinha = 0; Paladino pela lança) */
+            const golpes = kGuard._atq || {}, elRep = meuHoje && meuHoje.elemAtaque && meuHoje.elemAtaque[v];
+            if (cal.ataque > 0 && !(golpes[v] && Math.abs(golpes[v].d - cal.ataque) < 0.01 && golpes[v].g === (Number(ganhoRep[v]) || 0))) {
+                golpes[v] = { d: cal.ataque, el: elRep || 'COMBAT_PHYSICALDAMAGE', g: Number(ganhoRep[v]) || 0 }; kGuard._atq = golpes; guardar('inv_k2', kGuard);
+            }
             if (cal.medido) { if (Math.abs((kGuard[v] || 0) - cal.k) > 1e-3 || kGuard._apoio !== apoioRep) { kGuard[v] = cal.k; kGuard._apoio = apoioRep; kGuard._ganho = ganhoRep; guardar('inv_k2', kGuard); } }
             else if (kGuard[v] > 0) cal.k = kGuard[v];
             const cands = [];
@@ -20279,10 +20322,15 @@
             const esc = cands.slice(0, Math.max(0, INVSIM_MAX_CANDS - 3));
             for (const al of [...new Set(cands.map(c => c.alcance))]) { const c = cands.find(y => y.alcance === al); if (c && !esc.includes(c) && esc.length < INVSIM_MAX_CANDS) esc.push(c); }
             for (const c of cands) { if (esc.length >= INVSIM_MAX_CANDS) break; if (!esc.includes(c)) esc.push(c); }
-            /* ataque básico: medido no replay da conta; senão ≈ fator × uma magia do personagem; magos sem replay = 0 (a varinha quase não conta) */
-            let atq = cal.ataque;
+            /* ataque básico: medido no replay da conta; senão o último medido (ou a varinha do corpo); senão ≈ fator × uma magia do personagem */
+            let atq = cal.ataque, elGuard = null;
+            if (atq == null) {
+                const w = v === 'SORCERER' || v === 'DRUID' ? (INV.pecas || []).find(p => p && p.origem === 'corpo' && p.dono === v && p.slot === 'weapon') : null, a = (w && w.attrs) || {};
+                const g = invsimGolpeGuardado(golpes[v], w ? { de: a.fromDamage, ate: a.toDamage, tipo: a.wandType } : null, ganhoRep[v]);
+                if (g) { atq = g.d; elGuard = g.el; }
+            }
             if (atq == null && INVSIM_ATAQUE_PADRAO[v]) { const [n, f] = INVSIM_ATAQUE_PADRAO[v], x = danos[n]; atq = x ? (x.min + x.max) / 2 * cal.k * f : 0; }
-            const elemAtq = (meuHoje && meuHoje.elemAtaque && meuHoje.elemAtaque[v]) || 'COMBAT_PHYSICALDAMAGE';
+            const elemAtq = elRep || elGuard || 'COMBAT_PHYSICALDAMAGE';
             if (atq != null) atq = atq * (1 - resist(elemAtq) / 100) * 1.1 * 1.25;
             const ataque = atq > 0 ? { alcance: v === 'KNIGHT' ? 1 : 7, dano: atq, elem: elemAtq } : null;
             /* casas: as que mais tempo veem o boss em cada alcance usado */
