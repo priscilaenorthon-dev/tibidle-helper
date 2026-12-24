@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVSIM-PURO-INICIO'), fim = src.indexOf('/* @@INVSIM-PURO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVSIM-PURO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimBarras, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, invsimAreaDoJogo, invsimOffsets, invsimDir, invsimMelhorAsync, invsimMsBase, invsimCavPerto, invsimGanhoNaJanela, INVSIM_ALCANCE };')();
+const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimDomina, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, invsimAreaDoJogo, invsimOffsets, invsimDir, invsimMelhorAsync, invsimMsBase, invsimCavPerto, invsimGanhoNaJanela, INVSIM_ALCANCE };')();
 const FX = require('./fixtures/invasao-replays-18-12.json');
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
@@ -62,9 +62,40 @@ t('alcance: fora do alcance não lança; a 2ª da barra entra quando a 1ª não 
     assert.strictEqual(M.invsimAlcance({ name: 'Ultimate Ice Strike' }, 'DRUID', 7), 3);
     assert.strictEqual(M.invsimAlcance({ name: 'Fierce Berserk' }, 'KNIGHT', 7), 1);
 });
-t('invsimBarras: todas as listas ordenadas de 1 a 4 sem repetir', () => {
-    const c = ['a', 'b', 'c', 'd', 'e'].map(nome => ({ nome }));
-    assert.strictEqual(M.invsimBarras(c, 4).length, 5 + 20 + 60 + 120);
+/* todas as listas ordenadas de 1 a 4, sem corte: a régua da busca */
+const forcaBruta = (o) => (o.casas || []).map(pos => {
+    let m = M.invsimJanela({ path: o.path, ms: o.ms, pos, kit: [], ataque: o.ataque }).dano;
+    const rec = (kit) => { if (kit.length) m = Math.max(m, M.invsimJanela({ path: o.path, ms: o.ms, pos, kit, ataque: o.ataque }).dano); if (kit.length < 4) for (const k of o.cands) if (!kit.includes(k)) rec(kit.concat(k)); };
+    rec([]); return m;
+}).sort((a, b) => b - a);
+t('busca exata: em cada casa, o mesmo dano da força bruta (recarga própria, de grupo e de foco; alcances e velocidades diferentes)', () => {
+    const cands = [
+        { nome: 'foco', cd: 40000, gcd: 4000, g2: 'focus', cd2: 40000, alcance: 4, dano: 1867 }, { nome: 'foco2', cd: 40000, gcd: 4000, g2: 'focus', cd2: 40000, alcance: 5, dano: 1551 },
+        { nome: 'ultimate', cd: 30000, gcd: 2000, g2: 'ult', cd2: 30000, alcance: 3, dano: 1062 }, { nome: 'onda', cd: 8000, gcd: 2000, alcance: 5, dano: 1038 },
+        { nome: 'strong', cd: 8000, gcd: 2000, g2: 'special', cd2: 8000, alcance: 3, dano: 686 }, { nome: 'onda2', cd: 4000, gcd: 2000, alcance: 4, dano: 680 },
+        { nome: 'sd', cd: 2000, gcd: 2000, alcance: 7, dano: 500 }, { nome: 'runa', cd: 2000, gcd: 2000, alcance: 99, dano: 436 }, { nome: 'runa2', cd: 2000, gcd: 2000, alcance: 99, dano: 410 }];
+    const casas = FX.casos.map(c => c.pos).filter((p, i, l) => l.findIndex(q => q.x === p.x && q.y === p.y) === i).slice(0, 5);
+    for (const ms of [625, 875, 1887]) for (const ataque of [null, { alcance: 7, dano: 149 }]) {
+        const o = { path: FX.path, ms, casas, cands, ataque, top: 99 }, a = M.invsimMelhor(o).map(x => Math.round(x.dano)), b = forcaBruta(o).map(Math.round);
+        assert.deepStrictEqual(a, b, `ms ${ms}`);
+    }
+});
+t('busca: sem limite de 8 candidatas — a 9ª em dano entra quando é ela que faz a melhor barra', () => {
+    const cam = []; for (let i = 0; i < 20; i++) cam.push({ x: i, y: 0 });
+    // 8 magias fortes da mesma recarga de foco (só uma sai) e uma mais fraca de 4 s
+    const cands = []; for (let i = 0; i < 8; i++) cands.push({ nome: 'foco' + i, cd: 40000, gcd: 2000, g2: 'focus', cd2: 40000, alcance: 99, dano: 1000 + i });
+    cands.push({ nome: 'curta', cd: 4000, gcd: 2000, alcance: 99, dano: 700 }, { nome: 'runa', cd: 2000, gcd: 2000, alcance: 99, dano: 100 });
+    const r = M.invsimMelhor({ path: cam, ms: 1000, casas: [{ x: 5, y: 1 }], cands, ataque: null })[0];
+    assert.deepStrictEqual(r.kit.slice(0, 3).map(k => k.nome), ['foco7', 'curta', 'runa']);
+    assert.strictEqual(r.kit.length, 4); assert.strictEqual(Object.keys(r.casts).length, 3); // o 4º slot é só reserva (dono, 13/10: 4 slots preenchidos)
+    assert(!('vis' in r.kit[0]), 'a barra devolvida não leva o alcance de uma casa só');
+});
+t('invsimDomina: magia mais forte com recarga própria não tira a mais fraca (as duas cabem na barra)', () => {
+    const b = { x: 0, y: 0 }, k = (o) => Object.assign({ cd: 2000, gcd: 2000, vis: new Map([[b, true]]) }, o);
+    assert.strictEqual(M.invsimDomina(k({ dano: 9, cd: 8000 }), k({ dano: 5, cd: 8000 })), false);
+    assert.strictEqual(M.invsimDomina(k({ dano: 9 }), k({ dano: 5, cd: 8000 })), true);
+    assert.strictEqual(M.invsimDomina(k({ dano: 9, cd: 30000, g2: 'u', cd2: 30000 }), k({ dano: 5, cd: 30000, g2: 'u', cd2: 30000 })), true);
+    assert.strictEqual(M.invsimDomina(k({ dano: 9, vis: new Map([[b, false]]) }), k({ dano: 5 })), false);
 });
 t('invsimMelhor + invsimParty: a melhor barra e casa de cada um, sem dois na mesma casa', () => {
     const c0 = FX.casos[0];
@@ -130,10 +161,10 @@ t('2.83.4 — invsimComparar: real × previsto por personagem; sem projeção = 
 
 // 2.83.7 — a busca em pedaços (o jogo travava 2,6 s com a busca inteira de uma vez): o mesmo resultado, soltando o navegador
 (async () => {
-    const nome = '2.83.7 — invsimMelhorAsync: mesmo resultado da busca inteira, e solta a linha (folga chamada a cada barra)';
+    const nome = '2.83.7 — invsimMelhorAsync: mesmo resultado da busca inteira, e solta a linha (folga chamada a cada lote)';
     try {
         let chamadas = 0, soltou = 0;
-        const folga = () => { chamadas++; if (chamadas % 500) return null; soltou++; return new Promise(r => setImmediate(r)); };
+        const folga = () => { chamadas++; if (chamadas % 2) return null; soltou++; return new Promise(r => setImmediate(r)); };
         for (const v of ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID']) {
             const c = FX.casos.find(x => x.vocation === v), casas = FX.casos.map(x => x.pos);
             const o = { path: FX.path, ms: c.ms, casas, cands: c.kit, ataque: c.ataque, top: 12 };

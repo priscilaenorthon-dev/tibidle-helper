@@ -19355,6 +19355,7 @@
         return { runa: !!m.isRune, dirigida: !!m.needDirection, offs, alcance: m.isRune ? 99 : alc + (m.needDirection ? 1 : 0) };
     }
     const invsimAoAlcance = (k, pos, b) => {
+        if (k.vis) { const r = k.vis.get(b); if (r !== undefined) return r; } // a busca (invsimBuscar) já calculou esta casa
         if (k.areaJogo) {
             const A = k.areaJogo, d = invsimDir(pos, b), p = INVSIM_PASSO[d];
             const o = A.runa ? b : A.dirigida ? { x: pos.x + p[0], y: pos.y + p[1] } : pos;
@@ -19391,47 +19392,70 @@
         }
         return { dano, casts, porSkill };
     }
-    /* as barras possíveis: listas ordenadas de 1 a 4 magias tiradas dos candidatos (todas as ordens) */
-    function invsimBarras(cands, max) {
-        const out = [], n = cands.length, lim = Math.min(4, max || 4, n);
-        const rec = (atual, usados) => {
-            if (atual.length) out.push(atual.slice());
-            if (atual.length >= lim) return;
-            for (let i = 0; i < n; i++) if (!usados[i]) { usados[i] = true; atual.push(cands[i]); rec(atual, usados); atual.pop(); usados[i] = false; }
-        };
-        rec([], []);
-        return out;
+    /* BUSCA EXATA da barra em cada casa (24/12): todas as magias, todas as ordens de 1 a 4, em todas as casas. Antes eram as 8 de mais dano e
+     * 25 casas por alcance — a Strong Flame Strike do Arachir ficava de fora. O que deixa a busca inteira mais barata que a cortada:
+     *  - o alcance de cada magia em cada casa do caminho é calculado uma vez por casa da party (k.vis);
+     *  - fecho: depois de uma magia que alcança o caminho todo e volta a cada lançamento, nada mais na barra é lançado;
+     *  - magia da barra com 0 lançamento: a barra sem ela já foi testada;
+     *  - dominada: a de menos dano só sai se a outra está pronta SEMPRE que ela estaria (2 s, ou a mesma recarga de grupo). Uma magia mais
+     *    forte com recarga própria não a tira: as duas cabem na barra.
+     * Empate: a casa em que a arma vê o boss por mais tempo.
+     * Gerador: solta a cada INVSIM_LOTE janelas, para o chamador devolver o navegador. */
+    const INVSIM_LOTE = 64;
+    function invsimDomina(b, a) {
+        const gb = Math.max(INVSIM_GRUPO_MS, Number(b.gcd) || 0), ga = Math.max(INVSIM_GRUPO_MS, Number(a.gcd) || 0), cd = Number(b.cd) || 0;
+        if (b === a || b.dano < a.dano || gb > ga) return false;
+        if (b.g2 ? !(b.g2 === a.g2 && cd <= (Number(b.cd2) || 0) && (Number(b.cd2) || 0) <= (Number(a.cd2) || 0)) : cd > INVSIM_GRUPO_MS) return false;
+        for (const [casa, ve] of a.vis) if (ve && !b.vis.get(casa)) return false;
+        return true;
+    }
+    function* invsimBuscar(o) {
+        const path = o.path || [], res = [], cands = (o.cands || []).filter(k => k && k.nome).sort((a, b) => b.dano - a.dano);
+        let n = 0;
+        for (const pos of o.casas || []) {
+            const vistas = cands.map(k => { const vis = new Map(); let ve = 0; for (const b of path) { const r = invsimAoAlcance(k, pos, b); if (r) ve++; vis.set(b, r); } return Object.assign({}, k, { vis, ve, orig: k }); }).filter(k => k.ve);
+            const uteis = vistas.filter((a, i) => !vistas.some((b, j) => invsimDomina(b, a) && (j < i || !invsimDomina(a, b))));
+            const fecha = (k) => k.ve === path.length && !k.g2 && (Number(k.cd) || 0) <= Math.max(INVSIM_GRUPO_MS, Number(k.gcd) || 0);
+            const base = { path, ms: o.ms, pos, ataque: o.ataque }, r0 = invsimJanela(Object.assign({ kit: [] }, base));
+            let melhor = { pos, kit: [], dano: r0.dano, casts: r0.casts, porSkill: r0.porSkill };
+            const pilha = uteis.map(k => [k]).reverse();
+            while (pilha.length) {
+                const kit = pilha.pop(), r = invsimJanela(Object.assign({ kit }, base));
+                if (++n % INVSIM_LOTE === 0) yield;
+                if (kit.some(k => !r.casts[k.nome])) continue;
+                if (r.dano > melhor.dano + 1e-9) melhor = { pos, kit: kit.map(k => k.orig), dano: r.dano, casts: r.casts, porSkill: r.porSkill };
+                if (kit.length >= 4 || fecha(kit[kit.length - 1])) continue;
+                for (let i = uteis.length - 1; i >= 0; i--) if (!kit.includes(uteis[i])) pilha.push(kit.concat(uteis[i]));
+            }
+            melhor.ve = o.ataque ? path.reduce((t, b) => t + (invsimCheb(pos, b) <= o.ataque.alcance ? 1 : 0), 0) : 0;
+            res.push(melhor);
+        }
+        const top = res.sort((a, b) => Math.abs(b.dano - a.dano) > 1e-6 ? b.dano - a.dano : b.ve - a.ve).slice(0, o.top || 12);
+        /* os 4 slots preenchidos (dono, 13/10): atrás entram as de mais dano que não tiram nada da janela — reserva, quase nunca lançadas */
+        for (const m of top) {
+            for (const k of cands) {
+                if (!m.kit.length || m.kit.length >= 4) break;
+                if (m.kit.includes(k)) continue;
+                const kit = m.kit.concat(k), r = invsimJanela({ path, ms: o.ms, pos: m.pos, kit, ataque: o.ataque });
+                if (++n % INVSIM_LOTE === 0) yield;
+                if (r.dano >= m.dano - 1e-9) Object.assign(m, { kit, dano: r.dano, casts: r.casts, porSkill: r.porSkill });
+            }
+        }
+        return top;
     }
     /* o melhor de um personagem: para cada casa permitida, a melhor barra; devolve as casas em ordem de dano
      * o = { path, ms, casas:[{x,y}], cands:[{nome, cd, alcance, dano}], ataque, top } → [{pos, kit, dano, casts}] */
     function invsimMelhor(o) {
-        const barras = invsimBarras(o.cands || [], 4), res = [];
-        for (const pos of o.casas || []) {
-            let melhor = null;
-            for (const kit of barras) {
-                const r = invsimJanela({ path: o.path, ms: o.ms, pos, kit, ataque: o.ataque });
-                if (!melhor || r.dano > melhor.dano + 1e-9 || (Math.abs(r.dano - melhor.dano) < 1e-9 && kit.length > melhor.kit.length)) melhor = { pos, kit, dano: r.dano, casts: r.casts, porSkill: r.porSkill };
-            }
-            if (!melhor) { const r = invsimJanela({ path: o.path, ms: o.ms, pos, kit: [], ataque: o.ataque }); melhor = { pos, kit: [], dano: r.dano, casts: r.casts, porSkill: r.porSkill }; }
-            res.push(melhor);
-        }
-        return res.sort((a, b) => b.dano - a.dano).slice(0, o.top || 12);
+        const g = invsimBuscar(o); let p = g.next();
+        while (!p.done) p = g.next();
+        return p.value;
     }
     /* 2.83.7 — o mesmo, em pedaços: folga() devolve uma promessa quando é hora de soltar o navegador (senão null). Dono, 19/12:
      * "o modo invasão está travando meu jogo" — a busca inteira levava 2,6 s de uma vez na linha do jogo. */
     async function invsimMelhorAsync(o, folga) {
-        const barras = invsimBarras(o.cands || [], 4), res = [];
-        for (const pos of o.casas || []) {
-            let melhor = null;
-            for (const kit of barras) {
-                const p = folga && folga(); if (p) await p;
-                const r = invsimJanela({ path: o.path, ms: o.ms, pos, kit, ataque: o.ataque });
-                if (!melhor || r.dano > melhor.dano + 1e-9 || (Math.abs(r.dano - melhor.dano) < 1e-9 && kit.length > melhor.kit.length)) melhor = { pos, kit, dano: r.dano, casts: r.casts, porSkill: r.porSkill };
-            }
-            if (!melhor) { const r = invsimJanela({ path: o.path, ms: o.ms, pos, kit: [], ataque: o.ataque }); melhor = { pos, kit: [], dano: r.dano, casts: r.casts, porSkill: r.porSkill }; }
-            res.push(melhor);
-        }
-        return res.sort((a, b) => b.dano - a.dano).slice(0, o.top || 12);
+        const g = invsimBuscar(o); let p = g.next();
+        while (!p.done) { const f = folga && folga(); if (f) await f; p = g.next(); }
+        return p.value;
     }
     /* os 4 juntos: a combinação de casas diferentes de MAIS dano somado — busca exata nas melhores de cada um (12⁴ ≈ 21 mil
      * combinações; 2.83.3: a gulosa, a vocação de mais dano primeiro, podia tirar a casa boa de outra e perder no total) */
@@ -20194,7 +20218,6 @@
     const INVSIM_MS_BASE = 1415; // ms por casa sem o Slow (replays de 18/12); com o Slow 25 %: 1.415 / 0,75 = 1.887
     const INVSIM_K_PADRAO = { KNIGHT: 1.23, PALADIN: 1.08, SORCERER: 1.2, DRUID: 1.23 }; // medido ÷ /spell-numbers, ShamanBr 19/12 (sem buffs e resistência); depois vale o último medido (inv_k)
     const INVSIM_ATAQUE_PADRAO = { KNIGHT: ['Brutal Strike', 1.65], PALADIN: ['Strong Ethereal Spear', 0.9] }; // ataque básico ≈ fator × essa magia (sem replay)
-    const INVSIM_MAX_CANDS = 8, INVSIM_CASAS_POR_ALCANCE = 25;
     function invsimCalibracao(meu, v, danos, fator) {
         /* do replay da conta: dano no boss por lançamento ÷ o número do jogo, ponderado pelos lançamentos, sem os buffs daquela janela
          * (fator(elemento) = resistência do boss × Dano +10 % × o +25 % do elemento, se comprados nela) */
@@ -20274,26 +20297,16 @@
                 const areaJogo = invsimAreaDoJogo(m, CAT.areas), forma = areaJogo ? null : invsimForma(m); // 2.83.5 — a matriz do jogo; o círculo aproximado só sem catálogo de áreas
                 cands.push({ nome: m.name, cd: Number(m.cooldownMs) || 2000, gcd: Number(m.groupCooldownMs) || 2000, g2: m.secondaryGroup || null, cd2: Number(m.secondaryGroupCooldownMs) || 0, alcance: areaJogo ? areaJogo.alcance : forma ? forma.eixo : invsimAlcance(m, v, rangeRuna), forma, areaJogo, dano, elem: m.combatType || 'COMBAT_PHYSICALDAMAGE', area: casasDaMagia(m) > 1 });
             }
-            /* poda: as 8 de mais dano por lançamento, garantindo a melhor de cada alcance (a de longe abre a janela, a de perto fecha) */
-            cands.sort((a, b) => b.dano - a.dano);
-            const esc = cands.slice(0, Math.max(0, INVSIM_MAX_CANDS - 3));
-            for (const al of [...new Set(cands.map(c => c.alcance))]) { const c = cands.find(y => y.alcance === al); if (c && !esc.includes(c) && esc.length < INVSIM_MAX_CANDS) esc.push(c); }
-            for (const c of cands) { if (esc.length >= INVSIM_MAX_CANDS) break; if (!esc.includes(c)) esc.push(c); }
             /* ataque básico: medido no replay da conta; senão ≈ fator × uma magia do personagem; magos sem replay = 0 (a varinha quase não conta) */
             let atq = cal.ataque;
             if (atq == null && INVSIM_ATAQUE_PADRAO[v]) { const [n, f] = INVSIM_ATAQUE_PADRAO[v], x = danos[n]; atq = x ? (x.min + x.max) / 2 * cal.k * f : 0; }
             const elemAtq = (meuHoje && meuHoje.elemAtaque && meuHoje.elemAtaque[v]) || 'COMBAT_PHYSICALDAMAGE';
             if (atq != null) atq = atq * (1 - resist(elemAtq) / 100) * 1.1 * 1.25;
             const ataque = atq > 0 ? { alcance: v === 'KNIGHT' ? 1 : 7, dano: atq, elem: elemAtq } : null;
-            /* casas: as que mais tempo veem o boss em cada alcance usado */
-            const sel = new Map();
-            for (const al of [...new Set(esc.map(c => c.alcance).concat(ataque ? [ataque.alcance] : []))]) {
-                invCobertura(def, Math.min(al, 30), ms).sort((a, b) => b.ms - a.ms || a.dist - b.dist).slice(0, INVSIM_CASAS_POR_ALCANCE).forEach(c => sel.set(c.x + ',' + c.y, { x: c.x, y: c.y }));
-            }
-            porVoc[v] = await invsimMelhorAsync({ path: def.path, ms, casas: [...sel.values()], cands: esc, ataque, top: 12 }, folga);
+            porVoc[v] = await invsimMelhorAsync({ path: def.path, ms, casas: B.casas.map(c => ({ x: c.x, y: c.y })), cands, ataque, top: 12 }, folga);
             if (porVoc[v] && ataque) porVoc[v].elemAtaque = ataque.elem;
             if (v === 'KNIGHT') atqCav = ataque;
-            info[v] = { k: cal.k, medido: cal.medido, ataque: ataque ? Math.round(ataque.dano) : 0, cands: esc.map(c => c.nome) };
+            info[v] = { k: cal.k, medido: cal.medido, ataque: ataque ? Math.round(ataque.dano) : 0, cands: cands.map(c => c.nome) };
         }
         const party = invsimParty(porVoc);
         /* 2.87.2 — o Train Party só vale perto: entre casas quase iguais (perda ≤ 1 % da party) o Cavaleiro fica ao alcance do Paladino */
