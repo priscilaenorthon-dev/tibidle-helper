@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invMaximo, invMaxModo, invMaxConta, invChance, invJanelasRodadas, INV_MAX_RESERVA, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, INV_MAX_RESERVA, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -196,6 +196,12 @@ t('2.88.0 — invMaxConta: peças, imbuements, buffs, total e sobra', () => {
     const c = M.invMaxConta({ passos: [{ preco: 400000, custo: 1010000 }, { preco: 0, custo: 1450000 }], precos: { pacotePorJanela: 200000 }, faltam: 2, ouro: 9e6 });
     assert.deepStrictEqual(c, { pecas: 400000, imb: 2060000, janela: 200000, faltam: 2, buffs: 400000, dia: 600000, total: 2860000, sobra: 6140000 });
     assert.strictEqual(M.invMaxConta({ passos: [], precos: null, faltam: 0, ouro: null }).sobra, null);
+});
+t('2.88.1 — invChanceTxt: diz quando só passa do corte com as compras, e quando a conta perdeu as janelas', () => {
+    const q = M.invChance(44566, 54482, 1), z = M.invChanceTxt({ q, ganho: 14237, rodadas: 1, meu: 0 });
+    assert.strictEqual(q.nivel, 'fora'); assert.strictEqual(z.nivel, 'compra'); assert.strictEqual(z.com.prev, 58803); assert.strictEqual(z.falta, true);
+    assert.strictEqual(M.invChanceTxt({ q, ganho: 1000, rodadas: 1, meu: 5 }).nivel, 'fora'); assert.strictEqual(M.invChanceTxt({ q, ganho: 0, rodadas: 1, meu: 5 }).com, null);
+    assert.strictEqual(M.invChanceTxt({ q: M.invChance(62808, 54482, 1), ganho: 3157, rodadas: 1, meu: NaN }).nivel, 'entra'); assert.strictEqual(M.invChanceTxt({ q: null, ganho: 5 }), null);
 });
 t('2.88.0 — invChance: previsão de uma janela × o 100º por janela rodada; sem ranking = null', () => {
     assert.strictEqual(M.invChance(62808, 54482, 1).nivel, 'entra'); assert.strictEqual(M.invChance(62808, 54482 * 2, 2).pct, 15);

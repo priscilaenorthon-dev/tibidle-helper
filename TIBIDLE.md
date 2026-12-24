@@ -8699,3 +8699,10 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - **Vale a pena?** (`invChance`): previsão de uma janela × o 100º de hoje por janela rodada; ±5 % = no limite.
 - A reserva de 5 milhões virou opção na tela (`inv_max_reserva`, ligada).
 - Testes: `testes/invasao.test.js`.
+
+
+## 2.88.1 (24/12) — Invasão: a previsão com as compras
+- Lido na XundaBr (nível 247, só o 1º toque, nada comprado): 44.566 por janela com o que ela tem, +14.237 com 9.609.000 em peças e imbuements, 100º
+  em 54.482. A tela dizia só "não alcança". `invChanceTxt` mostra as duas previsões e avisa quando a conta não pontuou nas janelas do dia.
+- A simulação da semana levou cerca de 7,5 min na 1ª leitura e 1 min na 2ª; causa da demora não apurada.
+- Testes: `testes/invasao.test.js`.

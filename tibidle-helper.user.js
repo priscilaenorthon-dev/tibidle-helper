@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.88.0
+// @version      2.88.1
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.88.0';
+    const VERSAO = '2.88.1';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19060,6 +19060,13 @@
         const cj = Math.round(c / n), dif = p / cj - 1;
         return { prev: Math.round(p), corteJanela: cj, pct: Math.round(dif * 100), nivel: dif >= 0.05 ? 'entra' : dif > -0.05 ? 'limite' : 'fora' };
     }
+    /* 2.88.1 — e COM as compras da lista? (XundaBr, 24/12: 44.566 sem comprar, ~58.803 comprando, corte 54.482: a tela só dizia "não alcança") */
+    function invChanceTxt(o) {
+        const q = o.q, ganho = Number(o.ganho) || 0; if (!q) return null;
+        const c = ganho > 0 ? invChance(q.prev + ganho, q.corteJanela, 1) : null, sinal = (x) => (x.pct >= 0 ? '+' : '−') + Math.abs(x.pct) + ' %';
+        const falta = Number(o.rodadas) > 0 && Number.isFinite(o.meu) && !(o.meu > 0);
+        return { nivel: c && c.nivel !== 'fora' && q.nivel === 'fora' ? 'compra' : q.nivel, com: c, sinal: sinal(q), sinalCom: c ? sinal(c) : '', falta };
+    }
     const invJanelasRodadas = (m, agora) => ((m && m.janelas) || []).filter(j => j && !j.cancelada && Number(j.startAtMs) > 0 && Number(j.startAtMs) + 4 * 60000 < agora).length;
     const INV_MAX_NAO = new Set(['pair of nightmare boots']); // o dono disse para não comprar (23/12)
     const INV_IMB = { Strike: { cat: 3, attr: 'critical hit', custo: 1450000 }, Epiphany: { cat: 16, attr: 'skillboost magic level', custo: 610000 }, Precision: { cat: 15, attr: 'skillboost distance', custo: 700000 } };
@@ -20769,7 +20776,9 @@
             const c = invMaxConta({ passos: X.passos, precos: INV.hoje && INV.hoje.precos, faltam: invFaltamHoje(), ouro: X.ouro }), q = invMaxChance(), lin = (a, b) => `<div class="pg-lin"><span>${a}</span><span>${b}</span></div>`;
             h += '<div class="pg-cx pg-peq"><b>Quanto custa</b>' + lin('peças', pgInt(c.pecas)) + lin('imbuements', pgInt(c.imb)) + lin('buffs de hoje' + (c.faltam ? ` (${c.faltam} × ${pgInt(c.janela)}, botão próprio)` : ' (já pagos ou sem janela)'), pgInt(c.buffs)) + lin('<b>total</b>', '<b>' + pgInt(c.total) + '</b>') +
                 (c.sobra != null ? lin('seu ouro → sobra', pgInt(X.ouro) + ' → ' + pgInt(c.sobra)) : '') + (c.dia ? `<div class="pg-mut">Depois, só os buffs se repetem: ${pgInt(c.dia)} por dia de Invasão, e só quando você tocar.</div>` : '') + '</div>';
-            h += q ? `<div class="${q.nivel === 'fora' ? 'pg-atencao' : 'pg-cx'} pg-peq"><b>${q.nivel === 'entra' ? 'Deve entrar no top 100' : q.nivel === 'limite' ? 'No limite do top 100' : 'Não alcança o top 100 hoje'}</b>: previsão de ${pgInt(q.prev)} por janela com buff e com o que a conta já tem; o ${INV_TOP}º está com ${pgInt(q.corteJanela)} por janela (${q.pct >= 0 ? '+' : '−'}${Math.abs(q.pct)} %).${X.ganho ? ' As compras somam ~' + pgInt(X.ganho) + ' por janela, na média da semana.' : ''} Boss diferente, corte diferente.</div>` : '<div class="pg-cx pg-peq pg-mut">Ainda não dá para dizer se entra no top 100: falta uma janela de hoje no ranking.</div>';
+            const z = invChanceTxt({ q, ganho: X.ganho, rodadas: invJanelasRodadas(INV.meta, Date.now()), meu: INV.corte && INV.corte.date === INV.hoje.date ? Number(INV.corte.dano) || 0 : NaN });
+            const tit = z && { entra: 'Deve entrar no top 100', limite: 'No limite do top 100', compra: (z.com && z.com.nivel === 'entra' ? 'Passaria do corte' : 'Ficaria no limite do corte') + ' só com as compras', fora: 'Não alcança o top 100' }[z.nivel];
+            h += z ? `<div class="${z.nivel === 'fora' ? 'pg-atencao' : 'pg-cx'} pg-peq"><b>${tit}</b>: o ${INV_TOP}º está com ${pgInt(q.corteJanela)} por janela.<div>• com o que a conta já tem e buff: ${pgInt(q.prev)} (${z.sinal})</div>${z.com ? `<div>• com as compras acima: ~${pgInt(z.com.prev)} (${z.sinalCom}), pela média da semana</div>` : ''}${z.falta ? '<div>A conta não pontuou nas janelas de hoje: o ranking soma as 3, então hoje fica difícil. A conta vale para os próximos dias.</div>' : ''}Boss diferente, corte diferente.</div>` : '<div class="pg-cx pg-peq pg-mut">Ainda não dá para dizer se entra no top 100: falta uma janela de hoje no ranking.</div>';
         }
         if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>Pronto: presets gravados e inscrição automática. Buffs: só no botão deles.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}</div>`;
         return h;
