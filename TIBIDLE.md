@@ -8740,7 +8740,7 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Testes: `testes/invasao.test.js`.
 
 
-## Simulador da Invasão medido em 305 lutas (24/12, ainda sem versão)
+## Simulador da Invasão medido em 305 lutas (24/12, 2.90.0)
 - Validador: `node testes/simulador/invasao-validar.js` (replays locais em `.playwright-mcp/`; `--script` compara outra versão). Bosses: Vozerion, Zushuka e Arachir.
 - **Não existe tique fixo de 2 s.** A magia sai assim que a recarga de grupo acabou e uma da barra está pronta e alcança o boss (o relógio anda de 100 em 100 ms).
   No Arachir (625 ms por casa) o Cavaleiro perdia lançamentos no simulador: iguais 5 de 141 → 141 de 141, erro de dano mediano 7,4 % → 0,9 %.
@@ -8755,7 +8755,7 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Não ajudou nas duas metades: tirar o crítico da calibração, fator por elemento, fator por magia, encolher o golpe do Cavaleiro.
 - Testes: `testes/invsim.test.js` + `testes/fixtures/invasao-replays-24-12.json` (12 lutas anônimas, com a hora de cada lançamento).
 
-## Invasão: a régua das peças é a conta do jogo (24/12, entra na próxima versão)
+## Invasão: a régua das peças é a conta do jogo (24/12, 2.90.0)
 - O motor de combate está no código do cliente (bloco 1231: `nk` golpe/tiro/varinha, `oe` magia, `n8` fórmula, `t$` crítico, `tg` linhas, `tN` imbuements).
   Dano = média da fórmula × (1 + chance × dano do crítico + Legado) × (1 + linhas). "Mágico" soma em magia, runa e varinha (golpe e flecha não);
   "físico" em golpe, flecha e magia física; tier = +4 % da linha. Crítico sem base: a chance não rende sem o Strike. Dois Strikes: maior chance, danos somam.
@@ -8766,3 +8766,31 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
   negativo; passo medido depois do anterior; respeita o pino do dono), `invValeVestir` (plasma e recarregável × o que já se usa).
 - Ganho de equipamento gravado com a régua antiga (`inv_equip_ganho` sem `_r`) não é comparado com o novo: a previsão usa o replay como está.
 - Testes: `testes/invasao.test.js`.
+
+## Sobrevivência conferida (24/12, 2.90.0) — ouro só com o toque, teclas soltas, partida sem buff
+- **Motor**: hoje está no chunk 1231, módulo 81231. As regras da partida não mudaram desde 08/12: 4 partidas iguais, passo a passo no resultado, nos motores de
+  08/12, 18/12 e 24/12. A escada e as fichas vêm do servidor (não dá para conferir pelo cliente); as cópias são de 16/12.
+- **Teclas**: o jogo solta todas as setas quando a janela perde o foco, a aba some ou um botão recebe foco (até do helper). O robô só mandava a tecla na mudança
+  de direção: o Cavaleiro parava ou andava num eixo só. `svTeclas` compara com as teclas que o jogo tem (`ref.bits`) e manda de novo.
+- **Ouro**: partida paga pede 2 toques com o valor no botão; "recomeçar sozinho" vai sem buff e sem troca (antes gastava até 700 mil por partida, sem parar).
+  `svLojaPronta`: a tela abre com os buffs da última partida marcados; se a loja não ficar igual ao pedido, ou o total passar do esperado, não começa.
+- **Começo**: o 2º clique automático não abre mais a janela Minigames por cima da partida; aba escondida não começa partida (a abertura não pausa e o servidor
+  escolhe as 21 cartas); partida encerrada pelo servidor entra no histórico; JOGAR na tela de fim não anota a anterior de novo nem desliga o robô.
+- **Partida sem buff**: `pesoMoerSemBuff` 0,4 (era 3 até 4:00 e 0,8 depois). Confirmação em 90 sementes novas por conta: +0,5 ± 1,3 (nível 248), +1,7 ± 1,6 (326),
+  +1,5 ± 1,4 (337); juntas +1,2 ± 0,8. Com os 5 buffs só foi testado tirar o reforço do começo: −0,3 a −1,4, não entrou.
+- Sem ganho: recuo com histerese (45 → 70 % de vida), parar de moer com a cota adiantada, vidaMoer 15/50 %, boss só com vida > 60 %, raio de perigo 6.
+- **Placar simulado, robô de antes** (média; 10 %–90 % das partidas): nível 337 início 85: 125 (101–139) sem buff, 152 (130–159) com 5 buffs + 3 trocas; início 90: 152
+  (127–163). 326 início 80: 120 (100–138) e 145 (128–154). 248: 119 (102–131) sem buff no início 70 e 144 (122–154) pago no início 80. Uma partida paga custa ~580 mil em média
+  (250 mil de buffs + 2,3 trocas), até 700 mil.
+- As simulações de 16/12 com "Blood Rage" na u2tag e na XundaBr usavam o Cavaleiro velho sem a magia (o motor lê `knightVivo`, só o `retrato` tinha sido mudado).
+
+## 2.90.0 (24/12) — revisão geral: simulador da Invasão, automações e Sobrevivência
+- Invasão: motor sem tique fixo, busca exata da barra (todas as magias, ordens e casas), peças pela conta do jogo (três seções acima).
+- Automação da Invasão: o preset do dono não é sobrescrito; o valor do botão dos buffs é teto; cadeado só conta depois de confirmado; DESTRANCAR lê os presets dos 7 dias
+  e sem um deles não tira nada; relógio do servidor; janela que começa durante a simulação não recebe preset. Anel/colar de tempo usado (iid + wear) no depósito é lido.
+- Peça guardada só sai da lista com a mochila lida na cidade; semana simulada incompleta não fica guardada; anúncio do próprio dono fora da compra; troca de conta zera a
+  memória da Invasão; INVASÃO NO MÁXIMO não lê com a Sobrevivência aberta.
+- Caçada: peça imbuída ou presa em preset da Invasão nunca é vendida, desmanchada ou anunciada (`pecaPresa`); equipamento sai do painel de venda do jogo, que vende por nome,
+  e é decidido cópia a cópia; fila no `mkPedir`; Equip segura a trava comum; F5 no meio do ciclo retoma; depois de 12 h ou mochila cheia o Auto Hunt ligado vende e volta.
+- Scan: a foto dos kits sobrevive ao F5 (DEVOLVER na aba) e a lure "como está" usa a salva do mapa. Nível não lido não vira nível 1.
+- Testes: `invasao`, `invsim`, `arena`, `autohunt`, `mercado`, `presets`.
