@@ -15805,6 +15805,9 @@
          * Moer com peso 3 até 4:00 (simulador, 36 partidas novas, 5 buffs, 3 trocas): perda do começo 4,7 → 2,8; quem chega aos 15:00
          * fecha em 142,5 de média contra 141,0 (máx. 144). */
         moerCedoMs: 240000, pesoMoerCedo: 3,
+        /* partida SEM buff (24/12): quem mata é a multidão, não a falta de dano → moer com metade do peso e sem o reforço do começo.
+         * 90 partidas novas por conta, pareadas: +1,2 ± 0,8 de ameaça (270 pares). Com os 5 buffs tirar o reforço não ajudou: fica como estava. */
+        pesoMoerSemBuff: 0.4,
         noelDepois: 0, casaRaio: 40
     };
     const SV_DIRS = []; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (dx || dy) SV_DIRS.push([dx, dy]);
@@ -16068,6 +16071,7 @@
         }
         const ate = (x, y, ax, ay) => { const c = cam && cam(x, y); return c == null ? Math.hypot(ax - x, ay - y) : c; };
         let melhor = SV_DIRS[0], mn = -Infinity;
+        const semBuff = !!(C.pesoMoerSemBuff && Array.isArray(st.buffs) && !st.buffs.length);
         /* 2.59.0 — ficar parado também é opção (antes sempre andava: numa casa segura entre dois avisos, entrava num deles) */
         for (const [dx, dy] of (C.ficar !== false ? [[0, 0], ...SV_DIRS] : SV_DIRS)) {
             const x1 = K.x + dx, y1 = K.y + dy, x2 = K.x + 2 * dx, y2 = K.y + 2 * dy;
@@ -16100,7 +16104,7 @@
                 let dens = 0; const r = C.raioMoer;
                 for (const b of st.bichos) if (!b.ehBoss && Math.abs(b.x - x1) <= r && Math.abs(b.y - y1) <= r) dens++;
                 /* 2.65.0 — começo: poucos bichos no mapa e a cota (50 vidas de bicho) leva 47, 26, 18 s por degrau → moer mais forte */
-                const pm = agora < (C.moerCedoMs || 0) ? (C.pesoMoerCedo || C.pesoMoer) : C.pesoMoer;
+                const pm = semBuff ? C.pesoMoerSemBuff : agora < (C.moerCedoMs || 0) ? (C.pesoMoerCedo || C.pesoMoer) : C.pesoMoer;
                 nota += pm * Math.min(dens, C.densMax) * (hp - C.vidaMoer) / (1 - C.vidaMoer);
             }
             if (B.alvo && B.alvo.tipo === 'boss') {
@@ -16202,9 +16206,31 @@
     /* 2.66.0 — botão único da aba ☠ (dono, 27/11: "deixar isso aqui em um botão único"). Desligado e sem partida = liga e começa
      * (buffs da aba cobrados); partida já aberta = só liga o robô nela; ligado = desliga. */
     function svBotaoUnico(e) {
+        const custo = +e.custo || 0, mil = n => Math.round(n / 1000) + ' mil';
         if (e.ligado) return { acao: 'desligar', pri: true, rotulo: 'ROBÔ LIGADO — DESLIGAR', titulo: 'o robô está jogando (ou abrindo a partida); toque para parar' };
-        if (e.partidaAberta) return { acao: 'assumir', pri: false, rotulo: 'ROBÔ: JOGAR ESTA PARTIDA', titulo: 'liga o robô na partida que já está aberta (não começa outra, não cobra nada)' };
+        if (e.partidaAberta) return { acao: 'assumir', pri: false, rotulo: 'ROBÔ: JOGAR ESTA PARTIDA', titulo: 'liga o robô na partida que já está aberta (não começa outra' + (e.custoTrocas ? '; pode trocar cartas ruins, até ' + mil(e.custoTrocas) + ' de ouro)' : ', não cobra nada)') };
+        /* partida paga = 2 toques, com o valor à vista (regra do dono para o que custa ouro) */
+        if (custo && !e.confirmando) return { acao: 'confirmar', pri: false, rotulo: '▶ JOGAR COM O ROBÔ (até ' + mil(custo) + ')', titulo: 'gasta até ' + mil(custo) + ' de ouro nesta partida (buffs marcados + trocas de carta); pede um segundo toque' };
+        if (custo) return { acao: 'jogar', pri: true, rotulo: 'TOQUE DE NOVO: gasta até ' + mil(custo) + ' de ouro', titulo: 'começa a partida paga; espere uns segundos para desistir' };
         return { acao: 'jogar', pri: false, rotulo: '▶ JOGAR COM O ROBÔ', titulo: 'abre a Sobrevivência, acerta os buffs marcados aqui, clica COMEÇAR PARTIDA e o robô joga (os buffs são cobrados)' };
+    }
+    /* O que fazer com a loja antes de COMEÇAR. A tela já abre com os buffs da última partida marcados e o jogo cobra o que estiver marcado:
+     * só começa com a loja lida e igual ao pedido. e = {marcados, queridos, total (texto do total da tela, null = não aparece)} */
+    function svLojaPronta(e) {
+        const ids = Object.keys(e.marcados || {}), q = e.queridos || [];
+        const total = e.total == null ? 0 : +String(e.total).replace(/\D/g, '') || 0;
+        if (!ids.length) return !q.length && !total ? { ok: true } : { ok: false, motivo: 'não consegui ler a loja de buffs desta tela' };
+        const dif = svBuffsParaClicar(e.marcados, q);
+        if (dif.length) return { ok: false, clicar: dif, motivo: 'a loja não ficou como pedido (' + dif.join(', ') + '); falta ouro?' };
+        const teto = SV_BUFFS.filter(b => q.includes(b.id)).reduce((x, b) => x + b.preco, 0);
+        if (total > teto) return { ok: false, motivo: 'o jogo quer cobrar ' + total + ' e o esperado é ' + teto };
+        return { ok: true };
+    }
+    /* O jogo solta todas as teclas quando a janela perde o foco, a aba some ou um botão recebe foco. O robô só mandava a tecla na
+     * mudança de direção: o Cavaleiro ficava parado (ou andava só num eixo) até a direção mudar. bits = teclas que o jogo tem agora. */
+    function svTeclas(apertadas, quer, bits) {
+        const tem = bits === 0 ? new Set() : new Set(apertadas);
+        return { soltar: [...tem].filter(k => !quer.has(k)), apertar: [...quer].filter(k => !tem.has(k)) };
     }
     /* O robô não fica ligado à toa: acabou a partida sem "recomeçar sozinho", ou 90 s ligado sem partida aberta (F5 com o robô
      * ligado: em 27/11 ele voltou "esperando" e confundiu). */
@@ -25701,7 +25727,9 @@
      * orbe (puxa todos os cristais) ou caveira (mata tudo); coleta a 1 casa (+Ímã); aviso de golpe = casas vermelhas, bate 1 s
      * depois; boss a cada 2 min (até 7), baú = ultimate da magia nível 8 com a passiva de par. */
     const ARENA = { ligado: false, recomecar: false, mapa: true, ref: null, B: {}, timer: null, timerMapa: null, ultimaCarta: -1, fimDe: null, recomecarEm: 0, apertadas: new Set(), ultPinta: 0, semPartidaDesde: 0 };
-    function svCfgArena() { return Object.assign({}, SV_CFG, { trocas: ARENA.trocas || 0 }); }
+    /* trocas de carta (ouro) só na partida que o dono começou ou assumiu com o toque; a repetida por "recomeçar sozinho" vai de graça */
+    function svTrocasAgora() { return ler('sv_pago', false) ? ARENA.trocas || 0 : 0; }
+    function svCfgArena() { return Object.assign({}, SV_CFG, { trocas: svTrocasAgora() }); }
     function svAcharRef() {
         const el = document.querySelector('[data-testid="sobrevivencia-camada"]'); if (!el) return null;
         const k = Object.keys(el).find(x => x.startsWith('__reactFiber')); let topo = k && el[k];
@@ -25718,10 +25746,12 @@
     }
     function svTecla(tipo, key, code) { const o = { key, code: code || key, bubbles: true }; window.dispatchEvent(new KeyboardEvent(tipo, o)); document.dispatchEvent(new KeyboardEvent(tipo, o)); }
     function svSegurar(q) {
-        for (const k of [...ARENA.apertadas]) if (!q.has(k)) { svTecla('keyup', k); ARENA.apertadas.delete(k); }
-        for (const k of q) if (!ARENA.apertadas.has(k)) { svTecla('keydown', k); ARENA.apertadas.add(k); }
+        const d = svTeclas(ARENA.apertadas, q, ARENA.ref ? ARENA.ref.bits : undefined);
+        for (const k of d.soltar) svTecla('keyup', k);
+        for (const k of d.apertar) svTecla('keydown', k);
+        ARENA.apertadas = new Set(q);
     }
-    function svEstado() { const camada = document.querySelector('[data-testid="sobrevivencia-camada"]'); if (!camada) { ARENA.ref = null; return null; } if (!ARENA.ref || !ARENA.ref.st) { ARENA.ref = svAcharRef(); ARENA.B = {}; } return ARENA.ref && ARENA.ref.st; }
+    function svEstado() { const camada = document.querySelector('[data-testid="sobrevivencia-camada"]'); if (!camada) { ARENA.ref = null; return null; } if (!ARENA.ref || !ARENA.ref.st || ARENA.ref.destruida) { ARENA.ref = svAcharRef(); ARENA.B = {}; } return ARENA.ref && ARENA.ref.st; }
     function svAnotarFim(st) {
         if (ARENA.fimDe === ARENA.ref) return;
         ARENA.fimDe = ARENA.ref;
@@ -25729,6 +25759,7 @@
             magias: st.baralho.magias.map(m => (m.evoluiu ? '★' : '') + m.nome + ' ' + m.nivel).join(', '), passivas: st.baralho.passivas.map(x => (x.nome || x) + ' ' + (x.nivel || '')).join(', ') };
         const lista = ler('sv_partidas', []); lista.unshift(p); guardar('sv_partidas', lista.slice(0, 30));
         log(`sobrevivência: ameaça ${p.ameaca} aos ${Math.floor(p.s / 60)}:${String(p.s % 60).padStart(2, '0')} · nível ${p.nivel} · ${p.abates} abates`, 'ok');
+        guardar('sv_pago', false); // a próxima, se vier sozinha, não gasta ouro
         if (ARENA.recomecar) ARENA.recomecarEm = Date.now() + 6000;
     }
     function svPasso() {
@@ -25737,8 +25768,11 @@
             if (st) ARENA.semPartidaDesde = 0; else if (!ARENA.semPartidaDesde) ARENA.semPartidaDesde = Date.now();
             /* fim = a partida simulada diz que acabou, ou a tela de fim do jogo está aberta (ENCERRAR na mão: a camada fica, mas a simulação não marca fim) */
             const fimSimulado = !!(st && (st.desfecho || st.fimEm || st.fase === 'fim'));
+            /* 10 s depois do JOGAR, o fim que está na tela é o da partida anterior: não desliga o robô nem anota de novo */
+            if (fimSimulado && Date.now() - (ARENA.comecouEm || 0) < 10000) { svSegurar(new Set()); return; }
             const fimDaPartida = fimSimulado || (Date.now() - (ARENA.comecouEm || 0) > 10000 && !!document.querySelector('[data-testid="sobrevivencia-fim"]')); // 10 s: JOGAR apertado na tela de fim da anterior
-            if (fimSimulado) svAnotarFim(st);
+            /* fim dado pelo servidor (ENCERRAR, conexão perdida): a simulação não marca fim, mas a partida conta no histórico */
+            if (fimSimulado || (st && fimDaPartida && ARENA.ref.fase === 'terminada')) svAnotarFim(st);
             if (svDesligarSozinho({ ligado: ARENA.ligado, recomecar: ARENA.recomecar, partidaAberta: !!st, fimDaPartida, semPartidaMs: st ? 0 : Date.now() - ARENA.semPartidaDesde })) {
                 svLigar(false); log(fimDaPartida ? 'sobrevivência: partida acabou — robô desligado (recomeçar está desmarcado)' : 'sobrevivência: 90 s sem partida aberta — robô desligado', 'info');
                 if (ABA === 'arena') renderizar(); return;
@@ -25749,8 +25783,8 @@
                 if (ARENA.recomecar && ARENA.recomecarEm && Date.now() > ARENA.recomecarEm) svRecomecar();
                 return;
             }
-            if (st.desfecho || st.fimEm || st.fase === 'fim') {
-                svSegurar(new Set()); svAnotarFim(st);
+            if (fimSimulado || (fimDaPartida && ARENA.ref.fase === 'terminada')) {
+                svSegurar(new Set());
                 if (ARENA.recomecar && ARENA.recomecarEm && Date.now() > ARENA.recomecarEm) svRecomecar();
                 return;
             }
@@ -25761,7 +25795,7 @@
                     /* troca de cartas: clica o botão do jogo (ele cobra e manda ao servidor); espera a resposta antes de outra decisão */
                     if (st.rerollPendente || Date.now() - (ARENA.trocaEm || 0) < 1500) return;
                     const bt = document.querySelector('[data-testid="sobrevivencia-trocar"]');
-                    if (bt && !bt.disabled && !/trocando|sem_gold|sem_opcoes/.test(bt.dataset.estado || '') && svQuerReroll(st, C, ARENA.trocas)) {
+                    if (bt && !bt.disabled && !/trocando|sem_gold|sem_opcoes/.test(bt.dataset.estado || '') && svQuerReroll(st, C, C.trocas)) {
                         ARENA.trocaEm = Date.now(); bt.click(); log(`sobrevivência: troquei as cartas (${(st.rerolls || 0) + 1}ª nesta partida)`, 'info'); return;
                     }
                     const k = svEscolherCarta(st, C); ARENA.ultimaCarta = st.passoN;
@@ -25776,22 +25810,40 @@
         } catch (e) { falhou('sobrevivência', e); }
         if (ABA === 'arena' && Date.now() - ARENA.ultPinta > 1000) { ARENA.ultPinta = Date.now(); renderizar(); }
     }
-    /* JOGAR DE NOVO (tela de fim) → COMEÇAR PARTIDA (tela de entrada). Os buffs ficam como o dono marcou na tela do jogo. */
+    /* JOGAR DE NOVO (tela de fim) → COMEÇAR PARTIDA (tela de entrada). Buffs: os da aba na partida que o dono tocou para começar;
+     * nenhum na repetida por "recomeçar sozinho" (ouro só com o toque dele). */
+    function svDesistirDeComecar(motivo) { ARENA.recomecarEm = 0; svLigar(false); avisar('arena', 'Sobrevivência: não comecei a partida — ' + motivo, 'erro'); }
     function svRecomecar() {
-        ARENA.recomecarEm = Date.now() + 8000; ARENA.comecouEm = Date.now();
+        if (!ARENA.ligado) return;
+        /* aba escondida: o jogo congela e o servidor escolhe as 21 cartas da abertura sozinho */
+        if (document.hidden) { ARENA.recomecarEm = Date.now() + 5000; ARENA.semPartidaDesde = Date.now(); return; }
         const dn = document.querySelector('[data-testid="sobrevivencia-fim-jogar-de-novo"]');
+        /* partida já aberta: nada a clicar (o 2º toque automático abria a janela Minigames por cima dela) */
+        if (!dn && document.querySelector('[data-testid="sobrevivencia-camada"]')) { ARENA.recomecarEm = 0; return; }
+        ARENA.recomecarEm = Date.now() + 8000; ARENA.comecouEm = Date.now();
         if (dn) { dn.click(); return; }
         const cm = document.querySelector('[data-testid="sobrevivencia-comecar"]');
         if (cm && !cm.disabled) {
             /* 2.58.0 — antes de começar, deixa os buffs da loja como o dono escolheu na aba (o jogo cobra os marcados ao começar) */
-            const bts = [...document.querySelectorAll('[data-testid="sobrevivencia-loja"] button[data-buff]')];
-            const marcados = Object.fromEntries(bts.map(b => [b.dataset.buff, b.getAttribute('aria-checked') === 'true']));
-            const clicar = svBuffsParaClicar(marcados, ler('sv_buffs', []));
-            for (const id of clicar) { const b = bts.find(x => x.dataset.buff === id); if (b) b.click(); }
+            if (ARENA.comecando && Date.now() - ARENA.comecando < 5000) return;
+            ARENA.comecando = Date.now();
+            const queridos = ler('sv_pago', false) ? ler('sv_buffs', []) : [];
+            const botoes = () => [...document.querySelectorAll('[data-testid="sobrevivencia-loja"] button[data-buff]')];
+            const loja = () => {
+                const t = document.querySelector('[data-testid="sobrevivencia-loja-total"]');
+                return svLojaPronta({ marcados: Object.fromEntries(botoes().map(b => [b.dataset.buff, b.getAttribute('aria-checked') === 'true'])), queridos, total: t ? t.textContent : null });
+            };
+            const clicar = loja().clicar || [];
+            for (const id of clicar) { const b = botoes().find(x => x.dataset.buff === id); if (b) b.click(); }
             ARENA.recomecarEm = 0; ARENA.ref = null;
-            setTimeout(() => { const c2 = document.querySelector('[data-testid="sobrevivencia-comecar"]'); if (c2 && !c2.disabled) c2.click(); }, clicar.length ? 700 : 0);
+            setTimeout(() => {
+                if (!ARENA.ligado) return;
+                const l2 = loja(); if (!l2.ok) { svDesistirDeComecar(l2.motivo); return; }
+                const c2 = document.querySelector('[data-testid="sobrevivencia-comecar"]'); if (c2 && !c2.disabled) c2.click();
+            }, clicar.length ? 700 : 0);
             return;
         }
+        if (document.querySelector('[data-testid="sobrevivencia-entrada"]')) return; // "preparando": o jogo está abrindo a partida
         const md = document.querySelector('[data-testid="sobrevivencia-medalhao"]');
         if (md) { md.click(); return; }
         /* 2.85.0 — jogo 1.3.5 (21/12): o medalhão saiu da cena; a Sobrevivência agora fica no ícone Minigames (minigames-icone →
@@ -25838,11 +25890,16 @@
         ARENA.recomecar = !!ler('sv_recomecar', false); ARENA.trocas = +ler('sv_trocas', 0) || 0; ARENA.mapa = ler('sv_mapa', true) !== false;
         if (ler('sv_ligado', false)) svLigar(true);
     }
+    /* com a tela de fim aberta a camada ainda existe: é partida nova, não "assumir" */
+    function svEntradaDoBotao() {
+        return { ligado: ARENA.ligado, partidaAberta: !!document.querySelector('[data-testid="sobrevivencia-camada"]') && !document.querySelector('[data-testid="sobrevivencia-fim"]'),
+            custo: svCustoPartida(ler('sv_buffs', []), ARENA.trocas), custoTrocas: svCustoPartida([], ARENA.trocas), confirmando: Date.now() < (ARENA.confirmarAte || 0) };
+    }
     function telaArena() {
         const st = ARENA.ref && ARENA.ref.st && document.querySelector('[data-testid="sobrevivencia-camada"]') ? ARENA.ref.st : null;
         const ps = ler('sv_partidas', []), melhor = ps.reduce((m, p) => (!m || p.ameaca > m.ameaca ? p : m), null);
         const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-        const bt = svBotaoUnico({ ligado: ARENA.ligado, partidaAberta: !!document.querySelector('[data-testid="sobrevivencia-camada"]') });
+        const bt = svBotaoUnico(svEntradaDoBotao());
         let h = `<div id="tb-arena"><div class="tb-eq-bts"><button type="button" class="tb-bt tb-larga ${bt.pri ? 'pri' : ''}" id="tb-sv-ligar" data-acao="${bt.acao}" title="${escHtml(bt.titulo)}">${bt.rotulo}</button></div>`;
         h += `<div class="tb-linha" style="margin-top:4px"><label class="tb-l"><input type="checkbox" id="tb-sv-recomecar" ${ARENA.recomecar ? 'checked' : ''}> recomeçar sozinho ao acabar</label> <label class="tb-l"><input type="checkbox" id="tb-sv-mapa" ${ARENA.mapa ? 'checked' : ''}> minimapa</label></div>`;
         h += `<div class="tb-linha" style="margin-top:2px"><label class="tb-l" title="quando a oferta só tem passiva que toma a vaga do par (a magia 8 ficaria sem ultimate), o robô aperta Trocar cartas. Custa 100 mil, 150 mil, 200 mil… de ouro (sobe 50 mil a cada troca na mesma partida). Simulador: média 133,0 → 134,7; 0,8 troca por partida">Trocar cartas ruins: até <select id="tb-sv-trocas">${[0, 1, 2, 3].map(n => `<option value="${n}" ${ARENA.trocas === n ? 'selected' : ''}>${n ? n + ' por partida' : 'nunca'}</option>`).join('')}</select></label></div>`;
@@ -25853,7 +25910,7 @@
         }
         {
             const custo = svCustoPartida(ler('sv_buffs', []), ARENA.trocas);
-            if (ARENA.recomecar && custo) h += `<div class="tb-ruim" style="margin-top:2px">⚠ "recomeçar sozinho" ligado: gasta até ${numBR(custo)} de ouro em CADA partida, uma atrás da outra.</div>`;
+            if (custo) h += `<div class="tb-mut" style="margin-top:2px">Esta partida gasta até <b>${numBR(custo)}</b> de ouro e pede 2 toques.${ARENA.recomecar ? ' As repetidas por "recomeçar sozinho" vão sem buff e sem troca (de graça).' : ''}</div>`;
         }
         if (!st) {
             const kit = kitAtivoDaConta(ESTADO_WS.presets, 'KNIGHT') || configAtiva('KNIGHT');
@@ -25873,7 +25930,7 @@
         if (mn) h += `<div class="tb-cx" style="margin-top:4px"><b>🎅 Natal</b> ${escHtml(mn.txt)}${mn.acao ? ` <button type="button" class="tb-bt" id="tb-sv-natal" data-acao="${mn.acao}">${mn.rotulo}</button>` : ''}</div>`;
         if (melhor) h += `<div class="tb-mut" style="margin-top:4px">Melhor partida guardada: ameaça <b>${melhor.ameaca}</b> aos ${mmss(melhor.s)} (nível ${melhor.nivel}).</div>`;
         if (ps.length) h += `<h4 style="margin:8px 0 2px">Últimas partidas</h4>` + ps.slice(0, 8).map(p => `<div class="tb-sb-lin" title="${escHtml(p.magias + ' · ' + p.passivas)}"><span class="tb-sb-n">${new Date(p.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ameaça <b>${p.ameaca}</b>${p.inicial ? ' (início ' + p.inicial + ')' : ''} aos ${mmss(p.s)} · nv ${p.nivel} · ${p.abates} abates</span></div>`).join('');
-        h += aj('sv-ajuda', 'O robô lê a partida que o próprio jogo simula e aperta as setas e 1-2-3, como você. <b>Prioridades:</b> sair do aviso vermelho (o golpe cai 1 s depois); baú no chão; <b>matar todo boss do mapa</b>, um de cada vez, do de menos vida ao de mais (abaixo de 40 % de vida, recua); com vida acima de 30 %, ficar no meio dos bichos (a ameaça — a pontuação — é a inicial + 1 a cada 12 s vivo, desde que o dano encha a cota do nível: moer garante a cota e o xp das cartas); orbe, caveira e fogueira (comida cura 30 %); cristais. <b>Cartas:</b> 4 magias, e a vaga de passiva fica para o par de cada uma (Facas+Recarga, Aura+Recovery, Groundshaker+Área, Berserk+Blood Rage, Espadas+Haste, Whirlwind+Ímã, Lâminas+Sorte, Annihilation+Crítico): nível 8 com o par vira ultimate no baú do boss. <b>Buffs</b>: marque aqui; antes de cada partida o robô deixa a loja do jogo igual (no simulador, os 5 juntos deram +9 de ameaça média; Velocidade sozinha, +5). Sem ouro para os marcados, o jogo não cobra nada e a partida não começa. O Reaper chega aos 15:00 (fim da partida): o teto é a ameaça inicial + 75. <b>Ameaça inicial</b> (medido 27/11): é sempre o fim de um capítulo da escada (…, 65, 70, 75…), escolhido pela força do Knight: a arma vestida (ataque) pesa; mana, vida, escudo, armadura, potência e os outros 3 não. Começar com a party caçando deu força 183; na cidade, 174. <b>Para começar mais alto</b> (medido 16/12): Blood Rage e Train Party acesas no Cavaleiro quando a partida começa; arma com mais ataque (o refino conta) e linhas de dano físico % — dá para escolher só para a partida em "Equipamento da partida", sem mexer no corpo da caçada. Com Blood Rage a defesa já é zero, então arma de 2 mãos custa pouco. Imbuement não vale na Sobrevivência. O orbe que puxa os cristais quase não muda o placar (no simulador, no máximo +2). <b>Trocar cartas</b>: oferta só com passiva que tomaria a vaga do par → aperta Trocar cartas (ouro).', 'como funciona');
+        h += aj('sv-ajuda', 'O robô lê a partida que o próprio jogo simula e aperta as setas e 1-2-3, como você. <b>Prioridades:</b> sair do aviso vermelho (o golpe cai 1 s depois); baú no chão; <b>matar todo boss do mapa</b>, um de cada vez, do de menos vida ao de mais (abaixo de 40 % de vida, recua); com vida acima de 30 %, ficar no meio dos bichos (a ameaça — a pontuação — é a inicial + 1 a cada 12 s vivo, desde que o dano encha a cota do nível: moer garante a cota e o xp das cartas); orbe, caveira e fogueira (comida cura 30 %); cristais. <b>Cartas:</b> 4 magias, e a vaga de passiva fica para o par de cada uma (Facas+Recarga, Aura+Recovery, Groundshaker+Área, Berserk+Blood Rage, Espadas+Haste, Whirlwind+Ímã, Lâminas+Sorte, Annihilation+Crítico): nível 8 com o par vira ultimate no baú do boss. <b>Buffs</b>: marque aqui; ouro só sai com o seu toque (2 toques), e a partida que recomeça sozinha vai sem buff e sem troca. Antes de começar o robô confere se a loja do jogo ficou igual ao marcado (no simulador, os 5 juntos deram +9 de ameaça média; Velocidade sozinha, +5). Sem ouro para os marcados, o jogo não cobra nada e a partida não começa. O Reaper chega aos 15:00 (fim da partida): o teto é a ameaça inicial + 75. <b>Ameaça inicial</b> (medido 27/11): é sempre o fim de um capítulo da escada (…, 65, 70, 75…), escolhido pela força do Knight: a arma vestida (ataque) pesa; mana, vida, escudo, armadura, potência e os outros 3 não. Começar com a party caçando deu força 183; na cidade, 174. <b>Para começar mais alto</b> (medido 16/12): Blood Rage e Train Party acesas no Cavaleiro quando a partida começa; arma com mais ataque (o refino conta) e linhas de dano físico % — dá para escolher só para a partida em "Equipamento da partida", sem mexer no corpo da caçada. Com Blood Rage a defesa já é zero, então arma de 2 mãos custa pouco. Imbuement não vale na Sobrevivência. O orbe que puxa os cristais quase não muda o placar (no simulador, no máximo +2). <b>Deixe a aba do jogo visível</b>: escondida, o jogo pausa (5 min por partida no total) e, na abertura, escolhe as cartas sozinho. <b>Trocar cartas</b>: oferta só com passiva que tomaria a vaga do par → aperta Trocar cartas (ouro).', 'como funciona');
         return h + `</div>`;
     }
     function svNatalEnviar(acao) {
@@ -25885,13 +25942,16 @@
         const l = $('#tb-sv-ligar');
         if (l) {
             l.onclick = () => {
-                const acao = svBotaoUnico({ ligado: ARENA.ligado, partidaAberta: !!document.querySelector('[data-testid="sobrevivencia-camada"]') }).acao;
+                const acao = svBotaoUnico(svEntradaDoBotao()).acao;
+                ARENA.confirmarAte = 0;
                 if (acao === 'desligar') svLigar(false);
-                else if (acao === 'assumir') svLigar(true);
+                else if (acao === 'assumir') { guardar('sv_pago', true); svLigar(true); }
+                else if (acao === 'confirmar') { ARENA.confirmarAte = Date.now() + 6000; setTimeout(() => { if (ABA === 'arena' && !ARENA.ligado) renderizar(); }, 6200); }
                 else {
+                    guardar('sv_pago', true); ARENA.comecando = 0;
                     /* 2.77.0 — sem a missão aceita a vila não nasce na partida: aceita (de graça) antes de começar */
                     const aceitar = !!(ESTADO_WS.natal && ESTADO_WS.natal.situacao === 'disponivel' && svNatalEnviar('aceitar'));
-                    svLigar(true); ARENA.comecouEm = Date.now(); ARENA.recomecarEm = 0; ARENA.fimDe = null;
+                    ARENA.comecouEm = Date.now(); svLigar(true); ARENA.recomecarEm = 0;
                     setTimeout(svRecomecar, aceitar ? 1200 : 0); setTimeout(svRecomecar, aceitar ? 3700 : 2500);
                 }
                 renderizar();

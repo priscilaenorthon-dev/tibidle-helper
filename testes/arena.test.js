@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8');
 const i = src.indexOf('/* @@ARENA-PURO-INICIO'), f = src.indexOf('/* @@ARENA-PURO-FIM');
 assert(i > 0 && f > i, 'trecho @@ARENA-PURO não encontrado');
-const A = new Function(src.slice(i, f) + '\nreturn { SV_PAR, SV_CFG, svDecidir, svEscolherAlvo, svEscolherCarta, svNotaCarta, svPerigo, SV_BUFFS, svBuffsParaClicar, svParede, svQuerReroll, svBotaoUnico, svDesligarSozinho, svParedeVila, svMapaVila, svMissaoNatal, svChecarInicio, svCustoPartida };')();
+const A = new Function(src.slice(i, f) + '\nreturn { SV_PAR, SV_CFG, svDecidir, svEscolherAlvo, svEscolherCarta, svNotaCarta, svPerigo, SV_BUFFS, svBuffsParaClicar, svParede, svQuerReroll, svBotaoUnico, svDesligarSozinho, svParedeVila, svMapaVila, svMissaoNatal, svChecarInicio, svCustoPartida, svLojaPronta, svTeclas };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 
@@ -277,6 +277,84 @@ t('2.79.0 suportes ainda não lidos: não acusa magia faltando nem diz que está
 t('2.79.0 custo máximo da partida: 5 buffs + 3 trocas = 700 mil; nada marcado = 0', () => {
     assert.strictEqual(A.svCustoPartida(A.SV_BUFFS.map(b => b.id), 3), 700000);
     assert.strictEqual(A.svCustoPartida([], 0), 0); assert.strictEqual(A.svCustoPartida(null, 1), 100000);
+});
+t('partida paga pede 2 toques com o valor à vista; grátis começa no 1º; partida aberta com trocas avisa o custo', () => {
+    const e = { ligado: false, partidaAberta: false, custo: 700000, custoTrocas: 450000 };
+    const um = A.svBotaoUnico(e); assert.strictEqual(um.acao, 'confirmar'); assert.ok(/700 mil/.test(um.rotulo));
+    const dois = A.svBotaoUnico(Object.assign({}, e, { confirmando: true })); assert.strictEqual(dois.acao, 'jogar'); assert.ok(/700 mil/.test(dois.rotulo));
+    assert.strictEqual(A.svBotaoUnico({ ligado: false, partidaAberta: false, custo: 0 }).acao, 'jogar');
+    const ass = A.svBotaoUnico(Object.assign({}, e, { partidaAberta: true })); assert.strictEqual(ass.acao, 'assumir'); assert.ok(/450 mil/.test(ass.titulo));
+    assert.strictEqual(A.svBotaoUnico(Object.assign({}, e, { ligado: true })).acao, 'desligar');
+});
+t('loja: só começa com os buffs da tela iguais ao pedido e o total dentro do esperado', () => {
+    const todos = Object.fromEntries(A.SV_BUFFS.map(b => [b.id, true])), nada = Object.fromEntries(A.SV_BUFFS.map(b => [b.id, false]));
+    assert.strictEqual(A.svLojaPronta({ marcados: nada, queridos: [], total: null }).ok, true);
+    const sobra = A.svLojaPronta({ marcados: todos, queridos: [], total: '250.000' });
+    assert.strictEqual(sobra.ok, false, 'a tela abre com os buffs da última partida: não pode começar assim'); assert.strictEqual(sobra.clicar.length, 5);
+    assert.strictEqual(A.svLojaPronta({ marcados: todos, queridos: A.SV_BUFFS.map(b => b.id), total: '250.000' }).ok, true);
+    assert.strictEqual(A.svLojaPronta({ marcados: todos, queridos: A.SV_BUFFS.map(b => b.id), total: '400.000' }).ok, false, 'preço subiu');
+    assert.strictEqual(A.svLojaPronta({ marcados: {}, queridos: [], total: null }).ok, true, 'sem loja e sem total: grátis');
+    assert.strictEqual(A.svLojaPronta({ marcados: {}, queridos: [], total: '250.000' }).ok, false, 'loja recolhida com buff marcado');
+    assert.strictEqual(A.svLojaPronta({ marcados: {}, queridos: ['dano'], total: null }).ok, false);
+});
+t('teclas: quando o jogo soltou tudo (foco/aba), manda de novo a direção que continua valendo', () => {
+    const ap = new Set(['ArrowLeft', 'ArrowUp']);
+    assert.deepStrictEqual(A.svTeclas(ap, new Set(['ArrowLeft']), 5), { soltar: ['ArrowUp'], apertar: [] });
+    assert.deepStrictEqual(A.svTeclas(ap, new Set(['ArrowLeft', 'ArrowUp']), 0), { soltar: [], apertar: ['ArrowLeft', 'ArrowUp'] });
+    assert.deepStrictEqual(A.svTeclas(ap, new Set(['ArrowLeft']), 0), { soltar: [], apertar: ['ArrowLeft'] });
+    assert.deepStrictEqual(A.svTeclas(ap, new Set(), undefined), { soltar: ['ArrowLeft', 'ArrowUp'], apertar: [] });
+});
+t('partida sem buff mói com menos peso: no começo vai à fogueira em vez de ficar na multidão; com buff segue igual', () => {
+    const st = b => estado({ tempoMs: 60000, buffs: b, bichos: [bicho(1, -3, 0), bicho(2, -3, 1), bicho(3, -3, -1)], fogueiras: [{ id: 5, x: 4, y: 0 }] });
+    assert.strictEqual(A.svDecidir(st([]), {}, A.SV_CFG)[0], 1, 'sem buff: fogueira');
+    assert.notStrictEqual(A.svDecidir(st(['dano']), {}, A.SV_CFG)[0], 1, 'com buff: fica perto dos bichos');
+});
+/* robô com a tela do jogo de mentira: o trecho @@ARENA inteiro, com relógio e document falsos */
+function telaFalsa(o) {
+    const j = src.indexOf('/* @@ARENA-INICIO'), k = src.indexOf('/* @@ARENA-FIM');
+    const cliques = [], teclas = [], mem = Object.assign({}, o.mem), marc = Object.assign({}, o.marcados), T = {}, espera = [];
+    const bt = (id, extra) => Object.assign({ disabled: false, dataset: {}, click() { cliques.push(id); } }, extra);
+    for (const id of o.telas || []) T[id] = bt(id);
+    const buffs = Object.keys(marc).map(id => ({ dataset: { buff: id }, getAttribute: () => String(marc[id]), click() { cliques.push('buff:' + id); if (!o.semOuro) marc[id] = !marc[id]; } }));
+    const doc = { hidden: !!o.escondida, dispatchEvent() {}, getElementById: () => null, querySelector(q) {
+        const id = (q.match(/data-testid="([^"]+)"/) || [])[1];
+        if (id === 'sobrevivencia-loja-total') { const tot = A.SV_BUFFS.filter(b => marc[b.id]).reduce((x, b) => x + b.preco, 0); return tot ? { textContent: 'Total ' + tot } : null; }
+        return T[id] || null; }, querySelectorAll: () => buffs };
+    const win = { dispatchEvent(e) { teclas.push(e.type + ' ' + e.key); } }, avisos = [];
+    const M = new Function('document', 'window', 'KeyboardEvent', 'ler', 'guardar', 'log', 'avisar', 'falhou', 'renderizar', 'ABA', 'setInterval', 'clearInterval', 'setTimeout',
+        src.slice(i, f) + src.slice(j, k) + '\nreturn { ARENA, svRecomecar, svSegurar, svPasso, svTrocasAgora };')(doc, win, function (tipo, e) { Object.assign(this, e, { type: tipo }); },
+        (c, p) => (c in mem ? mem[c] : p), (c, v) => { mem[c] = v; }, () => {}, (a, m) => avisos.push(m), (a, e) => { throw e; }, () => {}, '', () => 1, () => {}, fn => espera.push(fn));
+    espera.length = 0; // o svIniciar
+    M.ARENA.ligado = true;
+    return { M, T, cliques, teclas, mem, avisos, correr() { while (espera.length) espera.shift()(); } };
+}
+const TODOS = Object.fromEntries(A.SV_BUFFS.map(b => [b.id, true])), IDS = A.SV_BUFFS.map(b => b.id);
+t('robô: a partida que recomeça sozinha desmarca os buffs da última e começa de graça; a do toque do dono leva os buffs', () => {
+    const so = telaFalsa({ telas: ['sobrevivencia-entrada', 'sobrevivencia-comecar'], marcados: TODOS, mem: { sv_buffs: IDS, sv_pago: false } });
+    so.M.ARENA.trocas = 3; assert.strictEqual(so.M.svTrocasAgora(), 0, 'sem toque, sem troca paga');
+    so.M.svRecomecar(); so.correr();
+    assert.deepStrictEqual(so.cliques, IDS.map(b => 'buff:' + b).concat('sobrevivencia-comecar'));
+    const dono = telaFalsa({ telas: ['sobrevivencia-entrada', 'sobrevivencia-comecar'], marcados: TODOS, mem: { sv_buffs: IDS, sv_pago: true } });
+    dono.M.svRecomecar(); dono.correr(); assert.deepStrictEqual(dono.cliques, ['sobrevivencia-comecar']);
+});
+t('robô: loja diferente do pedido (buff que não desmarca) → não começa, avisa e desliga', () => {
+    const x = telaFalsa({ telas: ['sobrevivencia-entrada', 'sobrevivencia-comecar'], marcados: TODOS, semOuro: true, mem: { sv_buffs: [], sv_pago: true } });
+    x.M.svRecomecar(); x.correr();
+    assert.ok(!x.cliques.includes('sobrevivencia-comecar')); assert.strictEqual(x.avisos.length, 1); assert.strictEqual(x.M.ARENA.ligado, false);
+});
+t('robô: com a partida aberta ou a entrada "preparando", o 2º clique automático não abre a janela Minigames; aba escondida não começa', () => {
+    const a = telaFalsa({ telas: ['sobrevivencia-camada', 'minigames-icone'], marcados: {} }); a.M.svRecomecar(); a.correr(); assert.deepStrictEqual(a.cliques, []);
+    const b = telaFalsa({ telas: ['sobrevivencia-entrada', 'sobrevivencia-comecar', 'minigames-icone'], marcados: {} }); b.T['sobrevivencia-comecar'].disabled = true;
+    b.M.svRecomecar(); b.correr(); assert.deepStrictEqual(b.cliques, []);
+    const c = telaFalsa({ telas: ['sobrevivencia-entrada', 'sobrevivencia-comecar'], marcados: {}, escondida: true }); c.M.svRecomecar(); c.correr(); assert.deepStrictEqual(c.cliques, []);
+});
+t('robô: o jogo soltou as teclas (bits 0) → a mesma direção vai de novo; o fim da partida anterior não desliga o robô recém-ligado', () => {
+    const x = telaFalsa({ telas: ['sobrevivencia-camada'], marcados: {} });
+    x.M.ARENA.ref = { st: {}, bits: 0 }; x.M.svSegurar(new Set(['ArrowLeft'])); x.M.ARENA.ref.bits = 4; x.M.svSegurar(new Set(['ArrowLeft']));
+    assert.deepStrictEqual(x.teclas, ['keydown ArrowLeft']);
+    x.M.ARENA.ref.bits = 0; x.M.svSegurar(new Set(['ArrowLeft'])); assert.strictEqual(x.teclas.length, 2);
+    x.M.ARENA.ref.st = { fase: 'fim' }; x.M.ARENA.comecouEm = Date.now(); x.mem.sv_pago = true; x.M.svPasso();
+    assert.strictEqual(x.M.ARENA.ligado, true); assert.strictEqual(x.mem.sv_pago, true); assert.strictEqual(x.mem.sv_partidas, undefined);
 });
 
 console.log(`\n${n} testes ok`);

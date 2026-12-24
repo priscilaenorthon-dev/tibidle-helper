@@ -8738,3 +8738,20 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Plasma ao vivo (ShamanBr): anel novo é empilhável, sem iid; vestido ganha iid e o preset o lê; o pino é aceito, mas cai ("sumiu") quando o anel cheio volta à
   mochila. Na cidade 45 s vestido não gastaram nada.
 - Testes: `testes/invasao.test.js`.
+
+## Sobrevivência conferida (24/12, versão a definir) — ouro só com o toque, teclas soltas, partida sem buff
+- **Motor**: hoje está no chunk 1231, módulo 81231. As regras da partida não mudaram desde 08/12: 4 partidas iguais, passo a passo no resultado, nos motores de
+  08/12, 18/12 e 24/12. A escada e as fichas vêm do servidor (não dá para conferir pelo cliente); as cópias são de 16/12.
+- **Teclas**: o jogo solta todas as setas quando a janela perde o foco, a aba some ou um botão recebe foco (até do helper). O robô só mandava a tecla na mudança
+  de direção: o Cavaleiro parava ou andava num eixo só. `svTeclas` compara com as teclas que o jogo tem (`ref.bits`) e manda de novo.
+- **Ouro**: partida paga pede 2 toques com o valor no botão; "recomeçar sozinho" vai sem buff e sem troca (antes gastava até 700 mil por partida, sem parar).
+  `svLojaPronta`: a tela abre com os buffs da última partida marcados; se a loja não ficar igual ao pedido, ou o total passar do esperado, não começa.
+- **Começo**: o 2º clique automático não abre mais a janela Minigames por cima da partida; aba escondida não começa partida (a abertura não pausa e o servidor
+  escolhe as 21 cartas); partida encerrada pelo servidor entra no histórico; JOGAR na tela de fim não anota a anterior de novo nem desliga o robô.
+- **Partida sem buff**: `pesoMoerSemBuff` 0,4 (era 3 até 4:00 e 0,8 depois). Confirmação em 90 sementes novas por conta: +0,5 ± 1,3 (nível 248), +1,7 ± 1,6 (326),
+  +1,5 ± 1,4 (337); juntas +1,2 ± 0,8. Com os 5 buffs só foi testado tirar o reforço do começo: −0,3 a −1,4, não entrou.
+- Sem ganho: recuo com histerese (45 → 70 % de vida), parar de moer com a cota adiantada, vidaMoer 15/50 %, boss só com vida > 60 %, raio de perigo 6.
+- **Placar simulado, robô de antes** (média; 10 %–90 % das partidas): nível 337 início 85: 125 (101–139) sem buff, 152 (130–159) com 5 buffs + 3 trocas; início 90: 152
+  (127–163). 326 início 80: 120 (100–138) e 145 (128–154). 248: 119 (102–131) sem buff no início 70 e 144 (122–154) pago no início 80. Uma partida paga custa ~580 mil em média
+  (250 mil de buffs + 2,3 trocas), até 700 mil.
+- As simulações de 16/12 com "Blood Rage" na u2tag e na XundaBr usavam o Cavaleiro velho sem a magia (o motor lê `knightVivo`, só o `retrato` tinha sido mudado).
