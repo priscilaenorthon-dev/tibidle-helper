@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.87.2
+// @version      2.88.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.87.2';
+    const VERSAO = '2.88.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19045,11 +19045,22 @@
         if (o.ouro <= o.reserva) return { mercado: false, motivo: 'o ouro da conta não passa da reserva' };
         return { mercado: true, motivo: null };
     }
-    /* o que o TOP 100 gasta sozinho em buffs depois de ligado; null quando o servidor não diz o preço */
-    function invMaxBuffsTxt(precos, reserva) {
-        const p = Number(precos && precos.pacotePorJanela) || 0;
-        return p > 0 ? { janela: p, dia: p * 3, minimo: p + (Number(reserva) || 0) } : null;
+    /* 2.88.0 — TUDO o que a Invasão custa, antes de gastar (dono, 24/12: "ele tem que avisar quanto que vai gastar em tudo"; "é só me informar e
+     * eu na hora vejo se vale a pena"). o = {passos do invMaximo, precos, faltam: nº de janelas de hoje sem buff, ouro} */
+    function invMaxConta(o) {
+        const L = o.passos || [], pecas = L.reduce((a, x) => a + (Number(x.preco) || 0), 0), imb = L.reduce((a, x) => a + (Number(x.custo) || 0) - (Number(x.preco) || 0), 0);
+        const janela = Number(o.precos && o.precos.pacotePorJanela) || 0, buffs = janela * (Number(o.faltam) || 0), total = pecas + imb + buffs;
+        return { pecas, imb, janela, faltam: Number(o.faltam) || 0, buffs, dia: janela * 3, total, sobra: o.ouro == null ? null : o.ouro - total };
     }
+    /* 2.88.0 — a conta alcança o top 100? O ranking soma as janelas do dia: compara a previsão de UMA janela com o 100º por janela rodada.
+     * Folga de 5 % para os dois lados = "no limite" (o crítico sozinho muda uns 5 % de uma janela para outra). null sem ranking de hoje. */
+    function invChance(prev, corte, rodadas) {
+        const p = Number(prev) || 0, c = Number(corte) || 0, n = Number(rodadas) || 0;
+        if (!(p > 0) || !(c > 0) || !(n > 0)) return null;
+        const cj = Math.round(c / n), dif = p / cj - 1;
+        return { prev: Math.round(p), corteJanela: cj, pct: Math.round(dif * 100), nivel: dif >= 0.05 ? 'entra' : dif > -0.05 ? 'limite' : 'fora' };
+    }
+    const invJanelasRodadas = (m, agora) => ((m && m.janelas) || []).filter(j => j && !j.cancelada && Number(j.startAtMs) > 0 && Number(j.startAtMs) + 4 * 60000 < agora).length;
     const INV_MAX_NAO = new Set(['pair of nightmare boots']); // o dono disse para não comprar (23/12)
     const INV_IMB = { Strike: { cat: 3, attr: 'critical hit', custo: 1450000 }, Epiphany: { cat: 16, attr: 'skillboost magic level', custo: 610000 }, Precision: { cat: 15, attr: 'skillboost distance', custo: 700000 } };
     const INV_IMB_VOC = { KNIGHT: ['Strike'], PALADIN: ['Strike', 'Precision'], SORCERER: ['Epiphany', 'Strike'], DRUID: ['Epiphany', 'Strike'] };
@@ -20595,7 +20606,18 @@
         }
     }
     /* ---- 2.87.0 — botão INVASÃO NO MÁXIMO: 1º toque lê e mostra a conta (só leitura); 2º toque compra, imbui, pina e liga o TOP 100 ---- */
-    const invMaxModoAgora = () => invMaxModo({ socket: socketAberto(), trava: travaJogo(), premium: mkPremiumAgora(), ouro: mlOuroNormal(), reserva: INV_MAX_RESERVA });
+    /* 2.88.0 — a reserva de 5 milhões virou opção na tela (ligada até o dono desligar) */
+    const invMaxReserva = () => ler('inv_max_reserva', true) === false ? 0 : INV_MAX_RESERVA;
+    const invFaltamHoje = () => { const h = INV.hoje; if (!h) return 0; const p = invPacoteDecisao({ date: h.date, precos: h.precos, pacote: h.pacote, buffs: h.buffs, buffsPorJanela: h.buffsPorJanela, abertas: invJanelasAbertas(INV.meta, Date.now()), ouro: Infinity, reserva: 0 }); return p ? p.janelas.length : 0; };
+    /* o ranking e o nosso replay ANTES da simulação: o replay calibra o dano (24/12: lido depois, a previsão saiu 55,7 mil no lugar de 62,8 mil) */
+    async function invMaxRanking() {
+        for (let i = 0; i < 40 && INV.lendo; i++) await dorme(500);
+        if (!INV.corte || INV.corte.date !== INV.hoje.date) { try { await invLerReplays(true); } catch (e) { falhou('invasão (ranking)', e); } }
+    }
+    function invMaxChance() { // na hora de desenhar: sempre com a simulação mais nova
+        return invChance(INV.sim && INV.sim.total, INV.corte && INV.corte.date === INV.hoje.date && INV.corte.corte, invJanelasRodadas(INV.meta, Date.now()));
+    }
+    const invMaxModoAgora = () => invMaxModo({ socket: socketAberto(), trava: travaJogo(), premium: mkPremiumAgora(), ouro: mlOuroNormal(), reserva: invMaxReserva() });
     async function invMaxLer() {
         INV.max = { fase: 'lendo', txt: 'lendo o que você tem…' }; renderizar();
         try {
@@ -20604,9 +20626,10 @@
             if (!INV.hoje || !INV.hoje.def) { const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); }
             if (!INV.hoje || !INV.hoje.def) throw new Error('a invasão de hoje não veio do jogo — tente de novo em um minuto');
             const T0 = INV.pecasT; await invLerPecas(true); if (!INV.pecas || INV.pecasT === T0) throw new Error('não consegui ler o seu depósito e a mochila');
-            await invPlanoHojePronto();
+            INV.max.txt = 'lendo o ranking de hoje…'; renderizar(); await invMaxRanking();
+            INV.max.txt = 'simulando a invasão de hoje…'; renderizar(); INV.sim = null; _invPlanoMemo = null; await invPlanoHojePronto();
             if (!modo.mercado) { // 2.87.2 — conta sem Premium ou sem ouro sobrando: nada a ler no Mercado
-                INV.max = { fase: 'pronto', t: Date.now(), passos: [], custo: 0, ganho: 0, soMontar: modo.motivo };
+                INV.max = { fase: 'pronto', t: Date.now(), passos: [], custo: 0, ganho: 0, ouro: mlOuroNormal(), soMontar: modo.motivo };
                 log('invasão no máximo: ' + modo.motivo + ' — só monto (sem comprar nada)', 'info'); renderizar(); return;
             }
             const ctx = await invCtxSemana(); if (!ctx.length) throw new Error('o simulador não fechou a conta da semana');
@@ -20626,7 +20649,7 @@
             const lvl = nivelAtual() || 1, ouro = mlOuroNormal(); if (ouro == null) throw new Error('não consegui ler o seu ouro');
             const pode = (p, v) => vocacaoPode(p.attrs, v) && (!ehTemporaria(p) || (p.origem !== undefined && !p.orderId && (p.slot === 'ring' || p.slot === 'necklace'))) && (Number(p.attrs && p.attrs.level) || 0) <= lvl;
             const minhas = new Set(((MK.minhas || []).map(x => x && x.id)).filter(Boolean));
-            const R = invMaximo({ pecas: INV.pecas, copias: copias.filter(x => !minhas.has(x.orderId)), ctx, ouro, reserva: INV_MAX_RESERVA, pode, imb: imbValor });
+            const R = invMaximo({ pecas: INV.pecas, copias: copias.filter(x => !minhas.has(x.orderId)), ctx, ouro, reserva: invMaxReserva(), pode, imb: imbValor });
             INV.max = Object.assign({ fase: 'pronto', t: Date.now(), ouro, media: Math.round(ctx.reduce((a, x) => a + x.soma, 0) / ctx.length) }, R);
             log(`invasão no máximo: ${R.passos.length ? R.passos.map(invMaxTxt).join(' · ') : 'nada à venda ou por imbuir que valha o ouro'} — ${pgInt(R.custo)} de ouro, +${pgInt(R.ganho)} por janela`, 'info');
         } catch (e) { INV.max = { fase: 'erro', txt: e.message }; log('invasão no máximo: ' + e.message, 'erro'); }
@@ -20690,11 +20713,11 @@
             for (const x of X.passos) {
                 X.txt = invMaxTxt(x); renderizar();
                 let iid = x.iid;
-                const cabe = (custo) => { const g = mlOuroNormal(); return g != null && g - custo >= INV_MAX_RESERVA; };
+                const cabe = (custo) => { const g = mlOuroNormal(); return g != null && g - custo >= invMaxReserva(); };
                 if (x.orderId) {
                     const y0 = await mkPedir('market_copies', { category: x.cat }), y = y0.erro ? null : ((MK.copias['cat:' + x.cat] || {}).copies || []).find(z => z.orderId === x.orderId);
                     if (!y || Number(y.unitPrice) !== x.preco) { anota(false, `${x.nome}: o anúncio saiu ou mudou de preço — não comprei`); continue; }
-                    if (!cabe(x.preco)) { anota(false, `${x.nome}: passaria da reserva de ${pgInt(INV_MAX_RESERVA)} — não comprei`); continue; }
+                    if (!cabe(x.preco)) { anota(false, `${x.nome}: ${invMaxReserva() ? 'passaria da reserva de ' + pgInt(invMaxReserva()) : 'o ouro não dá'} — não comprei`); continue; }
                     const c = await mkPedir('market_execute', { orderId: x.orderId, quantity: 1, requestId: mkRid() });
                     if (c.erro) { anota(false, `${x.nome}: compra não confirmada — ${mkErroTexto(c.erro)}`); if (c.erro === 'sem_resposta') break; continue; }
                     iid = y.instance.iid; anota(true, `comprado ${x.nome} por ${pgInt(x.preco)}`);
@@ -20737,18 +20760,24 @@
         const X = INV.max, f = X && X.fase, ocup = f === 'lendo' || f === 'fazendo';
         const rot = ocup ? '⏳ ' + (X.txt || '…') : f === 'pronto' ? (X.passos.length ? `CONFIRMAR: gastar até ${pgInt(X.custo)} e montar tudo` : 'CONFIRMAR: montar tudo (sem comprar nada)') : '🏆 INVASÃO NO MÁXIMO';
         let h = `<div class="pg-form"><button type="button" class="tb-bt pri" id="pg-inv-max" style="flex:1" ${ocup ? 'disabled' : ''}>${escHtml(rot)}</button></div>`;
-        const bf = invMaxBuffsTxt(INV.hoje && INV.hoje.precos, INV_RESERVA_OURO), bfTxt = bf ? `<div class="pg-mut pg-peq">Buffs: com o TOP 100 ligado o helper compra o pacote sozinho — ${pgInt(bf.janela)} por janela (${pgInt(bf.dia)} por dia), só se a conta tiver mais de ${pgInt(bf.minimo)}. Desligue o TOP 100 para parar.</div>` : '';
-        if (!X) return h + `<div class="pg-mut pg-peq">Serve em qualquer conta. O 1º toque só olha: vê o que falta e mostra o preço. O 2º toque compra e imbui o que apareceu na lista, monta os presets da semana e liga o TOP 100. As compras sempre deixam ${pgInt(INV_MAX_RESERVA)} de ouro na conta; abaixo disso ele só monta.</div>` + bfTxt;
+        const resOn = invMaxReserva() > 0, opc = `<label class="pg-peq" style="display:block"><input type="checkbox" id="pg-inv-res" ${resOn ? 'checked' : ''} ${ocup ? 'disabled' : ''}> sempre deixar ${pgInt(INV_MAX_RESERVA)} de ouro na conta (só vale para peças e imbuements)</label>`;
+        if (!X) return h + opc + '<div class="pg-mut pg-peq">Serve em qualquer conta: calcula com o nível, as skills e as peças dela. O 1º toque só olha e mostra TODO o gasto e se a conta alcança o top 100. O 2º toque compra e imbui o que apareceu na lista, grava os presets dos 7 dias e liga o TOP 100. Os buffs têm botão próprio.</div>';
+        if (f === 'pronto') h += opc;
         if (f === 'erro') h += `<div class="pg-atencao">${escHtml(X.txt)}</div>`;
-        if (f === 'pronto') h += `<div class="pg-cx pg-peq"><b>${X.passos.length ? `+${pgInt(X.ganho)} pontos por janela, em média` : X.soMontar ? 'Só montar, sem comprar peças: ' + escHtml(X.soMontar) + '.' : 'Você já está com o melhor que o ouro compra agora.'}</b>${X.passos.map(x => `<div>• ${escHtml(invMaxTxt(x))}</div>`).join('')}${X.faltaOuro ? `<div class="pg-mut">Há mais o que melhorar, mas passaria da reserva de ${pgInt(INV_MAX_RESERVA)}.</div>` : ''}</div>`;
-        if (f === 'pronto') h += bfTxt;
-        if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>Pronto: presets gravados; inscrição e buffs saem sozinhos.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}</div>`;
+        if (f === 'pronto') h += `<div class="pg-cx pg-peq"><b>${X.passos.length ? `+${pgInt(X.ganho)} pontos por janela, em média` : X.soMontar ? 'Só montar, sem comprar peças: ' + escHtml(X.soMontar) + '.' : 'Você já está com o melhor que o ouro compra agora.'}</b>${X.passos.map(x => `<div>• ${escHtml(invMaxTxt(x))}</div>`).join('')}${X.faltaOuro ? `<div class="pg-mut">Há mais o que melhorar, mas ${invMaxReserva() ? 'passaria da reserva de ' + pgInt(invMaxReserva()) : 'o ouro não dá'}.</div>` : ''}</div>`;
+        if (f === 'pronto') {
+            const c = invMaxConta({ passos: X.passos, precos: INV.hoje && INV.hoje.precos, faltam: invFaltamHoje(), ouro: X.ouro }), q = invMaxChance(), lin = (a, b) => `<div class="pg-lin"><span>${a}</span><span>${b}</span></div>`;
+            h += '<div class="pg-cx pg-peq"><b>Quanto custa</b>' + lin('peças', pgInt(c.pecas)) + lin('imbuements', pgInt(c.imb)) + lin('buffs de hoje' + (c.faltam ? ` (${c.faltam} × ${pgInt(c.janela)}, botão próprio)` : ' (já pagos ou sem janela)'), pgInt(c.buffs)) + lin('<b>total</b>', '<b>' + pgInt(c.total) + '</b>') +
+                (c.sobra != null ? lin('seu ouro → sobra', pgInt(X.ouro) + ' → ' + pgInt(c.sobra)) : '') + (c.dia ? `<div class="pg-mut">Depois, só os buffs se repetem: ${pgInt(c.dia)} por dia de Invasão, e só quando você tocar.</div>` : '') + '</div>';
+            h += q ? `<div class="${q.nivel === 'fora' ? 'pg-atencao' : 'pg-cx'} pg-peq"><b>${q.nivel === 'entra' ? 'Deve entrar no top 100' : q.nivel === 'limite' ? 'No limite do top 100' : 'Não alcança o top 100 hoje'}</b>: previsão de ${pgInt(q.prev)} por janela com buff e com o que a conta já tem; o ${INV_TOP}º está com ${pgInt(q.corteJanela)} por janela (${q.pct >= 0 ? '+' : '−'}${Math.abs(q.pct)} %).${X.ganho ? ' As compras somam ~' + pgInt(X.ganho) + ' por janela, na média da semana.' : ''} Boss diferente, corte diferente.</div>` : '<div class="pg-cx pg-peq pg-mut">Ainda não dá para dizer se entra no top 100: falta uma janela de hoje no ranking.</div>';
+        }
+        if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>Pronto: presets gravados e inscrição automática. Buffs: só no botão deles.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}</div>`;
         return h;
     }
     /* ---- v2.72.0 — TOP 100: os 4 agentes, a cada minuto com o botão ligado (chamados pelo amostrar) ----
-     *  1 INSCRIÇÃO  invasion_join (1.3.5: 500 de ouro × nível) quando as inscrições do dia estão abertas e a conta não está inscrita.
+     *  1 INSCRIÇÃO  invasion_join, só se for grátis (jogo 1.3.7) quando as inscrições do dia estão abertas e a conta não está inscrita.
      *  2 PRESET     invasão nova ou preset do jogo diferente do plano → salva (modelo do 1º + kit + munição de alvo único).
-     *  3 BUFFS      antes de cada janela: Slow, elemento principal, Dano +10 %, 2º elemento (invBuffsParaComprar), com reserva de ouro.
+     *  3 BUFFS      2.88.0: só avisa o preço; quem compra é o botão COMPRAR BUFFS (invBuffsClique).
      *  4 CORTE      depois de cada janela: ranking do dia → posição, dano do 100º e margem (Log + tela); relê o 1º (modelo). */
     const INV_RESERVA_OURO = 300000;
     const invPasso = (k, txt, nivel) => { INV.passos[k] = { txt, nivel: nivel || 'ok', t: Date.now() }; };
@@ -20773,6 +20802,7 @@
             if (est === 'abertas' && !INV.hoje) { invPedirHoje(true); await esperarQue(() => INV.hoje, 6000, 150); } // 2.87.1 — antes de inscrever, saber dos dias pagos
             if (est === 'abertas' && !INV.hoje) invPasso('inscricao', 'esperando a invasão de hoje para saber se o dia já está pago', 'info');
             else if (est === 'abertas' && invDiaPago(INV.hoje.pacote, m.date, INV.hoje.date)) invPasso('inscricao', 'dia já pago (7 dias de Invasão) — o jogo inscreve sozinho, não mando inscrição', 'ok');
+            else if (est === 'abertas' && Number(INV.hoje.precos && INV.hoje.precos.inscricao) > 0 && !INV.hoje.precos.inscricaoPaga) invPasso('inscricao', `a inscrição custa ${pgInt(INV.hoje.precos.inscricao)} — inscreva-se pela tela do jogo se valer a pena`, 'info'); // 2.88.0 — nada que custe ouro sai sozinho
             else if (est === 'abertas') {
                 if (agora - INV.joinT > 5 * 60000) {
                     INV.joinT = agora;
@@ -20827,14 +20857,16 @@
                 pj[h.date + '|' + prox] = { total: INV.sim.total, v, t: Date.now() }; guardar('inv_proj', pj);
             }
             if (est === 'inscrito' && prox != null && m && (!m.date || m.date === h.date)) await invComprarBuffs(m, h, prox, simOk);
-            else if (est === 'rodando' || est === 'preparando') invPasso('buffs', 'janela em curso — compro os da próxima quando ela acabar', 'info');
+            else if (est === 'rodando' || est === 'preparando') invPasso('buffs', 'janela em curso — os da próxima você compra quando ela acabar', 'info');
         } catch (e) { falhou('invasão (top 100)', e); }
         finally { INV.agindo = false; if (ABA === 'progresso') renderizar(); }
     }
-    async function invComprarBuffs(m, h, prox, simOk) {
+    /* 2.88.0 — buff só com o toque do dono (24/12: "deixa que eu clico, porque tem outras contas que estão mais fracas"): sem `clicou`, só diz o preço */
+    async function invComprarBuffs(m, h, prox, simOk, clicou) {
         { // 2.85.0 — servidor 1.3.5: o pacote do dia no lugar dos avulsos
             const o = ouroAtual();
             const pac = invPacoteDecisao({ date: h.date, precos: h.precos, pacote: h.pacote, buffs: h.buffs, buffsPorJanela: h.buffsPorJanela, abertas: invJanelasAbertas(m, Date.now()), ouro: o > 0 ? o : null, reserva: INV_RESERVA_OURO });
+            if (pac && pac.comprar && !clicou) { invPasso('buffs', `esperando você: ${pgInt(pac.custo)} por ${pac.janelas.length} janela${pac.janelas.length > 1 ? 's' : ''} — toque em COMPRAR BUFFS`, 'info'); return; }
             if (pac) return invComprarPacote(m, h, prox, pac);
         }
         const idx = String(prox != null ? prox : m.proximaIdx), chave = h.date + '|' + idx, jan = 'janela ' + (Number(idx) + 1);
@@ -20845,11 +20877,12 @@
         const ouro = ouroAtual();
         const ids = invBuffsParaComprar({ buffs: h.buffs, comprados: comprados(), porElem, bossElems: h.def && h.def.boss && h.def.boss.elements, ouro: ouro > 0 ? ouro : null, reserva: INV_RESERVA_OURO });
         if (!ids.length) { invPasso('buffs', comprados().length ? jan + ': ' + nomes(comprados()) : jan + ': nada comprado (ouro ' + pgInt(ouro) + ', reserva ' + pgInt(INV_RESERVA_OURO) + ')', comprados().length ? 'ok' : 'erro'); return; }
+        if (!clicou) { invPasso('buffs', 'esperando você — toque em COMPRAR BUFFS', 'info'); return; }
         const tent = ler('inv_buff_tent', {}) || {};
         if ((tent[chave] || 0) >= 2) { invPasso('buffs', jan + ': o jogo não confirmou ' + nomes(ids) + ' (2 tentativas) — não tento mais nesta janela', 'erro'); return; }
         for (const k of Object.keys(tent)) if (!k.startsWith(h.date + '|')) delete tent[k];
         /* 2.83.5 — o passo 4 pode ter levado até ~1 min: se a janela já começou a preparar, não compro (iria para a seguinte) */
-        if (invEstadoJanelas(INV.meta, Date.now()) !== 'inscrito' || invProximaIdx(INV.meta, Date.now()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — compro na próxima passada', 'info'); return; }
+        if (invEstadoJanelas(INV.meta, Date.now()) !== 'inscrito' || invProximaIdx(INV.meta, Date.now()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — toque de novo', 'info'); return; }
         tent[chave] = (tent[chave] || 0) + 1; guardar('inv_buff_tent', tent);
         for (const id of ids) { enviarWS({ type: 'invasion_buff_buy', data: { buffId: id, requestId: mkRid() } }); await dorme(900); }
         const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150);
@@ -20873,7 +20906,7 @@
         const tent = ler('inv_buff_tent', {}) || {};
         for (const k of Object.keys(tent)) if (!k.startsWith(h.date + '|')) delete tent[k];
         if ((tent[chave] || 0) >= 2) { invPasso('buffs', jan + ': o jogo não confirmou o pacote (2 tentativas) — não tento mais nesta janela', 'erro'); return; }
-        if (invEstadoJanelas(INV.meta, Date.now()) !== 'inscrito' || invProximaIdx(INV.meta, Date.now()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — compro na próxima passada', 'info'); return; }
+        if (invEstadoJanelas(INV.meta, Date.now()) !== 'inscrito' || invProximaIdx(INV.meta, Date.now()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — toque de novo', 'info'); return; }
         tent[chave] = (tent[chave] || 0) + 1; guardar('inv_buff_tent', tent);
         enviarWS({ type: 'invasion_buff_buy', data: { buffId: INV_PACOTE_ID, requestId: mkRid() } });
         await dorme(900);
@@ -20882,17 +20915,36 @@
         const ok = invPacoteTem(bpj[idx], (INV.hoje && INV.hoje.buffs) || h.buffs);
         if (ok) { const t2 = ler('inv_buff_tent', {}) || {}; t2[chave] = 2; guardar('inv_buff_tent', t2); }
         log(`invasão (top 100): ${ok ? `pacote de buffs comprado para ${pac.janelas.length} janela${pac.janelas.length > 1 ? 's' : ''} (${pgInt(pac.custo)} de ouro)` : 'pedi o pacote de buffs, mas o jogo não confirmou'}`, ok ? 'ok' : 'erro');
-        invPasso('buffs', ok ? `${jan}: pacote comprado (${pgInt(pac.custo)})` : jan + ': pacote sem confirmação — tento de novo no próximo minuto', ok ? 'ok' : 'erro');
+        invPasso('buffs', ok ? `${jan}: pacote comprado (${pgInt(pac.custo)})` : jan + ': pacote sem confirmação — confira o ouro e toque de novo', ok ? 'ok' : 'erro');
+    }
+    /* 2.88.0 — o toque do dono: compra o que falta das janelas de hoje, uma vez */
+    async function invBuffsClique() {
+        if (INV.agindo || INV.buffComprando) { invPasso('buffs', 'o helper está lendo a invasão — toque de novo em um minuto', 'info'); renderizar(); return; }
+        INV.buffComprando = INV.agindo = true; renderizar();
+        try {
+            const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150);
+            const m = INV.meta, est = invEstadoJanelas(m, Date.now()), h = INV.hoje;
+            if (!h || INV.t === t0) invPasso('buffs', 'o jogo não respondeu — nada comprado; toque de novo', 'erro');
+            else if (est !== 'inscrito') invPasso('buffs', est === 'abertas' ? 'a conta não está inscrita hoje — nada comprado' : 'agora não dá (' + est + ') — nada comprado', 'erro');
+            else await invComprarBuffs(m, h, invProximaIdx(m, Date.now()), true, true);
+        } catch (e) { falhou('invasão (buffs)', e); }
+        finally { INV.buffComprando = INV.agindo = false; renderizar(); }
+    }
+    function invBuffsTela() {
+        const p = INV.hoje && INV.hoje.precos, n = invFaltamHoje(), j = Number(p && p.pacotePorJanela) || 0;
+        if (!n || !j) return '';
+        const conf = INV.confBuff && INV.confBuff.ate > Date.now() && INV.confBuff.n === n && INV.confBuff.j === j;
+        return `<div class="pg-form"><button type="button" class="tb-bt" id="pg-inv-buff" style="flex:1" ${INV.buffComprando ? 'disabled' : ''}>${INV.buffComprando ? '⏳ comprando…' : conf ? `CONFIRMAR: gastar ${pgInt(n * j)} em buffs` : `COMPRAR BUFFS DE HOJE — ${pgInt(n * j)} (${n} janela${n > 1 ? 's' : ''})`}</button></div>`;
     }
     /* v2.72.0 — UM BOTÃO SÓ (dono, 30/11): TOP 100 ligado/desligado. Ligar pede 2 toques (gasta ouro com buffs); desligar, 1.
      * O resto da tela é só leitura: o que cada agente fez, a situação no ranking e o plano por personagem. */
     function pgTelaInvasao() {
         const d = INV.hoje, on = invLigado(), agora = Date.now();
         const custoTxt = invCustoTxt(d && d.precos, pgInt); // 2.85.0
-        const ajuda = `<details class="pg-aj" data-k="pg-inv-aj"><summary>? como funciona</summary><div>Só os ${INV_TOP} primeiros do dia ganham prêmio, e o que pontua é o dano NO BOSS. Ligado, o helper faz sozinho, a cada minuto: <b>1 inscrição</b> quando abre (desde a 1.3.5, 21/12, o jogo cobra 500 de ouro por nível da conta); <b>2 preset</b> da party — o do <b>simulador</b> (2.83.0): para cada personagem, todas as barras de 1 a 4 magias que ele tem, em todas as ordens, nas casas que mais veem o boss, lançamento a lançamento como o jogo faz (a cada 2 s a 1ª magia pronta e ao alcance; o ataque da arma nos segundos ímpares; regras medidas em 24 replays, erro de 0,6 % no dano), com o dano desta conta calibrado pelo seu último replay; e munição de ALVO ÚNICO no Paladino; <b>3 buffs</b> antes da janela — desde a 1.3.5 é o pacote do dia (Slow, Dano +10 % e todos os elementos juntos), 200 mil por janela, uma compra só para as janelas que faltam; nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}${custoTxt ? ' (hoje: ' + custoTxt + ')' : ''}; <b>4 corte</b> — depois de cada janela lê o ranking e mostra a posição e quanto falta para o ${INV_TOP}º. Precisa da página do jogo aberta. Desligado, nada é enviado.</div></details>`;
+        const ajuda = `<details class="pg-aj" data-k="pg-inv-aj"><summary>? como funciona</summary><div>Só os ${INV_TOP} primeiros do dia ganham prêmio, e o que pontua é o dano NO BOSS. Ligado, o helper faz sozinho, a cada minuto: <b>1 inscrição</b> quando abre (desde a 1.3.5, 21/12, o jogo cobra 500 de ouro por nível da conta); <b>2 preset</b> da party — o do <b>simulador</b> (2.83.0): para cada personagem, todas as barras de 1 a 4 magias que ele tem, em todas as ordens, nas casas que mais veem o boss, lançamento a lançamento como o jogo faz (a cada 2 s a 1ª magia pronta e ao alcance; o ataque da arma nos segundos ímpares; regras medidas em 24 replays, erro de 0,6 % no dano), com o dano desta conta calibrado pelo seu último replay; e munição de ALVO ÚNICO no Paladino; <b>3 buffs</b> — desde a 2.88.0 só quando você toca em COMPRAR BUFFS; desde a 1.3.5 é o pacote do dia (Slow, Dano +10 % e todos os elementos juntos), 200 mil por janela, uma compra só para as janelas que faltam; nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}${custoTxt ? ' (hoje: ' + custoTxt + ')' : ''}; <b>4 corte</b> — depois de cada janela lê o ranking e mostra a posição e quanto falta para o ${INV_TOP}º. Precisa da página do jogo aberta. Desligado, nada é enviado.</div></details>`;
         const conf = INV.conf > agora;
-        const bt = `<button type="button" class="tb-bt ${on ? '' : 'pri'}" id="pg-inv-top" style="flex:1">${on ? '■ TOP 100 LIGADO — tocar para desligar' : conf ? 'confirmar: ligar e pagar ' + (custoTxt || 'buffs (~135 mil/janela)') + '?' : '▶ LIGAR TOP 100 AUTOMÁTICO'}</button>`;
-        let h = invMaxTela() + `<div class="pg-form">${bt}</div>`;
+        const bt = `<button type="button" class="tb-bt ${on ? '' : 'pri'}" id="pg-inv-top" style="flex:1">${on ? '■ TOP 100 LIGADO — tocar para desligar' : conf ? 'confirmar: ligar (não gasta ouro)?' : '▶ LIGAR TOP 100 AUTOMÁTICO'}</button>`;
+        let h = invMaxTela() + invBuffsTela() + `<div class="pg-form">${bt}</div>`;
         if (!d) { if (on || !INV.pedidoT) invPedirHoje(false); return h + `<div class="pg-cx pg-mut">Pedindo a invasão de hoje ao jogo…</div>` + ajuda; }
         const def = d.def || {}, boss = def.boss || {};
         const el = (boss.elements || []).filter(e => e && e.percent).map(e => `${rotuloElem(e.type)} ${e.percent > 0 ? '−' + e.percent + ' %' : '+' + (-e.percent) + ' %'}`).join(' · ') || 'sem resistências';
@@ -20948,13 +21000,19 @@
     }
     function ligarInvasao() {
         const bm = $('#pg-inv-max'); if (bm) bm.onclick = () => { const f = INV.max && INV.max.fase; if (f === 'lendo' || f === 'fazendo') return; (f === 'pronto' ? invMaxFazer() : invMaxLer()).catch(e => falhou('invasão no máximo', e)); };
+        const rs = $('#pg-inv-res'); if (rs) rs.onchange = () => { guardar('inv_max_reserva', rs.checked); INV.max = null; renderizar(); };
+        const bb = $('#pg-inv-buff'); const aoTocar = () => {
+            const n = invFaltamHoje(), j = Number(INV.hoje && INV.hoje.precos && INV.hoje.precos.pacotePorJanela) || 0, c = INV.confBuff;
+            if (c && c.ate > Date.now() && c.n === n && c.j === j) { INV.confBuff = null; invBuffsClique().catch(e => falhou('invasão (buffs)', e)); return; }
+            INV.confBuff = { ate: Date.now() + 8000, n, j }; renderizar(); setTimeout(() => { if (INV.confBuff && Date.now() >= INV.confBuff.ate) { INV.confBuff = null; renderizar(); } }, 8100);
+        }; if (bb) bb.onclick = aoTocar;
         const bt = $('#pg-inv-top'); if (!bt) return;
         bt.onclick = () => {
             const agora = Date.now();
             if (invLigado()) { guardar('inv_top100', false); INV.conf = 0; log('invasão: TOP 100 desligado — nada mais é enviado', 'info'); renderizar(); return; }
             if (INV.conf > agora) {
                 INV.conf = 0; guardar('inv_top100', true); INV.agenteT = 0; INV.ultRuns = null; INV.ultProx = undefined;
-                log('invasão: TOP 100 LIGADO — inscrição, preset do simulador, buffs (' + (invCustoTxt(INV.hoje && INV.hoje.precos, pgInt) || '~135 mil/janela') + ', reserva ' + pgInt(INV_RESERVA_OURO) + ') e vigia do corte', 'ok');
+                log('invasão: TOP 100 LIGADO — inscrição grátis, preset do simulador e vigia do corte (buffs só no botão deles)', 'ok');
                 invAgente().catch(e => falhou('invasão (top 100)', e));
                 renderizar(); return;
             }
@@ -20981,7 +21039,7 @@
         const ap = sub === 'prey' ? null : pgAlertaPrey(PROG.prey);
         if (ap && ap.nivel === 'aviso') h += `<div class="pg-atencao pg-peq">⚠ prey — ${escHtml(ap.texto)}</div>`;
         h += sub === 'bestiario' ? pgTelaBestiario() : sub === 'invasao' ? pgTelaInvasao() : sub === 'offline' ? pgTelaOffline() : sub === 'prey' ? pgTelaPrey() : pgTelaBestiario();
-        return h + `<div class="pg-rodape">${sub === 'invasao' ? 'Só os dois botões enviam algo ao jogo: o NO MÁXIMO compra e imbui no 2º toque; o TOP 100 cuida de inscrição, preset e buffs enquanto ligado. O resto é leitura.' : 'Só leitura: nada nesta aba envia comando ao jogo.'}</div></div>`;
+        return h + `<div class="pg-rodape">${sub === 'invasao' ? 'Só os botões enviam algo ao jogo: o NO MÁXIMO compra e imbui no 2º toque; o COMPRAR BUFFS gasta no 2º toque; o TOP 100 cuida de inscrição e preset, sem gastar ouro. O resto é leitura.' : 'Só leitura: nada nesta aba envia comando ao jogo.'}</div></div>`;
     }
     function ligarProgresso() {
         $$('[data-pg-sub]').forEach(b => { b.onclick = () => { guardar('prog_sub', b.dataset.pgSub); renderizar(); }; });

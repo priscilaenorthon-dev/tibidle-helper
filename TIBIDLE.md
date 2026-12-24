@@ -8689,3 +8689,13 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
 - Testes: `testes/invasao.test.js`, `testes/invsim.test.js`.
 - **INVASÃO NO MÁXIMO em qualquer conta** (dono, 24/12): conta sem Premium ou com até 5 milhões não lê o Mercado, só monta (`invMaxModo`); a tela
   diz quanto os buffs custam por janela e por dia antes do 2º toque. Terça usa o Necropharus de verdade (656 ms/casa), não o Minotaur (1.500).
+
+
+## 2.88.0 (24/12) — Invasão: todo o gasto à vista, buffs só no toque
+Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me informar e eu na hora vejo se vale a pena"; "deixa que eu clico").
+- **Buffs não saem mais sozinhos.** Botão COMPRAR BUFFS DE HOJE, com o valor, 2 toques (`invBuffsClique`). O TOP 100 só avisa que espera. Nada que
+  custe ouro sai sozinho: se a inscrição voltar a ser paga, o helper também só avisa.
+- **Quanto custa** (`invMaxConta`): peças, imbuements, buffs de hoje, total, sobra e o que se repete por dia, antes do 2º toque.
+- **Vale a pena?** (`invChance`): previsão de uma janela × o 100º de hoje por janela rodada; ±5 % = no limite.
+- A reserva de 5 milhões virou opção na tela (`inv_max_reserva`, ligada).
+- Testes: `testes/invasao.test.js`.

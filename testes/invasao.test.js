@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invMaximo, invMaxModo, invMaxBuffsTxt, INV_MAX_RESERVA, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invMaximo, invMaxModo, invMaxConta, invChance, invJanelasRodadas, INV_MAX_RESERVA, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -191,8 +191,24 @@ t('2.87.2 — invMaxModo: o botão serve em conta sem Premium e sem ouro (só mo
     assert.strictEqual(M.invMaxModo(b).mercado, true);
     for (const x of [{ premium: false }, { ouro: 5e6 }, { ouro: 0 }, { ouro: null }]) { const r = M.invMaxModo(Object.assign({}, b, x)); assert.strictEqual(r.mercado, false); assert(r.motivo && !r.erro); }
     assert(M.invMaxModo(Object.assign({}, b, { socket: false })).erro); assert(M.invMaxModo(Object.assign({}, b, { trava: 'Scan' })).erro);
-    assert.deepStrictEqual(M.invMaxBuffsTxt({ pacotePorJanela: 200000 }, 300000), { janela: 200000, dia: 600000, minimo: 500000 });
-    assert.strictEqual(M.invMaxBuffsTxt(null, 1), null);
+});
+t('2.88.0 — invMaxConta: peças, imbuements, buffs, total e sobra', () => {
+    const c = M.invMaxConta({ passos: [{ preco: 400000, custo: 1010000 }, { preco: 0, custo: 1450000 }], precos: { pacotePorJanela: 200000 }, faltam: 2, ouro: 9e6 });
+    assert.deepStrictEqual(c, { pecas: 400000, imb: 2060000, janela: 200000, faltam: 2, buffs: 400000, dia: 600000, total: 2860000, sobra: 6140000 });
+    assert.strictEqual(M.invMaxConta({ passos: [], precos: null, faltam: 0, ouro: null }).sobra, null);
+});
+t('2.88.0 — invChance: previsão de uma janela × o 100º por janela rodada; sem ranking = null', () => {
+    assert.strictEqual(M.invChance(62808, 54482, 1).nivel, 'entra'); assert.strictEqual(M.invChance(62808, 54482 * 2, 2).pct, 15);
+    assert.strictEqual(M.invChance(53000, 54482, 1).nivel, 'limite'); assert.strictEqual(M.invChance(30000, 54482, 1).nivel, 'fora');
+    for (const x of [[0, 1, 1], [1, 0, 1], [1, 1, 0], [undefined, undefined, undefined]]) assert.strictEqual(M.invChance(...x), null);
+    const m = { janelas: [{ startAtMs: 1e6 }, { startAtMs: 2e6 }, { startAtMs: 5e5, cancelada: true }] };
+    assert.strictEqual(M.invJanelasRodadas(m, 1e6 + 4 * 60000 + 1), 1); assert.strictEqual(M.invJanelasRodadas(null, 1), 0);
+});
+t('2.88.0 — nada de buff sem o toque: o laço do TOP 100 chama invComprarBuffs sem `clicou`, e só invBuffsClique passa', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8');
+    assert.strictEqual((src.match(/await invComprarBuffs\([^\n]*true, true\);/g) || []).length, 1);
+    assert(src.includes('await invComprarBuffs(m, h, prox, simOk);'));
+    assert(src.includes('if (pac && pac.comprar && !clicou)') && src.indexOf('if (pac && pac.comprar && !clicou)') < src.indexOf('if (pac) return invComprarPacote'));
 });
 t('2.87.2 — jogo 1.3.7: inscrição grátis no texto do custo', () => {
     assert.strictEqual(M.invCustoTxt({ inscricao: 0, inscricaoPaga: true, pacotePorJanela: 200000 }), 'inscrição grátis + pacote de buffs 200000 por janela');
