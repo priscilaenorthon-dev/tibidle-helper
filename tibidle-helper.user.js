@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.88.3
+// @version      2.89.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.88.3';
+    const VERSAO = '2.89.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19073,6 +19073,23 @@
         const pinos = new Set(o.pinos || []), prot = new Set(o.prot || []), ja = new Set(o.ja || []), vistas = new Set();
         return (o.pecas || []).filter(p => p && p.iid && p.nome && p.origem !== 'corpo' && pinos.has(p.iid) && !prot.has(p.iid) && !ja.has(p.iid) && !vistas.has(p.iid) && vistas.add(p.iid)).map(p => ({ iid: p.iid, nome: p.nome }));
     }
+    /* 2.89.0 — cadeado que já pode sair (dono, 24/12: "tira o bloqueio de coisas antigas para eu pôr para vender, mas cuidado com os itens que uso
+     * para farmar"). libera = trancada PELO HELPER para a Invasão, guardada, fora de todo preset e nunca vista vestida. confere = as outras
+     * trancadas nas mesmas condições (cadeado do dono): só aviso, o helper não mexe. o = {pecas, prot, nossas, pinos, vestidas} */
+    function invParaDestrancar(o) {
+        const S = (x) => new Set(x || []), prot = S(o.prot), nossas = S(o.nossas), pinos = S(o.pinos), vest = S(o.vestidas), corpo = S((o.pecas || []).filter(p => p && p.origem === 'corpo').map(p => p.iid)), vistas = new Set();
+        const L = (o.pecas || []).filter(p => p && p.iid && p.nome && p.origem !== 'corpo' && prot.has(p.iid) && !pinos.has(p.iid) && !vest.has(p.iid) && !corpo.has(p.iid) && !vistas.has(p.iid) && vistas.add(p.iid)).map(p => ({ iid: p.iid, nome: p.nome }));
+        return { libera: L.filter(p => nossas.has(p.iid)), confere: L.filter(p => !nossas.has(p.iid)) };
+    }
+    /* 2.89.0 — comprar ou não (dono, 24/12: "não ficar comprando itens nem pondo imbuement sem necessidade; me avisar se tiver coisa melhor").
+     * nivel = o de invChanceTxt (null = sem ranking); com = o nível já com as compras. */
+    function invVereditoCompra(nivel, com, n) {
+        if (!n) return { botao: false, txt: 'Nada para comprar: você já está com o melhor que vale o ouro.' };
+        if (nivel === 'entra') return { botao: true, txt: 'Não precisa comprar: com o que você tem já deve entrar no top 100. Fica só o aviso de que há coisa melhor:' };
+        if (nivel === 'fora') return { botao: false, txt: 'Não compre: nem com estas compras a conta alcança o top 100 hoje:' };
+        if (nivel === 'compra' || nivel === 'limite') return { botao: true, txt: com === 'entra' ? 'Vale pensar: com estas compras a conta deve entrar no top 100:' : 'Pode ajudar, mas mesmo comprando fica no limite do top 100:' };
+        return { botao: true, txt: 'Há coisa melhor, mas ainda não dá para dizer se põe a conta no top 100:' };
+    }
     const INV_MAX_NAO = new Set(['pair of nightmare boots']); // o dono disse para não comprar (23/12)
     const INV_IMB = { Strike: { cat: 3, attr: 'critical hit', custo: 1450000 }, Epiphany: { cat: 16, attr: 'skillboost magic level', custo: 610000 }, Precision: { cat: 15, attr: 'skillboost distance', custo: 700000 } };
     /* 2.88.2 — material de cada imbuement nível 3 (/assets/v327/imbuements.json) + altar 200 mil + proteção 50 mil */
@@ -20652,7 +20669,7 @@
             if (MK.ocupado) throw new Error('o Mercado está ocupado (' + MK.ocupado + ')');
             if (!INV.hoje || !INV.hoje.def) { const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); }
             if (!INV.hoje || !INV.hoje.def) throw new Error('a invasão de hoje não veio do jogo — tente de novo em um minuto');
-            const T0 = INV.pecasT; await invLerPecas(true); if (!INV.pecas || INV.pecasT === T0) throw new Error('não consegui ler o seu depósito e a mochila');
+            const T0 = INV.pecasT; await invLerPecas(true); if (!INV.pecas || INV.pecasT === T0) throw new Error('não consegui ler o seu depósito e a mochila'); invAnotarVestidas();
             INV.max.txt = 'lendo o ranking de hoje…'; renderizar(); await invMaxRanking();
             INV.max.txt = 'simulando a invasão de hoje…'; renderizar(); INV.sim = null; _invPlanoMemo = null; await invPlanoHojePronto();
             if (!modo.mercado) { // 2.87.2 — conta sem Premium ou sem ouro sobrando: nada a ler no Mercado
@@ -20736,14 +20753,15 @@
         }
         return n;
     }
-    async function invMaxFazer() {
+    async function invMaxFazer(comprar) { // 2.89.0 — sem comprar = só monta com o que a conta tem
         const X = INV.max; if (!X || X.fase !== 'pronto') return;
         if (Date.now() - X.t > 5 * 60000) { INV.max = null; return invMaxLer(); }
-        const imp = X.passos.length ? mkImpedimento() : invMaxModoAgora().erro; if (imp || MK.ocupado) { INV.max = { fase: 'erro', txt: imp || 'o Mercado está ocupado (' + MK.ocupado + ')' }; renderizar(); return; }
-        X.fase = 'fazendo'; X.feito = []; X.gasto = 0; MK.ocupado = 'invasão'; renderizar();
+        const passos = comprar ? X.passos : [];
+        const imp = passos.length ? mkImpedimento() : invMaxModoAgora().erro; if (imp || MK.ocupado) { INV.max = { fase: 'erro', txt: imp || 'o Mercado está ocupado (' + MK.ocupado + ')' }; renderizar(); return; }
+        X.fase = 'fazendo'; X.comprou = !!comprar; X.feito = []; X.gasto = 0; MK.ocupado = 'invasão'; renderizar();
         const anota = (ok, t) => { X.feito.push({ ok, t }); log('invasão no máximo: ' + t, ok ? 'ok' : 'erro'); renderizar(); };
         try {
-            for (const x of X.passos) {
+            for (const x of passos) {
                 X.txt = invMaxTxt(x); renderizar();
                 let iid = x.iid;
                 /* 2.88.2 — o total confirmado é teto: imbuement mais caro que a estimativa não passa do que o dono aprovou (24/12) */
@@ -20759,6 +20777,7 @@
                     const gd = ler('inv_guardadas', {}) || {}; gd[iid] = { name: x.nome, forja: y.instance.forja || {}, imbuements: y.instance.imbuements || null }; guardar('inv_guardadas', gd);
                     await dorme(1500);
                     enviarWS({ type: 'protect_item', data: { name: x.nome, iid, protegido: true } }); // cadeado: a venda e o desmanche não tocam
+                    guardar('inv_trancadas', (ler('inv_trancadas', []) || []).concat(iid).slice(-200)); // 2.89.0 — cadeado nosso: pode sair quando a peça sair dos presets
                     await dorme(1500);
                 } else if (x.origem === 'depósito' && x.imb.length) {
                     if (emHunt()) { anota(false, `${x.nome} (${VOC_ROTULO[x.voc]}) está no depósito: o imbuement ${x.imb.join(' e ')} fica para quando você estiver na cidade`); continue; }
@@ -20794,21 +20813,23 @@
     }
     function invMaxTela() {
         const X = INV.max, f = X && X.fase, ocup = f === 'lendo' || f === 'fazendo';
-        const rot = ocup ? '⏳ ' + (X.txt || '…') : f === 'pronto' ? (X.passos.length ? `CONFIRMAR: gastar até ${pgInt(X.custo)} e montar tudo` : 'CONFIRMAR: montar tudo (sem comprar nada)') : '🏆 INVASÃO NO MÁXIMO';
+        const rot = ocup ? '⏳ ' + (X.txt || '…') : f === 'pronto' ? ('CONFIRMAR: montar com o que eu tenho (não gasta nada)') : '🏆 INVASÃO NO MÁXIMO';
         let h = `<div class="pg-form"><button type="button" class="tb-bt pri" id="pg-inv-max" style="flex:1" ${ocup ? 'disabled' : ''}>${escHtml(rot)}</button></div>`;
-        if (!X) return h + '<div class="pg-mut pg-peq">Serve em qualquer conta: calcula com o nível, as skills e as peças dela. O 1º toque só olha e mostra TODO o gasto e se a conta alcança o top 100. O 2º toque compra e imbui o que apareceu na lista, grava os presets dos 7 dias e liga o TOP 100. Os buffs têm botão próprio.</div>';
+        if (!X) return h + '<div class="pg-mut pg-peq">Serve em qualquer conta: calcula com o nível, as skills e as peças dela. O 1º toque só olha: os itens, os imbuements e a formação que você já tem. O 2º toque monta os presets dos 7 dias com isso e liga o TOP 100, sem gastar. Se houver coisa melhor à venda ele avisa, e a compra tem botão próprio. Os buffs também.</div>' + invDestrancarTela();
         if (f === 'erro') h += `<div class="pg-atencao">${escHtml(X.txt)}</div>`;
-        if (f === 'pronto') h += `<div class="pg-cx pg-peq"><b>${X.passos.length ? `+${pgInt(X.ganho)} pontos por janela na média da semana${X.ganhoHoje != null ? '; contra o boss de hoje, +' + pgInt(X.ganhoHoje) : ''}` : X.soMontar ? 'Só montar, sem comprar peças: ' + escHtml(X.soMontar) + '.' : 'Você já está com o melhor que o ouro compra agora.'}</b>${X.passos.map(x => `<div>• ${escHtml(invMaxTxt(x))}</div>`).join('')}${X.semMat && X.semMat.length ? `<div class="pg-mut">Sem material à venda agora: ${escHtml(X.semMat.join(', '))} (fora da conta).</div>` : ''}${X.faltaOuro ? `<div class="pg-mut">Há mais o que melhorar, mas o ouro não dá.</div>` : ''}</div>`;
         if (f === 'pronto') {
             const c = invMaxConta({ passos: X.passos, precos: INV.hoje && INV.hoje.precos, faltam: invFaltamHoje(), ouro: X.ouro }), q = invMaxChance(), lin = (a, b) => `<div class="pg-lin"><span>${a}</span><span>${b}</span></div>`;
-            h += '<div class="pg-cx pg-peq"><b>Quanto custa</b>' + lin('peças', pgInt(c.pecas)) + lin('imbuements', pgInt(c.imb)) + lin('buffs de hoje' + (c.faltam ? ` (${c.faltam} × ${pgInt(c.janela)}, botão próprio)` : ' (já pagos ou sem janela)'), pgInt(c.buffs)) + lin('<b>total</b>', '<b>' + pgInt(c.total) + '</b>') +
-                (c.sobra != null ? lin('seu ouro → sobra', pgInt(X.ouro) + ' → ' + pgInt(c.sobra)) : '') + (c.dia ? `<div class="pg-mut">Depois, só os buffs se repetem: ${pgInt(c.dia)} por dia de Invasão, e só quando você tocar.</div>` : '') + '</div>';
+            const custo = '<b>Quanto custa</b>' + lin('peças', pgInt(c.pecas)) + lin('imbuements', pgInt(c.imb)) + lin('buffs de hoje' + (c.faltam ? ` (${c.faltam} × ${pgInt(c.janela)}, botão próprio)` : ' (já pagos ou sem janela)'), pgInt(c.buffs)) + lin('<b>total</b>', '<b>' + pgInt(c.total) + '</b>') +
+                (c.sobra != null ? lin('seu ouro → sobra', pgInt(X.ouro) + ' → ' + pgInt(c.sobra)) : '') + (c.dia ? `<div class="pg-mut">Depois, só os buffs se repetem: ${pgInt(c.dia)} por dia de Invasão, e só quando você tocar.</div>` : '');
             const z = invChanceTxt({ q, ganho: X.ganhoHoje, rodadas: invJanelasRodadas(INV.meta, Date.now()), meu: INV.corte && INV.corte.date === INV.hoje.date ? Number(INV.corte.dano) || 0 : NaN });
             const tit = z && { entra: 'Deve entrar no top 100', limite: 'No limite do top 100', compra: (z.com && z.com.nivel === 'entra' ? 'Passaria do corte' : 'Ficaria no limite do corte') + ' só com as compras', fora: 'Não alcança o top 100' }[z.nivel];
-            h += z ? `<div class="${z.nivel === 'fora' ? 'pg-atencao' : 'pg-cx'} pg-peq"><b>${tit}</b>: o ${INV_TOP}º está com ${pgInt(q.corteJanela)} por janela.<div>• com o que a conta já tem e buff: ${pgInt(q.prev)} (${z.sinal})</div>${z.com ? `<div>• com as compras acima: ~${pgInt(z.com.prev)} (${z.sinalCom}), contra o boss de hoje</div>` : ''}${z.falta ? '<div>A conta não pontuou nas janelas de hoje: o ranking soma as 3, então hoje fica difícil. A conta vale para os próximos dias.</div>' : ''}Boss diferente, corte diferente.</div>` : '<div class="pg-cx pg-peq pg-mut">Ainda não dá para dizer se entra no top 100: falta uma janela de hoje no ranking.</div>';
+            h += z ? `<div class="${z.nivel === 'fora' ? 'pg-atencao' : 'pg-cx'} pg-peq"><b>${tit}</b>: o ${INV_TOP}º está com ${pgInt(q.corteJanela)} por janela.<div>• com o que a conta já tem e buff: ${pgInt(q.prev)} (${z.sinal})</div>${z.com ? `<div>• com as compras da lista: ~${pgInt(z.com.prev)} (${z.sinalCom}), contra o boss de hoje</div>` : ''}${z.falta ? '<div>A conta não pontuou nas janelas de hoje: o ranking soma as 3, então hoje fica difícil. A conta vale para os próximos dias.</div>' : ''}Boss diferente, corte diferente.</div>` : '<div class="pg-cx pg-peq pg-mut">Ainda não dá para dizer se entra no top 100: falta uma janela de hoje no ranking.</div>';
+            const vd = invVereditoCompra(z && z.nivel, z && z.com && z.com.nivel, X.passos.length);
+            h += `<div class="pg-cx pg-peq"><b>${X.soMontar ? 'Só montar, sem comprar peças: ' + escHtml(X.soMontar) + '.' : escHtml(vd.txt)}</b>${X.passos.map(x => `<div>• ${escHtml(invMaxTxt(x))}${x.imb.length ? ' (' + pgInt(x.custo - x.preco) + ' de imbuement)' : ''}</div>`).join('')}${X.passos.length ? `<div>+${pgInt(X.ganho)} pontos por janela na média da semana${X.ganhoHoje != null ? '; contra o boss de hoje, +' + pgInt(X.ganhoHoje) : ''}</div>` : ''}${X.semMat && X.semMat.length ? `<div class="pg-mut">Sem material à venda agora: ${escHtml(X.semMat.join(', '))} (fora da conta).</div>` : ''}${X.faltaOuro ? '<div class="pg-mut">Há mais o que melhorar, mas o ouro não dá.</div>' : ''}${X.passos.length || c.buffs ? custo : ''}</div>` +
+                (vd.botao && X.passos.length ? `<div class="pg-form"><button type="button" class="tb-bt" id="pg-inv-comprar" style="flex:1">🛒 COMPRAR E MONTAR: gastar até ${pgInt(X.custo)}</button></div>` : '');
         }
-        if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>Pronto: presets gravados e inscrição automática. Buffs: só no botão deles.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}${X.gasto ? `<div><b>gasto: ${pgInt(X.gasto)}</b> de ${pgInt(X.custo)} confirmados</div>` : ''}</div>`;
-        return h;
+        if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>Pronto: presets gravados e inscrição automática. Buffs: só no botão deles.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}${X.gasto ? `<div><b>gasto: ${pgInt(X.gasto)}</b> de ${pgInt(X.custo)} confirmados</div>` : X.comprou ? '' : '<div>Nada foi gasto.</div>'}</div>`;
+        return h + (ocup ? '' : invDestrancarTela());
     }
     /* ---- v2.72.0 — TOP 100: os 4 agentes, a cada minuto com o botão ligado (chamados pelo amostrar) ----
      *  1 INSCRIÇÃO  invasion_join, só se for grátis (jogo 1.3.7) quando as inscrições do dia estão abertas e a conta não está inscrita.
@@ -20826,6 +20847,40 @@
             const pn = (m) => { const o = m.pinos && typeof m.pinos === 'object' ? m.pinos : Object.fromEntries(Object.entries(m.equipamento || {}).filter(([, it]) => it && it.pinado && it.iid).map(([s, it]) => [s, it.iid])); return Object.keys(o).sort().map(s => s + ':' + o[s]).join(); }; // 2.87.0
             return pn(a) === pn(b) && am(a.suporte) === am(b.suporte) && sk(a.ataques) === sk(b.ataques) && am(a.ammo) === am(b.ammo) && ps(a.pos) === ps(b.pos);
         });
+    }
+    /* 2.89.0 — destrancar as antigas: só com TODOS os 7 dias em presets do helper ("TB …") e já gravados (senão há pino que ele não enxerga) */
+    function invDestrancarAgora() {
+        const h = INV.hoje; if (!INV.pecas || !MK.protLido || !h || !h.preset || !Array.isArray(h.semana) || !h.semana.length) return null;
+        const g = ler('inv_pinos', {}) || {}, nome = (id) => String((((h.conjuntos || []).find(c => c && c.id === id)) || {}).nome || '');
+        if (!h.semana.every(d => Array.isArray(g[d.invasionId]) && nome(d.conjuntoId).startsWith('TB '))) return null;
+        const doDia = (h.preset.membros || []).flatMap(m => Object.values((m && m.equipamento) || {})).filter(x => x && x.pinado && x.iid).map(x => x.iid);
+        return invParaDestrancar({ pecas: INV.pecas, prot: mkProtegidos().iids, nossas: ler('inv_trancadas', []) || [], pinos: Object.values(g).flat().concat(doDia), vestidas: Object.keys(ler('inv_vestidas', {}) || {}) });
+    }
+    /* toda peça vista no corpo fica anotada (90 dias): é set de caçada, o helper nunca tira o cadeado dela */
+    function invAnotarVestidas() {
+        const v = ler('inv_vestidas', {}) || {}, t = Date.now(); let mudou = false;
+        for (const p of (INV.pecas || [])) if (p && p.origem === 'corpo' && p.iid && !(t - (v[p.iid] || 0) < 864e5)) { v[p.iid] = t; mudou = true; }
+        for (const k of Object.keys(v)) if (t - v[k] > 90 * 864e5) { delete v[k]; mudou = true; }
+        if (mudou) guardar('inv_vestidas', v);
+    }
+    const invNomesTxt = (L) => { const n = {}; for (const p of L) n[p.nome] = (n[p.nome] || 0) + 1; const k = Object.keys(n); return k.slice(0, 10).map(x => x + (n[x] > 1 ? ' ×' + n[x] : '')).join(', ') + (k.length > 10 ? ` e mais ${k.length - 10}` : ''); };
+    function invDestrancarTela() {
+        const D = invDestrancarAgora(); if (!D || !(D.libera.length || D.confere.length)) return '';
+        return '<div class="pg-cx pg-peq"><b>Cadeados</b>' + (D.libera.length ? `<div>Tranquei para a Invasão e não uso mais: ${escHtml(invNomesTxt(D.libera))}.</div><div class="pg-form"><button type="button" class="tb-bt" id="pg-inv-destrancar" style="flex:1" ${INV.destrancando ? 'disabled' : ''}>🔓 DESTRANCAR ${D.libera.length} para vender</button></div>` : '') +
+            (D.confere.length ? `<div class="pg-mut">Trancadas por você, guardadas e fora da Invasão: ${escHtml(invNomesTxt(D.confere))}. Não mexo nelas: podem ser do seu farm.</div>` : '') + '</div>';
+    }
+    async function invDestrancar() {
+        if (INV.destrancando || !socketAberto() || MK.ocupado) return;
+        INV.destrancando = true; renderizar(); let ok = 0, L = [];
+        try {
+            await invLerPecas(true); invAnotarVestidas(); L = (invDestrancarAgora() || { libera: [] }).libera; // lê de novo: o corpo pode ter mudado
+            for (const p of L) {
+                enviarWS({ type: 'protect_item', data: { name: p.nome, iid: p.iid, protegido: false } });
+                if (await esperarQue(() => !MK.protMeta.iids.includes(p.iid), 6000, 150)) { ok++; MK.protInv.iids = MK.protInv.iids.filter(x => x !== p.iid); guardar('inv_trancadas', (ler('inv_trancadas', []) || []).filter(x => x !== p.iid)); }
+                await dorme(1300);
+            }
+            log(`invasão: cadeado tirado de ${ok} de ${L.length} peça(s) antigas${L.length ? ' — ' + invNomesTxt(L) : ''}`, ok === L.length ? 'ok' : 'erro');
+        } finally { INV.destrancando = false; renderizar(); }
     }
     /* 2.88.3 — cadeado em tudo o que os presets da semana prendem (grátis; o jogo não deixa vender, anunciar nem desmanchar) */
     async function invTrancar(h) {
@@ -20893,6 +20948,7 @@
                     invPasso('preset', (ok2 ? 'salvo agora' : 'salvo, mas a releitura não bateu — não repito hoje; confira na janela Invasão do jogo') + (pal ? ' · Paladino com ' + pal : ''), ok2 ? 'ok' : 'erro');
                 } else invPasso('preset', (igual ? 'no jogo = plano' : 'diferente do plano — salvo fora de janela') + (pal ? ' · Paladino com ' + pal : ''), igual ? 'ok' : 'info');
             }
+            invAnotarVestidas();
             try { await invTrancar(h); } catch (e) { falhou('invasão (cadeado)', e); }
             /* 2.87.0 — equipamento da Invasão e imbuements das armas */
             if (P && INV.pecas) {
@@ -21049,7 +21105,9 @@
         return h + ajuda;
     }
     function ligarInvasao() {
-        const bm = $('#pg-inv-max'); if (bm) bm.onclick = () => { const f = INV.max && INV.max.fase; if (f === 'lendo' || f === 'fazendo') return; (f === 'pronto' ? invMaxFazer() : invMaxLer()).catch(e => falhou('invasão no máximo', e)); };
+        const bm = $('#pg-inv-max'); if (bm) bm.onclick = () => { const f = INV.max && INV.max.fase; if (f === 'lendo' || f === 'fazendo') return; (f === 'pronto' ? invMaxFazer(false) : invMaxLer()).catch(e => falhou('invasão no máximo', e)); };
+        const bc = $('#pg-inv-comprar'); if (bc) bc.onclick = () => { if (INV.max && INV.max.fase === 'pronto') invMaxFazer(true).catch(e => falhou('invasão no máximo', e)); };
+        const bd = $('#pg-inv-destrancar'); if (bd) bd.onclick = () => invDestrancar().catch(e => falhou('invasão (destrancar)', e));
         const bb = $('#pg-inv-buff'); const aoTocar = () => {
             const n = invFaltamHoje(), j = Number(INV.hoje && INV.hoje.precos && INV.hoje.precos.pacotePorJanela) || 0, c = INV.confBuff;
             if (c && c.ate > Date.now() && c.n === n && c.j === j) { INV.confBuff = null; invBuffsClique().catch(e => falhou('invasão (buffs)', e)); return; }

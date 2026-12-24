@@ -8724,3 +8724,17 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
   ou no depósito sem cadeado. Uma vez por peça (`inv_trancadas`): se o dono destrancar, fica destrancada.
 - 1ª compra real pelo 2º toque (u2tag, 24/12 16:05): 5.674.330 gastos de 6.713.140 confirmados, tudo conferido no servidor. Peça do depósito só é imbuída na cidade.
 - Testes: `testes/invasao.test.js`.
+
+
+## 2.89.0 (24/12) — Invasão: montar não gasta; comprar é à parte; destrancar as antigas
+- Dono, 24/12: "para não ficar comprando coisas a doidado [...] me avisar se tiver coisa melhor"; "tira o bloqueio de coisas antigas para eu pôr para vender,
+  mas cuidado para retirar cadeado de itens que uso para farmar".
+- 🏆 INVASÃO NO MÁXIMO: o 2º toque só monta (itens, imbuements e formação que a conta já tem). Comprar e imbuir ficou no botão 🛒 COMPRAR E MONTAR, com o
+  veredito (`invVereditoCompra`): "não precisa comprar", "vale pensar" ou "não compre" (nem comprando alcança o top 100 → sem botão).
+- 🔓 DESTRANCAR: `invParaDestrancar` lista a peça que o HELPER trancou (`inv_trancadas`, agora também as compradas pelo botão), guardada, fora dos presets dos 7
+  dias e nunca vista vestida (`inv_vestidas`, 90 dias, começa a contar nesta versão). Só com toque. Cadeado do dono: só avisa, nunca tira. Se algum dia da
+  semana usa preset que não é "TB …", a lista não aparece (há pino que o helper não enxerga).
+- As peças trancadas pela compra ANTES desta versão não estão em `inv_trancadas`: aparecem como "trancadas por você".
+- Plasma ao vivo (ShamanBr): anel novo é empilhável, sem iid; vestido ganha iid e o preset o lê; o pino é aceito, mas cai ("sumiu") quando o anel cheio volta à
+  mochila. Na cidade 45 s vestido não gastaram nada.
+- Testes: `testes/invasao.test.js`.

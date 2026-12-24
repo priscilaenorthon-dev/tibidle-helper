@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invParaTrancar, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invParaTrancar, invParaDestrancar, invVereditoCompra, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -388,6 +388,18 @@ t('2.88.3 — invParaTrancar: só a peça presa, guardada e sem cadeado; vestida
     const pecas = [p('a', 'depósito'), p('a', 'mochila'), p('b', 'mochila'), p('c', 'corpo'), p('d', 'depósito'), p('e', 'depósito'), p('f', 'depósito'), null];
     assert.deepStrictEqual(M.invParaTrancar({ pinos: ['a', 'b', 'c', 'd', 'e', 'z'], pecas, prot: ['d'], ja: ['e'] }).map(x => x.iid), ['a', 'b']);
     assert.deepStrictEqual(M.invParaTrancar({}), []);
+});
+t('2.89.0 — invParaDestrancar: libera só o cadeado do helper fora dos presets; set de caçada nunca; o do dono só avisa', () => {
+    const p = (iid, origem) => ({ iid, nome: 'peça ' + iid, origem });
+    const pecas = [p('velha', 'depósito'), p('velha', 'mochila'), p('presa', 'depósito'), p('farm', 'mochila'), p('corpo', 'corpo'), p('dono', 'depósito'), p('solta', 'depósito'), null];
+    const r = M.invParaDestrancar({ pecas, prot: ['velha', 'presa', 'farm', 'corpo', 'dono'], nossas: ['velha', 'presa', 'farm', 'corpo', 'solta'], pinos: ['presa'], vestidas: ['farm'] });
+    assert.deepStrictEqual(r.libera.map(x => x.iid), ['velha']); assert.deepStrictEqual(r.confere.map(x => x.iid), ['dono']);
+    assert.deepStrictEqual(M.invParaDestrancar({}), { libera: [], confere: [] });
+});
+t('2.89.0 — invVereditoCompra: sem botão de compra quando não há o que comprar ou quando nem comprando alcança', () => {
+    assert.strictEqual(M.invVereditoCompra('entra', 'entra', 0).botao, false); assert.strictEqual(M.invVereditoCompra('fora', 'fora', 3).botao, false);
+    assert.ok(/Não precisa comprar/.test(M.invVereditoCompra('entra', 'entra', 2).txt)); assert.strictEqual(M.invVereditoCompra('compra', 'entra', 2).botao, true);
+    assert.ok(/limite/.test(M.invVereditoCompra('compra', 'limite', 2).txt)); assert.strictEqual(M.invVereditoCompra(null, null, 1).botao, true);
 });
 t('2.88.2 — invImbCustos: soma o livro, null sem oferta que chegue, tabela sem leitura; invMaximo tira o imbuement sem material', () => {
     const v = (p, q) => ({ side: 'SELL', unitPrice: p, quantityRemaining: q });
