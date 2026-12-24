@@ -119,6 +119,10 @@ t('2.85.0: trilho com 15 ícones (Radar, Melhorias, Forja, Aguentar, Sobrevivên
     const f = C.lugarDoTrilho(1366, 768, TW, TH10, PADRAO, { x: 258, y: 5000 }, J);
     assert(f.y + TH10 <= 768 && f.y >= 0, 'arrastado ao fundo sai da tela');
     assert(/\.tb-cel #tb-trilho\{[^}]*overflow-x:auto/.test(src), 'no celular o trilho precisa rolar na horizontal');
+    /* 2.86.1 — os 30/31 px do trilho denso são do computador: no celular o ícone tem 52 px, senão o nome embaixo sai cortado. A regra do
+     * celular empata em especificidade (1 id + 2 classes) e tem de vir DEPOIS das duas densas para ganhar. */
+    const iCel = src.search(/\.tb-cel #tb-trilho \.tb-ico\{[^}]*height:52px/), iD2 = src.indexOf('#tb-trilho.tb-denso2 .tb-ico{');
+    assert(iD2 > 0 && iCel > iD2, 'a altura de 52 px do celular precisa vencer o trilho denso');
     assert.strictEqual(C.alturaDoTrilhoCel(844, 58, PADRAO, null), 422 - 58 - 4, 'altura do trilho no celular não depende do nº de ícones');
 });
 console.log(`\n${n} testes ok`);

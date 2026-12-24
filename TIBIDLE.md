@@ -8620,3 +8620,12 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   releitura mostrou seg ✓ e os outros 6 dias no Padrão. O preset foi salvo e confirmado no "TB A maré vermelha".
 - Testes: `testes/invasao.test.js` (nome, as 4 decisões, cheio, resumo da semana).
 
+
+## 2.86.1 (24/12) — iPhone: os nomes embaixo dos ícones do trilho voltaram a aparecer inteiros
+- Visto abrindo o jogo no Chromium em 390×844 (tela de login, sem conta): "Status", "Magia", "Equip"… saíam cortados ao meio.
+- Causa: as regras do trilho denso (`#tb-trilho.tb-denso .tb-ico` 31 px e `tb-denso2` 30 px, feitas para os 13+ ícones caberem em
+  1366×768) têm id + 2 classes e venciam a do celular (`.tb-cel .tb-ico`, 52 px). O ícone ficava com 30 px e o nome com 7 px.
+- Agora a regra do celular é `.tb-cel #tb-trilho .tb-ico`, depois das densas: 52 px de altura, no mínimo 44 px de largura (cresce com
+  o nome, senão "Aguentar" ganhava reticências) e linha do nome 1.3 (a perna do "g" e do "p"). O trilho rola de lado como antes.
+- No computador nada muda (30 px, trilho de 46×532). Medido em 320, 375 e 390 px de largura e em 1366×768.
+- Teste: `testes/casca.test.js` (a regra do celular vem depois das densas).
