@@ -8168,20 +8168,20 @@
             const slot = slotDaBase(k.attrs);
             if (!slot || !SLOTS_EQUIP.includes(slot)) continue;
             out.push({ iid: e.iid, nome: e.name, slot, attrs: k.attrs, forja: normForja(e.forja), imbuements: e.imbuements || null, equipPreview: k.equipPreview,
-                       sell: k.sell || 0, origem: 'mochila', dono: null, duasMaos: k.attrs.slotType === 'two-handed' });
+                       sell: k.sell || 0, origem: 'mochila', dono: null, duasMaos: k.attrs.slotType === 'two-handed', recharge: e.recharge || null });
         }
         for (const r of (roster || [])) { for (const [slot, it] of Object.entries(r.equipment || {})) {
             if (!it || !it.name) continue;
             const k = b(it.name);
             const attrs = Object.assign({}, k.attrs, it.attrs || {});
             out.push({ iid: it.iid || (r.vocation + ':' + slot), nome: it.name, slot: normalizarSlot(slot), attrs, forja: normForja(it.forja), imbuements: it.imbuements || null, // v2.18.0: a aba Melhorias avisa
-                       equipPreview: k.equipPreview, sell: k.sell || it.value || 0, origem: 'corpo', dono: r.vocation, duasMaos: attrs.slotType === 'two-handed' });
+                       equipPreview: k.equipPreview, sell: k.sell || it.value || 0, origem: 'corpo', dono: r.vocation, duasMaos: attrs.slotType === 'two-handed', recharge: it.recharge || null }); // recharge null = recarregável sem carga
         } }
         for (const e of ((depot && depot.entries) || [])) {
             if (!e.forja || !e.slot) continue;
             const k = b(e.itemName);
             out.push({ iid: e.iid, nome: e.itemName, slot: normalizarSlot(e.slot), attrs: k.attrs, forja: normForja(e.forja), imbuements: e.imbuements || null, equipPreview: k.equipPreview,
-                       sell: k.sell || 0, origem: 'depósito', dono: null, duasMaos: k.attrs.slotType === 'two-handed' });
+                       sell: k.sell || 0, origem: 'depósito', dono: null, duasMaos: k.attrs.slotType === 'two-handed', recharge: e.recharge || null });
         }
         return out;
     }
@@ -18948,83 +18948,171 @@
         SORCERER: { golpe: 0, magiaFis: 0, mag: 0.94, elem: { morte: 0.63, energia: 0.31 } },
         DRUID: { golpe: 0, magiaFis: 0, mag: 1, elem: { morte: 0.89, energia: 0.11 } }
     };
-    const INV_ML_PCT = { KNIGHT: 0, PALADIN: 0.5, SORCERER: 0.9, DRUID: 0.9 }; // % do dano por ponto de nível mágico
-    const INV_CRIT_CHANCE = 10; // o Strike dá 10 % de chance: a linha "crítico (dano)" só rende sobre ela
     const INV_PINO_MIN = 0.3; // % — abaixo disso não vale a troca
-    /* c = {lvl, dist, melee}; imb(im) = valor do imbuement (imbValor) */
-    function invNotaPeca(p, voc, c, imb) {
-        const F = (c && c.fatia && c.fatia[voc]) || INV_FATIA[voc], a = (p && p.attrs) || {}, f = (p && p.forja) || {}; if (!F) return 0;
-        const fis = F.golpe + F.magiaFis, n = (x) => Number(x) || 0;
-        /* crítico da própria ficha: colares e anéis recarregáveis da Crystal (Royal Signet 1 %/4 %, Voltaic, Theurgic… 2 %/8 %) */
-        let skill = 0, ml = n(a.magiclevelpoints) + n(a.skillmagic), pt = n(a.criticalhitdamage) * INV_CRIT_CHANCE / 100, chance = n(a.criticalhitchance);
-        if (voc === 'PALADIN') skill += n(a.skilldist);
-        if (voc === 'KNIGHT') skill += Math.max(n(a.skillsword), n(a.skillaxe), n(a.skillclub));
+    /* A RÉGUA É A CONTA DO JOGO (24/12: o motor está no código do cliente — funções nk, oe, n8, t$, tg, tN). Dano por golpe:
+     *   média da fórmula (ML, skill, ataque, nível/5) × (1 + chance × dano do crítico + Legado) × (1 + linhas de dano)
+     *  - linhas: "mágico" soma em magia, runa e tiro de varinha (golpe e flecha não); "físico" em golpe, flecha e magia física; "elemental" só
+     *    no elemento dela. Todas somam entre si; o Legado soma com o crítico em vez de multiplicar.
+     *  - crítico não tem base: a chance só rende sobre o dano de crítico que o personagem JÁ tem (0 sem o Strike). Dois Strikes: vale a maior
+     *    chance e os danos somam. Imbuements de skill iguais em peças diferentes somam (Precision na besta E no elmo = +8).
+     *  - recarregável (Crystal) sem carga não dá atributo nenhum, só as linhas de forja; o tier da peça aumenta as linhas em 4 % cada.
+     * Até a 2.89.0 o ponto de ML valia 0,5/0,9 % fixo: no Paladino do Arachir vale ~0,15 % (só a runa e a Caldera usam ML). */
+    const INV_LEGADO = { KNIGHT: 60, PALADIN: 60, SORCERER: 40, DRUID: 40 }; // skill treinada em que começa; um marco a cada 5
+    function invLegadoPct(voc, treinada) { const x = Number(treinada) || 0, m = x < INV_LEGADO[voc] ? 0 : Math.floor((x - INV_LEGADO[voc]) / 5) + 1; return m * (m + 3) / 2; }
+    const INV_FICHA = { KNIGHT: { ml: 14, t: 66 }, PALADIN: { ml: 26, t: 71 }, SORCERER: { ml: 75, t: 62 }, DRUID: { ml: 78, t: 66 } }; // só sem a ficha lida
+    const INV_REGUA = 2; // versão da régua: ganho gravado com a antiga não se divide pelo da nova
+    const INV_ELEM = { death: 'morte', energy: 'energia', fire: 'fogo', ice: 'gelo', earth: 'terra', holy: 'sagrado' };
+    /* média da fórmula de /spells em pedaços: n + m·ML + s·skill + a·ataque + x·skill·ataque. calc = valorFormula */
+    function invForma(m, lvl, calc) {
+        const f = m && m.formula; if (!f || typeof calc !== 'function') return null;
+        const v = (maglevel, skill, attack) => { const o = { level: lvl, maglevel, skill, attack }; return (calc(f.min, o) + calc(f.max, o)) / 2; };
+        const n = v(0, 0, 0), s = v(0, 1, 0) - n, a = v(0, 0, 1) - n, r = { n, m: v(1, 0, 0) - n, s, a, x: v(0, 1, 1) - n - s - a };
+        return Object.values(r).every(Number.isFinite) ? r : null;
+    }
+    /* os golpes do personagem: [{e, w: parte do dano, f: forma, tiro}]. O tiro da varinha fica de fora (tem conta própria em invConta) */
+    function invGolpes(voc, F, lvl) {
+        const L = (Number(lvl) || 300) / 5, fisico = voc === 'KNIGHT' || voc === 'PALADIN';
+        const magia = (e) => e === 'morte' ? { n: L + 37, m: 6 } : { n: L + 30, m: 5 }, fis = voc === 'KNIGHT' ? { n: 1.28 * (L + 23.5), x: 0.2368 } : { n: L + 10, s: 5.6 };
+        const tiro = voc === 'PALADIN' ? { n: L, x: 0.09 } : { n: 2 * L, x: 0.085 }, r = [];
+        if (F.golpes) for (const g of F.golpes) { if (g.tiro) { if (fisico) r.push({ e: 'fis', w: g.w, f: tiro, tiro: true }); } else r.push({ e: g.e || 'fis', w: g.w, f: g.f || (g.e ? magia(g.e) : fis) }); }
+        else {
+            if (F.golpe > 0 && fisico) r.push({ e: 'fis', w: F.golpe, f: tiro, tiro: true });
+            if (F.magiaFis > 0) r.push({ e: 'fis', w: F.magiaFis, f: fis });
+            for (const [e, w] of Object.entries(F.elem || {})) r.push({ e, w, f: magia(e) });
+        }
+        const t = r.reduce((a, g) => a + g.w, 0) || 1;
+        return r.map(g => Object.assign(g, { w: g.w / t }));
+    }
+    /* o que uma peça dá ao personagem, nos termos do motor */
+    function invBonusPeca(p, voc, lvl, imb) {
+        const b = { ml: 0, mlE: {}, skill: 0, fis: 0, mag: 0, elem: {}, chance: 0, chanceImb: 0, extra: 0, atk: null, mun: 0, tiro: null };
+        if (!p) return b;
+        const f = p.forja || {}, n = (x) => Number(x) || 0, a = n((p.attrs || {}).rechargeable) && p.recharge === null ? {} : p.attrs || {};
+        const skill = (v, onde) => { if (voc === onde) b.skill += v; }, tier = 1 + 0.04 * n(f.tier);
+        b.ml += n(a.magiclevelpoints); b.chance += n(a.criticalhitchance); b.extra += n(a.criticalhitdamage);
+        for (const [en, pt] of Object.entries(INV_ELEM)) if (n(a[en + 'magiclevelpoints'])) b.mlE[pt] = n(a[en + 'magiclevelpoints']);
+        skill(n(a.skilldist), 'PALADIN'); skill(Math.max(n(a.skillsword), n(a.skillaxe), n(a.skillclub), n(a.skillfist)), 'KNIGHT');
         for (const x of (f.atributos || [])) {
-            const v = n(x && x.valor), id = String((x && x.id) || '');
-            if (id === 'dano_fisico') pt += v * fis;
-            else if (id === 'dano_magico') pt += v * F.mag;
-            else if (id.startsWith('dano_elem_')) pt += v * (F.elem[id.slice(10)] || 0);
-            else if (id === 'nivel_magico') ml += v;
-            else if ((id === 'distancia' && voc === 'PALADIN') || (id === 'corpo_a_corpo' && voc === 'KNIGHT')) skill += v;
-            else if (id === 'critico_chance') chance += v;
-            else if (id === 'critico_dano') pt += v * INV_CRIT_CHANCE / 100;
+            const v = n(x && x.valor), id = String((x && x.id) || ''), dg = v + Math.floor(n(f.tier) / 5);
+            if (id === 'dano_fisico') b.fis += v * tier;
+            else if (id === 'dano_magico') b.mag += v * tier;
+            else if (id.startsWith('dano_elem_')) b.elem[id.slice(10)] = (b.elem[id.slice(10)] || 0) + v * tier;
+            else if (id === 'nivel_magico') b.ml += dg;
+            else if (id === 'distancia') skill(dg, 'PALADIN');
+            else if (id === 'corpo_a_corpo') skill(dg, 'KNIGHT');
+            else if (id === 'critico_chance') b.chance += v * tier;
+            else if (id === 'critico_dano') b.extra += v * tier;
         }
-        for (const im of (p.imbuements || [])) {
-            if (!im) continue;
+        for (const im of (Array.isArray(p.imbuements) ? p.imbuements : [])) {
+            if (!im || (im.remainingMs != null && !(Number(im.remainingMs) > 0))) continue; // vencido não vale
             const cat = Number(im.category), v = n(imb ? imb(im) : 0);
-            if (cat === 3) pt += INV_CRIT_CHANCE * v / 100;
-            else if (cat === 16) ml += v;
-            else if ((cat === 15 && voc === 'PALADIN') || (cat === 12 && voc === 'KNIGHT')) skill += v;
+            if (cat === 3) { b.chanceImb = 10; b.extra += v; }
+            else if (cat === 16) b.ml += v;
+            else if (cat === 15) skill(v, 'PALADIN');
+            else if (cat === 12) skill(v, 'KNIGHT');
         }
-        pt += chance * 0.5 + ml * INV_ML_PCT[voc];
-        const ref = voc === 'PALADIN' ? n(c && c.dist) || 100 : n(c && c.melee) || 75;
-        pt += skill / ref * 100 * fis;
-        if (p.slot === 'weapon' && (voc === 'PALADIN' || voc === 'KNIGHT')) {
-            /* o ataque do tiro é o da arma + refino + a melhor munição de alvo único que ela aceita (arco 65, besta 78) */
-            let atk = n(a.attack) + n(f.refino), base = 50;
-            if (voc === 'PALADIN') { const m = invMunicaoAlvo(p.nome, c && c.lvl), l = m && INV_MUNICAO_ALVO.arrow.concat(INV_MUNICAO_ALVO.bolt).find(x => x.n === m); atk += l ? l.atk : 25; base = 75; }
-            /* 2.87.2 — o tiro é 0,09 × ataque × skill + nível/5: a parte do nível não cresce com a arma (≈ 8 % no nível 336) */
-            const dn = 0.09 * base * ref, parte = voc === 'PALADIN' ? dn / (dn + (n(c && c.lvl) || 0) / 5) : 1;
-            pt += (atk - base) / base * 100 * parte * (voc === 'PALADIN' ? F.golpe : 1);
+        if (p.slot === 'weapon') {
+            b.atk = n(a.attack) + n(f.refino) + n(f.tier);
+            if (voc === 'PALADIN') { const m = invMunicaoAlvo(p.nome, lvl), l = m && INV_MUNICAO_ALVO.arrow.concat(INV_MUNICAO_ALVO.bolt).find(x => x.n === m); b.mun = l ? l.atk : 25; }
+            if (a.wandType) b.tiro = { e: String(a.wandType).toLowerCase(), med: (n(a.fromDamage) + n(a.toDamage)) / 2 };
         }
-        /* o tiro da varinha/cajado tem elemento (wandType) e o boss pode ser imune: em 23/12 o cajado de gelo do Druida fez ZERO no Zushuka
-         * (imune a gelo) nas 7 contas lidas, e a varinha de terra do Feiticeiro só metade. Dano por tiro = média da ficha × 1,196 × buffs
-         * (medido: jungle wand, 90 de média, 74 com 50 % de resistência). c.varinha = {resist(elemento em inglês) → %, tiros, total: {VOC: dano}} */
-        if (p.slot === 'weapon' && c && c.varinha && (voc === 'SORCERER' || voc === 'DRUID') && a.wandType) {
-            const total = n(c.varinha.total && c.varinha.total[voc]), med = (n(a.fromDamage) + n(a.toDamage)) / 2;
-            if (total > 0) pt += med * 1.196 * 1.1 * 1.25 * Math.max(0, 1 - n(c.varinha.resist[String(a.wandType).toLowerCase()]) / 100) * n(c.varinha.tiros) / total * 100;
+        return b;
+    }
+    /* A conta de um personagem: r(peças) = dano com essas peças ÷ dano com as vestidas. c = {lvl, dist, distT, melee, meleeT, ml: {VOC}, mlT: {VOC},
+     * fatia: {VOC}, varinha}; a ficha (dist, melee, ml) é a lida com o set vestido. Sem sair daqui: uma peça só muda o que o motor soma. */
+    function invConta(voc, c, vestidas, imb) {
+        c = c || {};
+        const n = (x) => Number(x) || 0, F = (c.fatia && c.fatia[voc]) || INV_FATIA[voc], fi = INV_FICHA[voc], cache = new Map(), pal = voc === 'PALADIN', mago = voc === 'SORCERER' || voc === 'DRUID';
+        const bonus = (p) => { let b = cache.get(p); if (!b) cache.set(p, b = invBonusPeca(p, voc, c.lvl, imb)); return b; };
+        const soma = (ps) => {
+            const t = { ml: 0, mlE: {}, skill: 0, fis: 0, mag: 0, elem: {}, chance: 0, chanceImb: 0, extra: 0, atk: null, mun: 0, tiro: null };
+            for (const p of ps) { if (!p) continue; const b = bonus(p); for (const k of ['ml', 'skill', 'fis', 'mag', 'chance', 'extra', 'mun']) t[k] += b[k]; t.chanceImb = Math.max(t.chanceImb, b.chanceImb); for (const k of ['mlE', 'elem']) for (const e in b[k]) t[k][e] = (t[k][e] || 0) + b[k][e]; if (b.atk != null) t.atk = b.atk; if (b.tiro) t.tiro = b.tiro; }
+            return t;
+        };
+        const mlT = n(c.mlT && c.mlT[voc]), treino = pal ? n(c.distT) : mago ? mlT : n(c.meleeT), legado = invLegadoPct(voc, treino || fi.t) / 100;
+        let sk = pal ? n(c.dist) || 100 : n(c.melee) || 75; const ml0 = n(c.ml && c.ml[voc]) || fi.ml;
+        if (pal && treino && sk < Math.floor(treino * 1.4)) sk += Math.floor(treino * 1.4) - treino; // ficha lida sem o Sharpshooter (a barra da Invasão sempre o leva)
+        const W = soma(vestidas || []), golpes = invGolpes(voc, F, c.lvl);
+        const fator = (t, e) => (1 + Math.min(1, (t.chanceImb + t.chance) / 100) * t.extra / 100 + legado) * (1 + (e === 'fis' ? t.fis : n(t.elem[e])) / 100);
+        const golpe = (g, t) => {
+            const f = g.f, s = Math.max(0, sk + t.skill - W.skill), atk = (t.atk == null ? (pal ? 10 : 50) : t.atk) + (g.tiro && pal ? t.mun || 65 : 0), ml = ml0 + t.ml - W.ml + n(t.mlE[g.e]);
+            const linhas = 1 + ((e) => (e === 'fis' ? t.fis : n(t.elem[e])) + (g.tiro ? 0 : t.mag))(g.e) / 100;
+            return (f.n + n(f.m) * ml + n(f.s) * s + n(f.a) * atk + n(f.x) * s * atk) * fator(t, null) * linhas;
+        };
+        /* tiro da varinha: tem o elemento dela, e o boss pode ser imune (23/12: o cajado de gelo fez zero no Zushuka). Dano = média da ficha ×
+         * a mesma conta × buffs; c.varinha = {resist (elemento em inglês → %), tiros, total: {VOC: dano com o set vestido}} */
+        const V = mago && c.varinha, tot = V ? n(V.total && V.total[voc]) : 0;
+        const varinha = (t) => !(tot > 0) || !t.tiro ? 0 : t.tiro.med * n(V.tiros) / tot * 1.1 * 1.25 * Math.max(0, 1 - n((V.resist || {})[t.tiro.e]) / 100) * fator(t, null) * (1 + (t.mag + n(t.elem[INV_ELEM[t.tiro.e]])) / 100);
+        const G0 = golpes.map(g => golpe(g, W)), v0 = Math.min(0.6, varinha(W));
+        const r = (ps) => { const t = soma(ps); return golpes.reduce((a, g, i) => a + (G0[i] > 0 ? g.w * golpe(g, t) / G0[i] : 0), 0) * (1 - v0) + varinha(t); };
+        return { r, bonus };
+    }
+    /* % do dano do personagem que a peça dá, no lugar do que ele veste naquele espaço (c.vest = {VOC: [peças vestidas]}, se houver) */
+    function invNotaPeca(p, voc, c, imb) {
+        if (!INV_FATIA[voc] || !p) return 0;
+        const vest = ((c && c.vest && c.vest[voc]) || []), sem = vest.filter(x => x.slot !== p.slot), K = invConta(voc, c, vest, imb), r0 = K.r(sem);
+        return r0 > 0 ? Math.round((K.r(sem.concat([p])) / r0 - 1) * 10000) / 100 : 0;
+    }
+    const INV_SLOTS = ['weapon', 'shield', 'head', 'necklace', 'armor', 'ring', 'legs', 'boots'];
+    const INV_PESO = { KNIGHT: 0.09, PALADIN: 0.42, SORCERER: 0.23, DRUID: 0.26 }; // parte de cada um no dano da party (24 e 23/12), só sem o simulador
+    const invServe = (p, v, s, pode) => p.slot === s && !(v === 'PALADIN' && s === 'shield') && !(p.forja && p.forja.selado) && !(p.duasMaos && v !== 'PALADIN') && pode(p, v);
+    /* A melhor peça guardada para cada espaço dos 4, em PONTOS da party (o anel que serve a dois vai para quem ganha mais dano com ele, não
+     * para quem ganha mais % do próprio). Uma troca por vez, refazendo a conta: linhas e crítico das peças já postas entram na próxima.
+     * presos = {VOC: Map(slot → iid)} do dono (não mexe). total = {VOC: dano com o set vestido}. → {set: {VOC: {slot: peça}}, r: {VOC}, troca, pontos} */
+    function invDistribui(pecas, c, pode, imb, presos, ocupadas, total, contas) {
+        const usadas = new Set(ocupadas || []), set = {}, r = {}, troca = {}, L = [], K = contas || {}, corpo = {};
+        const peso = (v) => Number(total && total[v]) || Number(c && c.varinha && c.varinha.total && c.varinha.total[v]) || INV_PESO[v];
+        for (const v of INV_VOCS) {
+            const vest = pecas.filter(p => p.origem === 'corpo' && p.dono === v); corpo[v] = Object.fromEntries(vest.map(p => [p.slot, p]));
+            K[v] = K[v] || invConta(v, c, vest, imb); set[v] = Object.assign({}, corpo[v]);
+            for (const s of INV_SLOTS) {
+                if (presos && presos[v] && presos[v].has(s)) { const id = presos[v].get && presos[v].get(s), p = id && pecas.find(x => x.iid === id); if (p) set[v][s] = p; continue; }
+                for (const p of pecas) if (p.origem !== 'corpo' && p.iid && invServe(p, v, s, pode)) L.push({ v, s, p });
+            }
+            r[v] = K[v].r(Object.values(set[v]));
         }
-        return Math.round(pt * 100) / 100;
+        for (;;) {
+            let m = null;
+            for (const x of L) {
+                if (usadas.has(x.p.iid) || (troca[x.v] && troca[x.v][x.s])) continue;
+                const q = K[x.v].r(Object.values(Object.assign({}, set[x.v], { [x.s]: x.p }))), pct = r[x.v] > 0 ? (q / r[x.v] - 1) * 100 : 0, pt = (q - r[x.v]) * peso(x.v);
+                if (pct >= INV_PINO_MIN && (!m || pt > m.pt)) m = { x, q, pct, pt };
+            }
+            if (!m) break;
+            const { v, s, p } = m.x, de = corpo[v][s];
+            (troca[v] = troca[v] || {})[s] = { iid: p.iid, nome: p.nome, de: de ? de.nome : null, ganho: Math.round(m.pct * 10) / 10 };
+            set[v][s] = p; r[v] = m.q; usadas.add(p.iid);
+        }
+        return { set, r, troca, K, pontos: INV_VOCS.reduce((a, v) => a + r[v] * peso(v), 0) };
     }
     /* o que pinar: {VOC: {slot: {iid, nome, de, ganho}}}. pecas = candidatosEquip; pode(peca, voc) = vocação/nível/não temporária.
-     * presos = {VOC: Set(slot)} já pinados pelo dono (não mexe). Peça vestida por outro personagem nunca é candidata, nem a mesma peça duas vezes. */
-    function invEquipDano(pecas, c, pode, imb, presos, ocupadas) {
-        const L = [], usadas = new Set(ocupadas || []), r = {};
-        for (const [v, s] of INV_VOCS.flatMap(x => ['weapon', 'shield', 'head', 'necklace', 'armor', 'ring', 'legs', 'boots'].map(y => [x, y]))) {
-            if ((v === 'PALADIN' && s === 'shield') || (presos && presos[v] && presos[v].has(s))) continue;
-            const atual = pecas.find(p => p.origem === 'corpo' && p.dono === v && p.slot === s) || null;
-            const base = atual ? invNotaPeca(atual, v, c, imb) : 0;
-            for (const p of pecas) {
-                if (p.slot !== s || p.origem === 'corpo' || !p.iid || (p.forja && p.forja.selado) || !pode(p, v) || (p.duasMaos && v !== 'PALADIN')) continue;
-                const g = invNotaPeca(p, v, c, imb) - base;
-                if (g >= INV_PINO_MIN) L.push({ v, s, iid: p.iid, nome: p.nome, de: atual ? atual.nome : null, ganho: Math.round(g * 10) / 10 });
-            }
+     * Peça vestida por outro personagem nunca é candidata, nem a mesma peça duas vezes. */
+    function invEquipDano(pecas, c, pode, imb, presos, ocupadas) { return invDistribui(pecas, c, pode, imb, presos, ocupadas).troca; }
+    /* 24/12 — VALE VESTIR NA JANELA? Plasma (empilhável, sem iid: não dá para pinar, só vestir) e recarregável. Compara com o que o personagem
+     * JÁ usaria no espaço (pino ou vestido). o = {item: {nome, slot, attrs, forja, recharge}, pecas, ctx: {c, total}, pode, imb, presos, ocupadas}
+     * → [{voc, nome, slot, de, pct, pts, vale}], o maior primeiro. vale = ≥ 0,3 % do dano dele; espaço pinado pelo dono = não mexe. */
+    function invValeVestir(o) {
+        const x = o.ctx, D = o.base || invDistribui(o.pecas || [], x.c, o.pode, o.imb, o.presos, o.ocupadas, x.total), out = [];
+        for (const v of INV_VOCS) {
+            const s = o.item.slot; if (!invServe(o.item, v, s, o.pode) || (o.presos && o.presos[v] && o.presos[v].has(s))) continue;
+            const q = D.K[v].r(Object.values(Object.assign({}, D.set[v], { [s]: o.item }))), de = D.set[v][s], pct = D.r[v] > 0 ? (q / D.r[v] - 1) * 100 : 0;
+            out.push({ voc: v, nome: o.item.nome, slot: s, de: de ? de.nome : null, pct: Math.round(pct * 100) / 100, pts: Math.round((q - D.r[v]) * (Number(x.total && x.total[v]) || 0)), vale: pct >= INV_PINO_MIN });
         }
-        for (const x of L.sort((a, b) => b.ganho - a.ganho)) { if (usadas.has(x.iid) || (r[x.v] && r[x.v][x.s])) continue; (r[x.v] = r[x.v] || {})[x.s] = { iid: x.iid, nome: x.nome, de: x.de, ganho: x.ganho }; usadas.add(x.iid); }
-        return r;
+        return out.sort((a, b) => b.pts - a.pts);
     }
     /* as fatias do dano no boss DE HOJE, da barra simulada: porSkill {nome: dano}, elemDe(nome) = combatType. Linha de dano de morte
      * vale 0 contra o Arachir (imune) e muito contra o Zushuka */
-    function invFatiaDoSim(voc, porSkill, elemDe) {
-        let tot = 0, golpe = 0, magiaFis = 0; const elem = {};
+    function invFatiaDoSim(voc, porSkill, elemDe, formaDe) {
+        let tot = 0, golpe = 0, magiaFis = 0; const elem = {}, L = [];
         for (const [n, x] of Object.entries(porSkill || {})) {
-            const e = { death: 'morte', energy: 'energia', fire: 'fogo', ice: 'gelo', earth: 'terra', holy: 'sagrado' }[invElemCurto(elemDe(n))]; tot += x;
+            const e = INV_ELEM[invElemCurto(elemDe(n))]; tot += x;
+            if (x > 0) L.push({ n, e: e || null, w: x, tiro: n === 'Ataque', f: n === 'Ataque' || !formaDe ? null : formaDe(n) });
             if (n === 'Ataque') golpe += x; else if (!e) magiaFis += x;
             if (e) elem[e] = (elem[e] || 0) + x;
         }
         if (!(tot > 0)) return null;
         const fisico = voc === 'KNIGHT' || voc === 'PALADIN';
-        return { golpe: fisico ? golpe / tot : 0, magiaFis: magiaFis / tot, mag: 1 - golpe / tot, elem: Object.fromEntries(Object.entries(elem).map(([k, x]) => [k, x / tot])) };
+        return { golpe: fisico ? golpe / tot : 0, magiaFis: magiaFis / tot, mag: 1 - golpe / tot, elem: Object.fromEntries(Object.entries(elem).map(([k, x]) => [k, x / tot])), ...(formaDe ? { golpes: L } : {}) };
     }
     /* os 3 que mais pontuam com a arma sem imbuement: 23/12, todos vencidos = ~8 % do dano da party (crítico + skill) */
     function invSemImbuement(pecas, armas) { // armas = {VOC: iid} pinada (sem ela, a vestida)
@@ -19109,40 +19197,66 @@
         return out;
     }
     const INV_IMB_VOC = { KNIGHT: ['Strike'], PALADIN: ['Strike', 'Precision'], SORCERER: ['Epiphany', 'Strike'], DRUID: ['Epiphany', 'Strike'] };
-    /* os imbuements de dano que ainda cabem na peça */
-    function invImbFalta(p, voc) {
-        if (p && p.semLeitura) return [];
-        const a = (p && p.attrs) || {}, tem = (Array.isArray(p && p.imbuements) ? p.imbuements : []).filter(Boolean), livres = (Number(a.imbuementslot) || 0) - tem.length;
-        return (INV_IMB_VOC[voc] || []).filter(n => Number(a[INV_IMB[n].attr]) > 0 && !tem.some(i => Number(i.category) === INV_IMB[n].cat)).slice(0, Math.max(0, livres));
+    /* os imbuements de dano que a peça ainda aceita e quantos encaixes livres ela tem */
+    function invImbCabe(p, voc) {
+        if (!p || p.semLeitura) return { nomes: [], livres: 0 };
+        const a = p.attrs || {}, tem = (Array.isArray(p.imbuements) ? p.imbuements : []).filter(Boolean);
+        return { nomes: (INV_IMB_VOC[voc] || []).filter(n => Number(a[INV_IMB[n].attr]) > 0 && !tem.some(i => Number(i.category) === INV_IMB[n].cat)), livres: Math.max(0, (Number(a.imbuementslot) || 0) - tem.length) };
     }
-    /* o = {pecas (candidatosEquip), copias [{orderId, preco, cat, nome, slot, attrs, forja, imbuements, duasMaos}], ctx [{c, total: {VOC: dano sem equip}}], ouro, reserva, pode, imb} */
+    function invImbFalta(p, voc) { const x = invImbCabe(p, voc); return x.nomes.slice(0, x.livres); }
+    /* o = {pecas (candidatosEquip), copias [{orderId, preco, cat, nome, slot, attrs, forja, imbuements, duasMaos}], ctx [{c, total: {VOC: dano com o set vestido}}],
+     * ouro, reserva, pode, imb, presos, ocupadas}.
+     * 24/12 — o ganho de um passo é o da PARTY INTEIRA com a peça a mais: em cada boss a melhor distribuição das peças da conta, com e sem ela. Os
+     * pinos são por dia, então a peça que não serve contra um boss fica guardada naquele dia: ganho 0, nunca negativo (o wolf tooth chain dava
+     * +150 na média e −510 no Arachir porque a conta antiga o vestia todo dia). Cada passo é medido DEPOIS dos anteriores, e uma peça
+     * guardada não serve de base para dois personagens. */
     function invMaximo(o) {
-        const resta0 = Math.max(0, (Number(o.ouro) || 0) - (Number(o.reserva) || 0)), usadas = new Set(), fechados = new Set(), passos = [];
-        const ptsEm = (p, v, x) => invNotaPeca(p, v, x.c, o.imb) / 100 * (Number(x.total[v]) || 0), pts = (p, v) => o.ctx.reduce((s, x) => s + ptsEm(p, v, x), 0) / Math.max(1, o.ctx.length);
-        const doDia = o.boss ? o.ctx.find(x => x.boss === o.boss) : null, custoImb = (n) => o.custos && n in o.custos ? o.custos[n] : INV_IMB[n].custo; // 2.88.2 — ganho contra o boss de hoje, preço lido do Mercado
-        const serve = (p, v, s) => p.slot === s && !(p.forja && p.forja.selado) && !(p.duasMaos && v !== 'PALADIN') && o.pode(p, v);
-        const grade = INV_VOCS.flatMap(v => ['weapon', 'shield', 'head', 'necklace', 'armor', 'ring', 'legs', 'boots'].filter(s => !(v === 'PALADIN' && s === 'shield')).map(s => {
-            const minhas = o.pecas.filter(p => (p.origem === 'corpo' ? p.dono === v && p.slot === s : p.iid && serve(p, v, s)));
-            const hoje = Math.max(0, ...minhas.map(p => pts(p, v))), L = [];
-            for (const p of minhas.filter(q => q.origem !== 'corpo').concat((o.copias || []).filter(q => serve(q, v, s) && !INV_MAX_NAO.has(String(q.nome).toLowerCase())))) {
-                const falta = invImbFalta(p, v).filter(n => custoImb(n) != null), preco = p.orderId ? Number(p.preco) || 0 : 0;
-                for (let k = p.orderId ? 0 : 1; k <= falta.length; k++) {
-                    const ims = falta.slice(0, k), cheia = Object.assign({}, p, { imbuements: (p.imbuements || []).filter(Boolean).concat(ims.map(n => ({ category: INV_IMB[n].cat, base: 3 }))) });
-                    const custo = preco + ims.reduce((a, n) => a + custoImb(n), 0), ganho = pts(cheia, v) - hoje, liq = ganho - custo / 1e6 * INV_MAX_PTS_M;
-                    if (ganho >= INV_MAX_PTS && liq > 0) L.push({ voc: v, slot: s, nome: p.nome, iid: p.iid || null, origem: p.orderId ? 'mercado' : p.origem, orderId: p.orderId || null, cat: p.cat || null, preco, imb: ims, custo, ganho: Math.round(ganho), liq, hoje: doDia ? Math.round(ptsEm(cheia, v, doDia) - Math.max(0, ...minhas.map(q => ptsEm(q, v, doDia)))) : null });
+        const resta0 = Math.max(0, (Number(o.ouro) || 0) - (Number(o.reserva) || 0)), fechados = new Set(), passos = [], N = Math.max(1, o.ctx.length);
+        const custoImb = (n) => o.custos && n in o.custos ? o.custos[n] : INV_IMB[n].custo; // 2.88.2 — preço lido do Mercado
+        const contas = o.ctx.map(() => ({})), estado = (pecas) => o.ctx.map((x, i) => invDistribui(pecas, x.c, o.pode, o.imb, o.presos, o.ocupadas, x.total, contas[i])), iDia = o.boss ? o.ctx.findIndex(x => x.boss === o.boss) : -1;
+        const liq = (g, custo) => g - custo / 1e6 * INV_MAX_PTS_M, serveAlgo = (g, custo) => g >= INV_MAX_PTS && liq(g, custo) > 0;
+        const presa = new Set(o.ocupadas || []);
+        const ganhoSo = (E, x) => o.ctx.reduce((a, y, i) => a + Math.max(0, E[i].K[x.v].r(Object.values(Object.assign({}, E[i].set[x.v], { [x.s]: x.cheia }))) - E[i].r[x.v]) * (Number(y.total[x.v]) || 0), 0) / N;
+        const somaDif = (E, E2) => E2.map((e, i) => e.pontos - E[i].pontos);
+        let cands = [];
+        for (const [v, s] of INV_VOCS.flatMap(x => INV_SLOTS.map(y => [x, y]))) {
+            if (o.presos && o.presos[v] && o.presos[v].has(s)) continue; // pino do dono: a compra não entraria no preset
+            for (const p of o.pecas.filter(q => q.origem !== 'corpo' && q.iid && !presa.has(q.iid)).concat((o.copias || []).filter(q => !INV_MAX_NAO.has(String(q.nome).toLowerCase())))) {
+                if (!invServe(p, v, s, o.pode)) continue;
+                const cabe = invImbCabe(p, v), nomes = cabe.nomes.filter(n => custoImb(n) != null), preco = p.orderId ? Number(p.preco) || 0 : 0;
+                for (let k = p.orderId ? 0 : 1; k < 1 << nomes.length; k++) { // todas as combinações: o 2º imbuement da lista pode render mais por ouro que o 1º
+                    const ims = nomes.filter((n, i) => k >> i & 1); if (ims.length > cabe.livres) continue;
+                    const custo = preco + ims.reduce((a, n) => a + custoImb(n), 0); if (custo > resta0) continue;
+                    const id = p.orderId || p.iid, cheia = Object.assign({}, p, { iid: id, origem: p.orderId ? 'mercado' : p.origem, imbuements: (Array.isArray(p.imbuements) ? p.imbuements : []).filter(Boolean).concat(ims.map(n => ({ category: INV_IMB[n].cat, base: 3 }))) });
+                    cands.push({ v, s, p, id, ims, preco, custo, cheia });
                 }
             }
-            return { k: v + s, L: L.sort((a, b) => b.liq - a.liq) };
-        }));
-        let resta = resta0;
-        const melhorDe = (g, teto) => g.L.find(y => y.custo <= teto && !usadas.has(y.orderId || y.iid));
-        for (;;) {
-            let m = null;
-            for (const g of grade) { if (fechados.has(g.k)) continue; const x = melhorDe(g, resta); if (x && (!m || x.ganho / x.custo > m.x.ganho / m.x.custo)) m = { x, k: g.k }; }
-            if (!m) break;
-            passos.push(m.x); fechados.add(m.k); usadas.add(m.x.orderId || m.x.iid); resta -= m.x.custo;
         }
-        return { passos, custo: resta0 - resta, ganho: passos.reduce((a, x) => a + x.ganho, 0), ganhoHoje: doDia ? passos.reduce((a, x) => a + x.hoje, 0) : null, sobra: resta, faltaOuro: grade.some(g => !fechados.has(g.k) && g.L.length > 0) };
+        let resta = resta0, pecas = o.pecas.slice(), E = estado(pecas), corta = false;
+        for (let volta = 0; volta < 80; volta++) {
+            /* ganho estimado: só a troca naquele espaço. A distribuição inteira confere o escolhido logo abaixo */
+            const porSlot = {};
+            for (const x of cands) {
+                x.g = ganhoSo(E, x);
+                if (!serveAlgo(x.g, x.custo)) continue;
+                if (x.custo > resta) { corta = true; continue; }
+                const k = x.v + x.s; if (!porSlot[k] || liq(x.g, x.custo) > liq(porSlot[k].g, porSlot[k].custo)) porSlot[k] = x;
+            }
+            if (!volta) cands = cands.filter(x => x.g >= INV_MAX_PTS / 2); // o que não chega nem perto não volta a ser visto
+            const x = Object.values(porSlot).sort((a, b) => b.g / b.custo - a.g / a.custo)[0]; if (!x) break;
+            const novas = pecas.filter(p => p.iid !== x.id).concat([x.cheia]), E2 = estado(novas), dif = somaDif(E, E2), g = dif.reduce((a, y) => a + y, 0) / N;
+            if (!serveAlgo(g, x.custo)) { cands = cands.filter(y => y !== x); continue; }
+            passos.push({ cheia: x.cheia, voc: x.v, slot: x.s, nome: x.p.nome, iid: x.p.iid || null, origem: x.p.orderId ? 'mercado' : x.p.origem, orderId: x.p.orderId || null, cat: x.p.cat || null, preco: x.preco, imb: x.ims, custo: x.custo, ganho: Math.round(g), liq: liq(g, x.custo), hoje: iDia >= 0 ? Math.round(dif[iDia]) : null });
+            pecas = novas; E = E2; resta -= x.custo; fechados.add(x.v + x.s);
+            cands = cands.filter(y => y.id !== x.id && !fechados.has(y.v + y.s));
+        }
+        /* de quem é cada peça NO FIM (uma compra depois pode passá-la ao outro mago); a que ninguém usa em nenhum boss não se compra */
+        for (const x of passos.slice()) {
+            const quem = {}; for (const e of E) for (const v of INV_VOCS) if (Object.values(e.set[v]).includes(x.cheia)) quem[v] = (quem[v] || 0) + 1;
+            const v = Object.keys(quem).sort((a, b) => quem[b] - quem[a] || (b === x.voc) - (a === x.voc))[0]; delete x.cheia;
+            if (v) x.voc = v; else { passos.splice(passos.indexOf(x), 1); resta += x.custo; }
+        }
+        return { passos, custo: resta0 - resta, ganho: passos.reduce((a, x) => a + x.ganho, 0), ganhoHoje: iDia >= 0 ? passos.reduce((a, x) => a + x.hoje, 0) : null, sobra: resta, faltaOuro: corta };
     }
     /* 2.87.0 — os buffs que valeram na janela: o pacote do dia (jogo 1.3.5) traz TODOS os avulsos. Sem isto a calibração de 23/12 leu a
      * janela como "sem buff": o fator saiu 37 % alto, o boss 33 % mais lento, e a projeção deu 355 mil onde o jogo deu 195 mil. */
@@ -20302,12 +20416,12 @@
             if (perto && party.KNIGHT.dano - perto.dano <= 0.01 * INV_VOCS.reduce((a, v) => a + (party[v] ? party[v].dano : 0), 0)) party.KNIGHT = perto;
         }
         const plano = {}, porElem = {}, equip = {}, fatia = {};
-        for (const v of INV_VOCS) if (party[v]) fatia[v] = invFatiaDoSim(v, party[v].porSkill, (n) => n === 'Ataque' ? porVoc[v].elemAtaque : (porNomeMag[n] || {}).combatType) || INV_FATIA[v];
+        for (const v of INV_VOCS) if (party[v]) fatia[v] = invFatiaDoSim(v, party[v].porSkill, (n) => n === 'Ataque' ? porVoc[v].elemAtaque : (porNomeMag[n] || {}).combatType, (n) => invForma(porNomeMag[n], lvl, valorFormula)) || INV_FATIA[v];
         let total = 0;
         /* 2.87.0 — equipamento só da Invasão: o set pinado sobre o que valia na medida */
         for (const v of INV_VOCS) {
             const e = party[v]; if (!e) continue;
-            const f = (1 + ((E && E.ganho[v]) || 0) / 100) / (1 + (Number(ganhoRep[v]) || 0) / 100);
+            const f = ganhoRep._r !== INV_REGUA && Object.keys(ganhoRep).length ? 1 : (1 + ((E && E.ganho[v]) || 0) / 100) / (1 + (Number(ganhoRep[v]) || 0) / 100); // ganho gravado com a régua antiga não se compara com o de agora: o set do replay é o de hoje
             equip[v] = Math.round(e.dano * (f - 1));
             party[v] = Object.assign({}, e, { dano: e.dano * f, porSkill: Object.fromEntries(Object.entries(e.porSkill).map(([n, x]) => [n, x * f])) });
         }
@@ -20407,34 +20521,38 @@
         for (const it of pin) nomes.push(it.name);
         INV.pecas = candidatosEquip(roster, d.depot, await basePorNome(nomes), mochila.concat(pin.map(it => ({ iid: it.iid, name: it.name, forja: it.forja || {}, imbuements: it.imbuements || null })))); INV.pecasT = Date.now();
         /* peça que só o preset mostra: sem saber os imbuements dela, ninguém imbui (o altar aceita cobrar DE NOVO por cima — visto em 23/12) */
-        for (const p of INV.pecas) if (pin.some(it => it.iid === p.iid) && !guard[p.iid]) p.semLeitura = true;
+        for (const p of INV.pecas) if (pin.some(it => it.iid === p.iid)) { delete p.recharge; if (!guard[p.iid]) p.semLeitura = true; } // a carga dela também não se sabe
         return INV.pecas;
     }
     /* os pinos do dia. O que o dono pinou no jogo fica; o que o helper pinou (inv_pinos) ele troca ou tira */
-    function invPinosDoDia(d) {
-        if (!INV.pecas || ler('inv_equip', true) === false) return null;
-        const id = d.preset && d.preset.invasionId, nossos = new Set((ler('inv_pinos', {}) || {})[id] || []), presos = {}, ocupadas = [], tirar = {};
-        for (const [m, s, it] of ((d.preset && d.preset.membros) || []).flatMap(x => Object.entries((x && x.equipamento) || {}).map(([a, b]) => [x, a, b]))) {
+    /* a ficha da conta para a régua das peças */
+    function invFichaConta() {
+        const sk = Object.assign({}, ler('skills_vistas', {}), ESTADO_WS.sk || {}), cada = (k) => Object.fromEntries(INV_VOCS.map(v => [v, sk[v] && sk[v][k]])), P = sk.PALADIN || {}, K = sk.KNIGHT || {};
+        return { lvl: nivelAtual() || 1, dist: P.dist, distT: P.distT, melee: K.melee, meleeT: K.meleeT, ml: cada('ml'), mlT: cada('mlT') };
+    }
+    /* os pinos que o DONO pôs no preset: {VOC: Map(slot → iid)}, e os do helper (nossos), que ele troca ou tira */
+    function invPinosDoDono(preset, nossos) {
+        const presos = {}, ocupadas = [], tirar = {};
+        for (const [m, s, it] of ((preset && preset.membros) || []).flatMap(x => Object.entries((x && x.equipamento) || {}).map(([a, b]) => [x, a, b]))) {
             if (!it || !it.pinado || !it.iid) continue;
             if (nossos.has(it.iid)) (tirar[m.vocation] = tirar[m.vocation] || {})[s] = null;
-            else { (presos[m.vocation] = presos[m.vocation] || new Set()).add(s); ocupadas.push(it.iid); }
+            else { (presos[m.vocation] = presos[m.vocation] || new Map()).set(s, it.iid); ocupadas.push(it.iid); }
         }
-        const lvl = nivelAtual() || 1, sk = Object.assign({}, ler('skills_vistas', {}), ESTADO_WS.sk || {});
-        const c = { lvl, dist: sk.PALADIN && sk.PALADIN.dist, melee: sk.KNIGHT && sk.KNIGHT.melee, meleeT: sk.KNIGHT && sk.KNIGHT.meleeT, fatia: INV.sim && INV.sim.fatia && d.def && INV.sim.invasionId === d.def.invasionId ? INV.sim.fatia : null, varinha: null };
+        return { presos, ocupadas, tirar };
+    }
+    const invPodePeca = (lvl) => (p, v) => vocacaoPode(p.attrs, v) && (!ehTemporaria(p) || p.slot === 'ring' || p.slot === 'necklace') && /* anel e colar de tempo (plasma) valem só aqui: pedido do dono, 23/12 */ (Number(p.attrs && p.attrs.level) || 0) <= lvl;
+    function invPinosDoDia(d) {
+        if (!INV.pecas || ler('inv_equip', true) === false) return null;
+        const id = d.preset && d.preset.invasionId, nossos = new Set((ler('inv_pinos', {}) || {})[id] || []), { presos, ocupadas, tirar } = invPinosDoDono(d.preset, nossos);
+        const c = Object.assign(invFichaConta(), { fatia: INV.sim && INV.sim.fatia && d.def && INV.sim.invasionId === d.def.invasionId ? INV.sim.fatia : null, varinha: null });
         if (c.fatia && INV.sim.varinha) c.varinha = INV.sim.varinha;
-        const pode = (p, v) => vocacaoPode(p.attrs, v) && (!ehTemporaria(p) || p.slot === 'ring' || p.slot === 'necklace') && /* anel e colar de tempo (plasma) valem só aqui: pedido do dono, 23/12 */ (Number(p.attrs && p.attrs.level) || 0) <= lvl;
-        const troca = invEquipDano(INV.pecas, c, pode, imbValor, presos, ocupadas), pinos = {};
+        const D = invDistribui(INV.pecas, c, invPodePeca(c.lvl), imbValor, presos, ocupadas), troca = D.troca, pinos = {};
         for (const v of INV_VOCS) pinos[v] = Object.assign({}, tirar[v] || {}, Object.fromEntries(Object.entries(troca[v] || {}).map(([s, x]) => [s, x.iid])));
-        const armas = {}, ganho = {};
+        const armas = {}, ganho = { _r: INV_REGUA };
         for (const m of ((d.preset && d.preset.membros) || [])) { const w = m && m.equipamento && m.equipamento.weapon; if (w && w.pinado && w.iid && !nossos.has(w.iid)) armas[m.vocation] = w.iid; }
         for (const v of INV_VOCS) { if (pinos[v].weapon) armas[v] = pinos[v].weapon; }
-        /* ganho % de TODOS os pinos (os do dono também) sobre o que cada um veste na caçada: é o que falta na conta feita com o set da caçada */
-        for (const v of INV_VOCS) {
-            const corpo = (s) => { const p = INV.pecas.find(x => x.origem === 'corpo' && x.dono === v && x.slot === s); return p ? invNotaPeca(p, v, c, imbValor) : 0; };
-            const m = ((d.preset && d.preset.membros) || []).find(x => x && x.vocation === v), ids = Object.assign({}, pinos[v]);
-            for (const s of (presos[v] || [])) ids[s] = m.equipamento[s].iid;
-            ganho[v] = Object.entries(ids).reduce((a, [s, iid]) => { const p = iid && INV.pecas.find(x => x.iid === iid); return p ? a + invNotaPeca(p, v, c, imbValor) - corpo(s) : a; }, 0);
-        }
+        /* ganho % do set inteiro com os pinos (os do dono também) sobre o que cada um veste na caçada: é o que falta na conta feita com o set da caçada */
+        for (const v of INV_VOCS) ganho[v] = Math.round((D.r[v] - 1) * 10000) / 100;
         return { troca, pinos, armas, ganho, c };
     }
     /* 2.83.7 — a tela redesenha muitas vezes e o plano custava ~20 ms a cada vez: guarda por 5 s enquanto nada do que ele lê mudou */
@@ -20697,22 +20815,37 @@
             }
             const custos = invImbCustos(livros), semMat = Object.keys(custos).filter(n => custos[n] == null);
             const lvl = nivelAtual() || 1, ouro = mlOuroNormal(); if (ouro == null) throw new Error('não consegui ler o seu ouro');
-            const pode = (p, v) => vocacaoPode(p.attrs, v) && (!ehTemporaria(p) || (p.origem !== undefined && !p.orderId && (p.slot === 'ring' || p.slot === 'necklace'))) && (Number(p.attrs && p.attrs.level) || 0) <= lvl;
+            const podeMinha = invPodePeca(lvl), pode = (p, v) => podeMinha(p, v) && !(p.orderId && ehTemporaria(p));
+            const dono = invPinosDoDono(INV.hoje.preset, new Set(Object.values(ler('inv_pinos', {}) || {}).flat())), bossDia = INV_BOSS_DIA[(INV.hoje.preset || {}).invasionId] || INV.hoje.bossName;
             const minhas = new Set(((MK.minhas || []).map(x => x && x.id)).filter(Boolean));
-            const R = invMaximo({ pecas: INV.pecas, copias: copias.filter(x => !minhas.has(x.orderId)), ctx, ouro, pode, imb: imbValor, custos, boss: INV_BOSS_DIA[(INV.hoje.preset || {}).invasionId] || INV.hoje.bossName });
+            const R = invMaximo({ pecas: INV.pecas, copias: copias.filter(x => !minhas.has(x.orderId)), ctx, ouro, pode, imb: imbValor, custos, boss: bossDia, presos: dono.presos, ocupadas: dono.ocupadas });
+            R.vestir = await invVestirHoje(ctx.find(x => x.boss === bossDia), pode, dono);
             INV.max = Object.assign({ fase: 'pronto', t: Date.now(), ouro, custos, semMat, media: Math.round(ctx.reduce((a, x) => a + x.soma, 0) / ctx.length) }, R);
             log(`invasão no máximo: ${R.passos.length ? R.passos.map(invMaxTxt).join(' · ') : 'nada à venda ou por imbuir que valha o ouro'} — ${pgInt(R.custo)} de ouro, +${pgInt(R.ganho)} por janela`, 'info');
         } catch (e) { INV.max = { fase: 'erro', txt: e.message }; log('invasão no máximo: ' + e.message, 'erro'); }
         renderizar();
     }
-    const invMaxTxt = (x) => `${VOC_CURTO[x.voc]}: ${x.nome}${x.orderId ? ' (comprar ' + pgInt(x.preco) + ')' : ''}${x.imb.length ? ' + ' + x.imb.join(' e ') : ''} +${pgInt(x.ganho)}`;
+    const invMaxTxt = (x) => `${VOC_CURTO[x.voc]}: ${x.nome}${x.orderId ? ' (comprar ' + pgInt(x.preco) + ')' : ''}${x.imb.length ? ' + ' + x.imb.join(' e ') : ''} +${pgInt(x.ganho)}${x.hoje != null && x.hoje < x.ganho / 2 ? ' (hoje +' + pgInt(x.hoje) + ')' : ''}`;
+    /* 24/12 — anel e colar de plasma: o que cada um daria HOJE no lugar do que o personagem já usaria. Só informa (não dá para pinar: tem de estar
+     * vestido na hora da janela). Fica um por personagem e espaço, o que mais rende. */
+    const INV_PLASMA = ['red', 'blue', 'green'].flatMap(x => ['ring of ' + x + ' plasma', 'collar of ' + x + ' plasma']);
+    async function invVestirHoje(x, pode, dono) {
+        if (!x) return [];
+        try {
+            const base = await basePorNome(INV_PLASMA), D = invDistribui(INV.pecas, x.c, pode, imbValor, dono.presos, dono.ocupadas, x.total), m = {};
+            for (const n of INV_PLASMA) {
+                const attrs = base[n] && base[n].attrs, slot = attrs && normalizarSlot(attrs.slot); if (!slot) continue;
+                for (const r of invValeVestir({ item: { nome: n, slot, attrs, forja: {} }, ctx: x, pode, imb: imbValor, presos: dono.presos, base: D })) { const k = r.voc + r.slot; if (r.vale && r.de !== n && (!m[k] || r.pts > m[k].pts)) m[k] = r; }
+            }
+            return Object.values(m).sort((a, b) => b.pts - a.pts);
+        } catch (e) { falhou('invasão (plasma)', e); return []; }
+    }
     /* o dano de cada um contra os 7 bosses com resistência/caminho conhecidos: o simulador de hoje com o boss trocado; INV.sim volta no fim */
     async function invCtxSemana() {
         for (let i = 0; i < 4 && _invSimJob; i++) await _invSimJob;
         const antes = INV.sim, out = [], ch = [INV.hoje.date, nivelAtual(), INV.meu && INV.meu.janela].join('|');
         if (INV.ctxSemana && INV.ctxSemana.ch === ch) return INV.ctxSemana.v;
-        const sk = Object.assign({}, ler('skills_vistas', {}), ESTADO_WS.sk || {}), folga = invFolga(60);
-        const c0 = { lvl: nivelAtual() || 1, dist: sk.PALADIN && sk.PALADIN.dist, melee: sk.KNIGHT && sk.KNIGHT.melee };
+        const folga = invFolga(60), c0 = invFichaConta();
         const job = (async () => {
             await null; // _invSimJob já marcado: a tela não agenda outra simulação no meio
             try {
@@ -20825,7 +20958,7 @@
             const tit = z && { entra: 'Deve entrar no top 100', limite: 'No limite do top 100', compra: (z.com && z.com.nivel === 'entra' ? 'Passaria do corte' : 'Ficaria no limite do corte') + ' só com as compras', fora: 'Não alcança o top 100' }[z.nivel];
             h += z ? `<div class="${z.nivel === 'fora' ? 'pg-atencao' : 'pg-cx'} pg-peq"><b>${tit}</b>: o ${INV_TOP}º está com ${pgInt(q.corteJanela)} por janela.<div>• com o que a conta já tem e buff: ${pgInt(q.prev)} (${z.sinal})</div>${z.com ? `<div>• com as compras da lista: ~${pgInt(z.com.prev)} (${z.sinalCom}), contra o boss de hoje</div>` : ''}${z.falta ? '<div>A conta não pontuou nas janelas de hoje: o ranking soma as 3, então hoje fica difícil. A conta vale para os próximos dias.</div>' : ''}Boss diferente, corte diferente.</div>` : '<div class="pg-cx pg-peq pg-mut">Ainda não dá para dizer se entra no top 100: falta uma janela de hoje no ranking.</div>';
             const vd = invVereditoCompra(z && z.nivel, z && z.com && z.com.nivel, X.passos.length);
-            h += `<div class="pg-cx pg-peq"><b>${X.soMontar ? 'Só montar, sem comprar peças: ' + escHtml(X.soMontar) + '.' : escHtml(vd.txt)}</b>${X.passos.map(x => `<div>• ${escHtml(invMaxTxt(x))}${x.imb.length ? ' (' + pgInt(x.custo - x.preco) + ' de imbuement)' : ''}</div>`).join('')}${X.passos.length ? `<div>+${pgInt(X.ganho)} pontos por janela na média da semana${X.ganhoHoje != null ? '; contra o boss de hoje, +' + pgInt(X.ganhoHoje) : ''}</div>` : ''}${X.semMat && X.semMat.length ? `<div class="pg-mut">Sem material à venda agora: ${escHtml(X.semMat.join(', '))} (fora da conta).</div>` : ''}${X.faltaOuro ? '<div class="pg-mut">Há mais o que melhorar, mas o ouro não dá.</div>' : ''}${X.passos.length || c.buffs ? custo : ''}</div>` +
+            h += `<div class="pg-cx pg-peq"><b>${X.soMontar ? 'Só montar, sem comprar peças: ' + escHtml(X.soMontar) + '.' : escHtml(vd.txt)}</b>${X.passos.map(x => `<div>• ${escHtml(invMaxTxt(x))}${x.imb.length ? ' (' + pgInt(x.custo - x.preco) + ' de imbuement)' : ''}</div>`).join('')}${X.passos.length ? `<div>+${pgInt(X.ganho)} pontos por janela na média da semana${X.ganhoHoje != null ? '; contra o boss de hoje, +' + pgInt(X.ganhoHoje) : ''}</div>` : ''}${X.semMat && X.semMat.length ? `<div class="pg-mut">Sem material à venda agora: ${escHtml(X.semMat.join(', '))} (fora da conta).</div>` : ''}${(X.vestir || []).length ? `<div class="pg-mut">Anel/colar que gasta, só se estiver VESTIDO na hora da janela (hoje): ${escHtml(X.vestir.map(x => `${VOC_CURTO[x.voc]} ${x.nome} +${pgInt(x.pts)}${x.de ? ' no lugar de ' + x.de : ''}`).join(' · '))}. O helper não compra nem veste.</div>` : ''}${X.faltaOuro ? '<div class="pg-mut">Há mais o que melhorar, mas o ouro não dá.</div>' : ''}${X.passos.length || c.buffs ? custo : ''}</div>` +
                 (vd.botao && X.passos.length ? `<div class="pg-form"><button type="button" class="tb-bt" id="pg-inv-comprar" style="flex:1">🛒 COMPRAR E MONTAR: gastar até ${pgInt(X.custo)}</button></div>` : '');
         }
         if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>Pronto: presets gravados e inscrição automática. Buffs: só no botão deles.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}${X.gasto ? `<div><b>gasto: ${pgInt(X.gasto)}</b> de ${pgInt(X.custo)} confirmados</div>` : X.comprou ? '' : '<div>Nada foi gasto.</div>'}</div>`;
