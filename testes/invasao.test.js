@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invParaTrancar, invParaDestrancar, invVereditoCompra, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invParaTrancar, invParaDestrancar, invSoltas, invDiasDoConjunto, invInscricaoDecisao, invVereditoCompra, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -431,4 +431,84 @@ t('invDiaPago: não inscreve nem compra buff nos dias pagos; volta ao normal dep
     assert.strictEqual(M.invPacoteDecisao(Object.assign({ pacote: P7, date: '2026-12-23' }, o)).comprar, true);
 });
 
-console.log(`${n} testes ok` + (process.exitCode ? ' · FALHARAM' : ''));
+/* 2.89.1 — falhas da automação: as funções de verdade do script, com o jogo de mentira */
+t('2.89.1 — invSoltas / invDiasDoConjunto / invInscricaoDecisao', () => {
+    assert.deepStrictEqual(M.invSoltas(['a', 'b', 'c'], ['c', 'x'], ['a', 'c']), ['b', 'c'], 'b: o dono tirou; c: tirou e trancou de novo (é dele)');
+    const sem = [{ invasionId: 'ter', conjuntoId: 'c1' }, { invasionId: 'sab', conjuntoId: 'c1' }, { invasionId: 'dom', conjuntoId: 'padrao' }];
+    assert.deepStrictEqual(M.invDiasDoConjunto(sem, 'c1', 'sab'), ['sab', 'ter']); assert.deepStrictEqual(M.invDiasDoConjunto(sem, null, 'sab'), ['sab']); assert.deepStrictEqual(M.invDiasDoConjunto(undefined, 'c1', 'x'), ['x']);
+    const m = { date: '2026-12-25' }, h = (date, inscricao, inscricaoPaga) => ({ date, precos: { inscricao, inscricaoPaga, pacotePorJanela: 1 } });
+    assert.strictEqual(M.invInscricaoDecisao(m, null), 'esperar');
+    assert.strictEqual(M.invInscricaoDecisao(m, h('2026-12-24', 167000, true)), 'esperar', '10h: a inscrição paga ONTEM não vale para hoje');
+    assert.strictEqual(M.invInscricaoDecisao(m, h('2026-12-25', 167000, false)), 'cara'); assert.strictEqual(M.invInscricaoDecisao(m, h('2026-12-25', 0, false)), 'ir');
+    assert.strictEqual(M.invInscricaoDecisao(m, { date: '2026-12-25' }), 'sem_preco');
+    assert.strictEqual(M.invInscricaoDecisao(m, { date: '2026-12-24', pacote: P7 }), 'pago');
+});
+const bloco = (nome) => { const i = src.indexOf('function ' + nome + '('); assert(i > 0, nome); let prof = 0; const k = src.indexOf('{', src.indexOf(') {', i));
+    for (let j = k; j < src.length; j++) { if (src[j] === '{') prof++; else if (src[j] === '}' && --prof === 0) return (src.slice(i - 6, i) === 'async ' ? 'async ' : '') + src.slice(i, j + 1); } };
+const linhaDe = (nome) => { const i = src.indexOf('    const ' + nome + ' = '); assert(i > 0, nome); return src.slice(i, src.indexOf('\n', i)); };
+/* monta as funções com o jogo de mentira: J = o que o teste muda */
+function jogo(J, funcs, linhas) {
+    const ls = J.ls = J.ls || {}, env = [], logs = [];
+    const INV = Object.assign({ salvando: false, t: 1, passos: {}, meta: null }, J.INV), MK = Object.assign({ ocupado: null, protLido: true, protMeta: { nomes: [], iids: [] }, protInv: { nomes: [], iids: [] } }, J.MK);
+    const amb = Object.assign({ INV, MK, ler: (k, p) => (k in ls ? JSON.parse(JSON.stringify(ls[k])) : p), guardar: (k, v) => { ls[k] = JSON.parse(JSON.stringify(v)); return true; }, log: (x) => logs.push(x), falhou: (o, e) => logs.push(o + ': ' + e.message),
+        renderizar: () => { }, socketAberto: () => true, dorme: async () => { }, esperarQue: async (f) => f() || null, clonar: (x) => JSON.parse(JSON.stringify(x)), pgInt: String,
+        enviarWS: (o) => { env.push(o); if (J.servidor) J.servidor(o, INV, MK); }, mkProtegidos: () => ({ iids: MK.protMeta.iids.concat(MK.protInv.iids) }), rosterEquip: () => null,
+        VOC_CURTO: {}, invSimBase: () => null, INV_DIA_CURTO: [], invLerPecas: async () => { INV.pecasT = (INV.pecasT || 0) + 1; return INV.pecas; } }, J.amb);
+    const nomes = Object.keys(amb), F = new Function(...nomes, src.slice(ini, fim) + (linhas || []).map(linhaDe).join('\n') + '\n' + funcs.map(bloco).join('\n') + `\nreturn { ${funcs.join(', ')} };`)(...nomes.map(k => amb[k]));
+    return { F, INV, MK, env, logs, ls };
+}
+const ta = (nome, fn) => async () => { try { await fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
+const MEMBROS = () => M.INV_VOCS.map((v, i) => ({ vocation: v, equipamento: {}, ataques: [{ skill: 'velha' }], suporte: null, pocao: null, pocaoLimiar: 70, pos: { x: i, y: 0 }, ammo: null }));
+const PLANO = () => Object.fromEntries(M.INV_VOCS.map((v, i) => [v, { ataques: [{ skill: 'nova' }], pos: { x: i, y: 1 }, pinos: v === 'KNIGHT' ? { ring: 'novo' } : {} }]));
+const SALVAR = ['invSalvarPreset', 'invGuardarPinos', 'invPresetIgual'], LIN = ['invRelogio', 'invAgora', 'invPresetDoDono'];
+const hojeSalvar = (nomeCj) => ({ date: 'd', bossName: 'b', preset: { invasionId: 'sab', membros: MEMBROS() }, conjuntos: [{ id: 'padrao' }, { id: 'c1', nome: nomeCj }], semana: [{ invasionId: 'ter', nome: 'Ter', weekday: 2, conjuntoId: 'c1' }, { invasionId: 'sab', nome: 'Sab', weekday: 6, conjuntoId: 'c1' }] });
+const aplicar = (o, INV) => { if (o.type === 'invasion_preset_save') { INV.hoje.preset.membros = o.data.preset.membros.map(m => Object.assign({}, m, { pinos: undefined, equipamento: Object.fromEntries(Object.entries(m.pinos).map(([s, iid]) => [s, { iid, name: 'x', pinado: true }])) })); } };
+const salvar = (J) => jogo(Object.assign({}, J, { amb: Object.assign({ invPlanoHojePronto: async () => { if (J.duranteOPlano) J.duranteOPlano(X.INV); return { plano: PLANO() }; }, invPedirHoje: () => { if (!J.mudo) X.INV.t++; }, invGarantirConjunto: async () => ({ id: 'c1', txt: '' }) }, J.amb) }), SALVAR, LIN);
+let X = null;
+const assinc = [
+    ta('2.89.1 — salvar: preset do DONO ligado ao dia não é sobrescrito', async () => {
+        X = salvar({ INV: { hoje: hojeSalvar('Meu boss') }, servidor: aplicar });
+        assert.strictEqual(await X.F.invSalvarPreset('t'), 'dono'); assert.strictEqual(X.env.length, 0); assert.ok(/Meu boss/.test(X.INV.aviso));
+    }),
+    ta('2.89.1 — salvar: os dias que dividem o preset ficam com os mesmos pinos do helper; confirmação olha posição e pinos', async () => {
+        X = salvar({ INV: { hoje: hojeSalvar('TB Sab') }, ls: { inv_pinos: { ter: ['velho'], sab: ['velho'] } }, servidor: aplicar });
+        assert.strictEqual(await X.F.invSalvarPreset('t'), 'salvo'); assert.deepStrictEqual(X.ls.inv_pinos, { ter: ['novo'], sab: ['novo'] });
+        X = salvar({ INV: { hoje: hojeSalvar('TB Sab') }, ls: { inv_pinos: { sab: ['velho'] } }, servidor: (o, I) => { aplicar(o, I); if (o.type === 'invasion_preset_save') I.hoje.preset.membros[0].equipamento = {}; } });
+        assert.strictEqual(await X.F.invSalvarPreset('t'), 'ruim', 'o jogo largou o pino'); assert.deepStrictEqual(X.ls.inv_pinos.sab.sort(), ['novo', 'velho'], 'sem confirmar, o velho segue sendo nosso');
+    }),
+    ta('2.89.1 — salvar: jogo mudo é "sem_resposta" (não vira "não repito hoje"); janela que começou durante a simulação não recebe preset', async () => {
+        X = salvar({ mudo: true, INV: { hoje: hojeSalvar('TB Sab') } });
+        assert.strictEqual(await X.F.invSalvarPreset('t'), 'sem_resposta');
+        X = salvar({ INV: { hoje: hojeSalvar('TB Sab') }, duranteOPlano: (I) => { I.meta = { janelas: [{ idx: 0, startAtMs: Date.now() - 1000, durNominalMs: 300000 }] }; } });
+        assert.strictEqual(await X.F.invSalvarPreset('t'), undefined); assert.strictEqual(X.env.length, 0);
+        X = salvar({ INV: { difMs: 3600000, hoje: hojeSalvar('TB Sab'), meta: { janelas: [{ idx: 0, startAtMs: Date.now() + 3600000 - 1000, durNominalMs: 300000 }] } } });
+        assert.strictEqual(await X.F.invSalvarPreset('t'), undefined, 'PC 1 h atrasado: vale a hora do servidor'); assert.strictEqual(X.env.length, 0);
+    }),
+    ta('2.89.1 — cadeado: só é "nosso" depois de confirmado; peça que sumiu para em 2 tentativas; o dono destrancou = não tranca de novo', async () => {
+        const L = ['invAnotarTrancada', 'invAnotarSoltas', 'invNomesTxt'], fs2 = ['invTrancar', 'invPorCadeado'], h = { preset: { membros: [] } };
+        X = jogo({ INV: { pecas: [{ iid: 'p', nome: 'peça', origem: 'mochila' }] }, ls: { inv_pinos: { a: ['p'] } } }, fs2, L);
+        await X.F.invTrancar(h); assert.strictEqual(X.ls.inv_trancadas, undefined); await X.F.invTrancar(h); await X.F.invTrancar(h); assert.strictEqual(X.env.length, 2);
+        X = jogo({ INV: { pecas: [{ iid: 'p', nome: 'peça', origem: 'mochila' }] }, ls: { inv_pinos: { a: ['p'] } }, servidor: (o, I, K) => { K.protMeta.iids.push(o.data.iid); } }, fs2, L);
+        await X.F.invTrancar(h); assert.deepStrictEqual(X.ls.inv_trancadas, ['p']);
+        X.MK.protMeta.iids = []; await X.F.invTrancar(h); assert.strictEqual(X.env.length, 1); assert.deepStrictEqual(X.ls.inv_soltas, ['p']);
+    }),
+    ta('2.89.1 — destrancar: lê os presets dos 7 dias; pino do dono fica, sem resposta não tira nada, cadeado reposto pelo dono fica', async () => {
+        const h = hojeSalvar('TB Sab'), pecas = ['livre', 'pinodono', 'reposto'].map(iid => ({ iid, nome: iid, origem: 'depósito' }));
+        const novo = (responde, soltas) => jogo({ INV: { hoje: h, pecas, pecasT: 1 }, MK: { protMeta: { nomes: [], iids: ['livre', 'pinodono', 'reposto'] } }, ls: { inv_pinos: { ter: [], sab: [] }, inv_trancadas: ['livre', 'pinodono', 'reposto'], inv_soltas: soltas },
+            servidor: (o, I, K) => { K.protMeta.iids = K.protMeta.iids.filter(x => x !== o.data.iid); },
+            amb: { invPedirResposta: async () => (responde ? { aberto: { id: 'c1', preset: { membros: [{ vocation: 'KNIGHT', equipamento: { ring: { iid: 'pinodono', name: 'x', pinado: true } } }] } } } : null) } },
+            ['invDestrancar', 'invDestrancarAgora', 'invAnotarVestidas', 'invLerConjunto'], ['invAnotarTrancada', 'invAnotarSoltas', 'invNomesTxt', 'invPinados']);
+        X = novo(true, ['reposto']); await X.F.invDestrancar();
+        assert.deepStrictEqual(X.env.map(o => [o.data.iid, o.data.protegido]), [['livre', false]]); assert.deepStrictEqual(X.ls.inv_trancadas, ['pinodono', 'reposto']);
+        X = novo(false, []); await X.F.invDestrancar(); assert.strictEqual(X.env.length, 0); assert.strictEqual(X.INV.destrancando, false);
+    }),
+    ta('2.89.1 — buffs: o valor do botão é teto (virou o dia: 1 janela confirmada, 3 abertas = nada comprado)', async () => {
+        const fut = Date.now() + 3600000, meta = { inscrito: true, janelas: [0, 1, 2].map(idx => ({ idx, startAtMs: fut + idx, durNominalMs: 1 })) };
+        const novo = () => jogo({ INV: { hoje: { date: 'd', precos: { pacotePorJanela: 200000 }, buffs: [], buffsPorJanela: {} }, meta }, amb: { invPedirHoje: () => { X.INV.t++; }, invPasso: (k, x) => { X.INV.passos[k] = x; }, invComprarBuffs: async () => { X.comprou = true; } } },
+            ['invBuffsClique'], ['invAgora', 'invFaltamHoje', 'invBuffsCusto']);
+        X = novo(); await X.F.invBuffsClique(200000); assert.ok(!X.comprou); assert.ok(/600000/.test(X.INV.passos.buffs));
+        X = novo(); await X.F.invBuffsClique(600000); assert.ok(X.comprou);
+        X = novo(); X.INV.hoje.precos = null; await X.F.invBuffsClique(600000); assert.ok(!X.comprou, 'sem preço lido');
+    })
+];
+(async () => { for (const f of assinc) await f(); console.log(`${n} testes ok` + (process.exitCode ? ' · FALHARAM' : '')); })();
