@@ -8662,3 +8662,11 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
 - A tela antiga da Invasão diz que amuleto, anel e munição não gastam lá; sobre imbuement não há confirmação (conferir `remainingMs` = 72000000
   depois da janela). O plasma não aceita pino (moderador, 15/12).
 - Testes: `testes/invasao.test.js` (tiro da varinha, o que falta imbuir, compra com reserva, peça vetada, peça sem leitura).
+
+
+## 2.87.1 (24/12) — Invasão: sem inscrição nos dias já pagos
+- O jogo vende "7 dias de Invasão" (`invasion_pacote_comprar`; ShamanBr, 24 a 30/12, 5.789.000: inscrição 7 × 167.000 + buffs 21 × 200.000 com 10 %
+  a mais). Nesses dias ele inscreve e põe os 9 buffs sozinho, com o jogo fechado. O TOP 100 mandava `invasion_join` às 10h sem olhar isso.
+- `invDiaPago` (datas do pacote; a leitura de ontem serve): dia pago = nem inscrição nem buff. Sem a invasão de hoje lida, espera.
+  Depois do último dia volta ao normal. Não se sabe se o jogo cobraria duas vezes; não foi testado.
+- Teste: `testes/invasao.test.js`.

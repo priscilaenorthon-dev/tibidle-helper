@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.87.0
+// @version      2.87.1
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.87.0';
+    const VERSAO = '2.87.1';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19146,11 +19146,21 @@
     }
     /* o = { precos, pacote, buffs, buffsPorJanela, abertas: [idx], ouro, reserva } → null (servidor antigo: sem preço do pacote) ou
      *     { comprar, custo, janelas, motivo: 'coberto' | 'ja' | 'sem_ouro' | 'reserva' | null } */
+    /* 2.87.1 — o dia já está pago pelos "7 dias de Invasão"? O jogo entra sozinho (inscrição + buffs); mandar a nossa podia cobrar de novo.
+     * p = invasion_today_data.pacote {diasRestantes, primeiroDia, ultimoDia, hoje: 'fora' | 'coberto'…}; dataP = o dia dessa leitura. A leitura
+     * de ontem serve (as datas valem para hoje); diasRestantes 0 = só a oferta de compra. */
+    function invDiaPago(p, date, dataP) {
+        if (!p) return false;
+        if (p.hoje === 'coberto' && (!date || !dataP || dataP === date)) return true;
+        if (!(Number(p.diasRestantes) > 0)) return false;
+        if (!date || !p.primeiroDia || !p.ultimoDia) return true; // na dúvida, não paga duas vezes
+        return date >= p.primeiroDia && date <= p.ultimoDia;
+    }
     function invPacoteDecisao(o) {
         o = o || {};
         const p = o.precos, porJ = p && Number(p.pacotePorJanela);
         if (!(porJ > 0)) return null;
-        if (o.pacote && o.pacote.hoje === 'coberto') return { comprar: false, custo: 0, janelas: [], motivo: 'coberto' };
+        if (invDiaPago(o.pacote, o.date, o.date)) return { comprar: false, custo: 0, janelas: [], motivo: 'coberto' };
         const faltam = (Array.isArray(o.abertas) ? o.abertas : []).filter(i => !invPacoteTem((o.buffsPorJanela || {})[String(i)], o.buffs));
         if (!faltam.length) return { comprar: false, custo: 0, janelas: [], motivo: 'ja' };
         const custo = faltam.length * porJ, ouro = Number(o.ouro);
@@ -20697,7 +20707,10 @@
         try {
             const m = INV.meta, est = invEstadoJanelas(m, agora);
             /* 1 — inscrição */
-            if (est === 'abertas') {
+            if (est === 'abertas' && !INV.hoje) { invPedirHoje(true); await esperarQue(() => INV.hoje, 6000, 150); } // 2.87.1 — antes de inscrever, saber dos dias pagos
+            if (est === 'abertas' && !INV.hoje) invPasso('inscricao', 'esperando a invasão de hoje para saber se o dia já está pago', 'info');
+            else if (est === 'abertas' && invDiaPago(INV.hoje.pacote, m.date, INV.hoje.date)) invPasso('inscricao', 'dia já pago (7 dias de Invasão) — o jogo inscreve sozinho, não mando inscrição', 'ok');
+            else if (est === 'abertas') {
                 if (agora - INV.joinT > 5 * 60000) {
                     INV.joinT = agora;
                     enviarWS({ type: 'invasion_join', data: { requestId: mkRid() } });
@@ -20758,7 +20771,7 @@
     async function invComprarBuffs(m, h, prox, simOk) {
         { // 2.85.0 — servidor 1.3.5: o pacote do dia no lugar dos avulsos
             const o = ouroAtual();
-            const pac = invPacoteDecisao({ precos: h.precos, pacote: h.pacote, buffs: h.buffs, buffsPorJanela: h.buffsPorJanela, abertas: invJanelasAbertas(m, Date.now()), ouro: o > 0 ? o : null, reserva: INV_RESERVA_OURO });
+            const pac = invPacoteDecisao({ date: h.date, precos: h.precos, pacote: h.pacote, buffs: h.buffs, buffsPorJanela: h.buffsPorJanela, abertas: invJanelasAbertas(m, Date.now()), ouro: o > 0 ? o : null, reserva: INV_RESERVA_OURO });
             if (pac) return invComprarPacote(m, h, prox, pac);
         }
         const idx = String(prox != null ? prox : m.proximaIdx), chave = h.date + '|' + idx, jan = 'janela ' + (Number(idx) + 1);

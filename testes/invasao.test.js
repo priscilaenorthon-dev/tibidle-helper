@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invMaximo, INV_MAX_RESERVA, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invMaximo, INV_MAX_RESERVA, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -337,6 +337,21 @@ t('invMaximo: compra e imbui a cópia guardada, nunca a vestida, e respeita a re
     const pobre = M.invMaximo(Object.assign({}, o, { ouro: M.INV_MAX_RESERVA + 1400000 }));
     assert(pobre.custo <= 1400000 && pobre.sobra >= 0); assert.deepStrictEqual(pobre.passos[0].imb, ['Epiphany']);
     assert.strictEqual(M.invMaximo(Object.assign({}, o, { ouro: M.INV_MAX_RESERVA })).passos.length, 0);
+});
+
+/* 2.87.1 — o pacote de 7 dias real da ShamanBr (23/12) */
+const P7 = { dias: 7, acrescimoPct: 10, total: 5789000, primeiroDia: '2026-12-24', ultimoDia: '2026-12-30', diasRestantes: 7, hoje: 'fora' };
+t('invDiaPago: não inscreve nem compra buff nos dias pagos; volta ao normal depois', () => {
+    assert.strictEqual(M.invDiaPago(P7, '2026-12-23', '2026-12-23'), false, 'começa amanhã');
+    assert.strictEqual(M.invDiaPago(P7, '2026-12-24', '2026-12-23'), true, 'leitura de ontem, às 10h');
+    assert.strictEqual(M.invDiaPago(Object.assign({}, P7, { diasRestantes: 1 }), '2026-12-30', '2026-12-29'), true);
+    assert.strictEqual(M.invDiaPago(Object.assign({}, P7, { diasRestantes: 0, hoje: 'coberto' }), '2026-12-30', '2026-12-30'), true, 'último dia');
+    assert.strictEqual(M.invDiaPago(Object.assign({}, P7, { diasRestantes: 0, hoje: 'coberto' }), '2026-12-31', '2026-12-30'), false, 'acabou');
+    assert.strictEqual(M.invDiaPago(Object.assign({}, P7, { diasRestantes: 0 }), '2026-12-25', '2026-12-25'), false, 'só a oferta de compra');
+    assert.strictEqual(M.invDiaPago(null, '2026-12-25'), false); assert.strictEqual(M.invDiaPago(P7, null, null), true);
+    const o = { precos: { pacotePorJanela: 200000 }, buffs: [], buffsPorJanela: {}, abertas: [0, 1, 2], ouro: 9e6, reserva: 0 };
+    assert.strictEqual(M.invPacoteDecisao(Object.assign({ pacote: P7, date: '2026-12-24' }, o)).comprar, false);
+    assert.strictEqual(M.invPacoteDecisao(Object.assign({ pacote: P7, date: '2026-12-23' }, o)).comprar, true);
 });
 
 console.log(`${n} testes ok` + (process.exitCode ? ' · FALHARAM' : ''));
