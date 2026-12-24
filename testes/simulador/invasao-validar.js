@@ -12,7 +12,8 @@ const dados = [arg('dados'), path.join(raiz, '.playwright-mcp'), path.join(raiz,
 if (!dados) { console.log('sem os replays (.playwright-mcp/inv24-replays.json): nada a validar'); process.exit(0); }
 const lj = f => { const j = JSON.parse(fs.readFileSync(path.join(dados, f), 'utf8')); return typeof j === 'string' ? JSON.parse(j) : j; };
 const src = fs.readFileSync(arg('script', path.join(raiz, 'tibidle-helper.user.js')), 'utf8');
-const M = new Function(src.slice(src.indexOf('/* @@INVSIM-PURO-INICIO'), src.indexOf('/* @@INVSIM-PURO-FIM')) + '\nreturn { invsimJanela, invsimBarras, invsimAlcance, invsimAreaDoJogo, golpe: typeof invsimGolpeGuardado === "function" ? invsimGolpeGuardado : null };')();
+const M = new Function(src.slice(src.indexOf('/* @@INVSIM-PURO-INICIO'), src.indexOf('/* @@INVSIM-PURO-FIM')) + '\nreturn { invsimJanela, invsimAlcance, invsimAreaDoJogo, golpe: typeof invsimGolpeGuardado === "function" ? invsimGolpeGuardado : null };')();
+const ordens = (l, n) => n ? l.flatMap((x, i) => ordens(l.filter((_, j) => j !== i), n - 1).map(r => [x, ...r])) : [[]]; // todas as barras de n magias, em toda ordem
 const VOCS = ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID'];
 const SUP = /Blood Rage|Sharpshooter|Enchant Party|Heal Party|Protect Party|Train Party|Protector|Magic Shield|Swift Foot|Charge|Haste/;
 const RESIST = { zushuka: { ENERGY: -10, EARTH: 50, FIRE: 50, ICE: 100, HOLY: 30, DEATH: -10 }, arachir: { PHYSICAL: 1, ENERGY: 5, EARTH: 100, FIRE: -1, ICE: 5, HOLY: -5, DEATH: 100 } };
@@ -62,7 +63,7 @@ for (const r of reps) for (const v of VOCS) {
     const at = x.por.Ataque && x.por.Ataque.d > 0 ? { alcance: v === 'KNIGHT' ? 1 : 7, dano: x.por.Ataque.d / x.por.Ataque.n } : null;
     const cs = nomes.map(n => cand(n, v, x.por[n].d / x.por[n].n)), tam = Math.min(4, cs.length);
     let m = null;
-    for (const kit of cs.length ? M.invsimBarras(cs, 4).filter(k => k.length === tam) : [[]]) {
+    for (const kit of cs.length ? ordens(cs, tam) : [[]]) {
         const s = M.invsimJanela({ path: r.path, ms: r.ms, pos: x.pos, kit, ataque: at });
         const dif = nomes.reduce((a, n) => a + Math.abs((s.casts[n] || 0) - x.por[n].n), 0);
         if (!m || dif < m.dif) m = { dif, kit, s };
