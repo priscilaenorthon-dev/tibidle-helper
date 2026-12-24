@@ -8754,3 +8754,15 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
   menos que ~1,6 % (mediana) e ~3,9 % (p90) numa janela do Arachir.
 - Não ajudou nas duas metades: tirar o crítico da calibração, fator por elemento, fator por magia, encolher o golpe do Cavaleiro.
 - Testes: `testes/invsim.test.js` + `testes/fixtures/invasao-replays-24-12.json` (12 lutas anônimas, com a hora de cada lançamento).
+
+## Invasão: a régua das peças é a conta do jogo (24/12, entra na próxima versão)
+- O motor de combate está no código do cliente (bloco 1231: `nk` golpe/tiro/varinha, `oe` magia, `n8` fórmula, `t$` crítico, `tg` linhas, `tN` imbuements).
+  Dano = média da fórmula × (1 + chance × dano do crítico + Legado) × (1 + linhas). "Mágico" soma em magia, runa e varinha (golpe e flecha não);
+  "físico" em golpe, flecha e magia física; tier = +4 % da linha. Crítico sem base: a chance não rende sem o Strike. Dois Strikes: maior chance, danos somam.
+  Precision em duas peças soma (+8). Recarregável sem carga não dá atributo. Tiro médio do Paladino = 0,8 × (0,09 × ataque × distância + nível/5).
+- Conferido no replay de 24/12 (ShamanBr, sem crítico): Annihilation 1.733 × 1.750, Whirlwind Throw 297 × 302, tiro 1.178 × 1.157, great fireball do Druida 472 × 473.
+- `INV_ML_PCT` (0,5/0,9 % fixo) saiu: +1 ML = 1,08 % na great fireball com nível 247/ML 62 e 0,74 % com 340/95; no Paladino do Arachir 0,19 %.
+- `invConta` (razão de dano de um set), `invDistribui` (as peças pelos 4, em pontos da party), `invMaximo` (ganho = party com × sem a peça, em cada boss; nunca
+  negativo; passo medido depois do anterior; respeita o pino do dono), `invValeVestir` (plasma e recarregável × o que já se usa).
+- Ganho de equipamento gravado com a régua antiga (`inv_equip_ganho` sem `_r`) não é comparado com o novo: a previsão usa o replay como está.
+- Testes: `testes/invasao.test.js`.

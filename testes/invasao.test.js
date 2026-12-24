@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invParaTrancar, invParaDestrancar, invSoltas, invDiasDoConjunto, invInscricaoDecisao, invVereditoCompra, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, INV_CONJ_MAX, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invParaTrancar, invParaDestrancar, invSoltas, invDiasDoConjunto, invInscricaoDecisao, invVereditoCompra, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, invImbCabe, invForma, invConta, invLegadoPct, invDistribui, invValeVestir };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -414,6 +414,76 @@ t('2.88.2 — invMaximo: ganhoHoje é contra o boss do dia, não a média da sem
     const tot = (k) => Object.fromEntries(Object.entries(a.total).map(([w, n]) => [w, n * k])), ctx = [Object.assign({}, a, { boss: 'lento', total: tot(3) }), Object.assign({}, a, { boss: 'rapido', total: tot(1) })];
     const f = (boss) => M.invMaximo({ pecas: [], copias: [copia], ctx, pode: (p, w) => w === 'SORCERER', imb: IMB, ouro: 20e6, boss });
     assert(Math.abs(f('rapido').ganhoHoje * 2 - f('rapido').ganho) <= 2); assert(Math.abs(f('lento').ganhoHoje - f('rapido').ganhoHoje * 3) <= 3); assert.strictEqual(f(null).ganhoHoje, null);
+});
+
+/* 24/12 — a régua das peças é a conta do motor do jogo (código do cliente), conferida no replay da ShamanBr (nível 337, Arachir) */
+const conta = (f, o) => Function('level', 'maglevel', 'skill', 'attack', 'return ' + f)(o.level, o.maglevel, o.skill, o.attack);
+const FORM = { 'great fireball rune': { min: '((level / 5) + (maglevel * 1.2) + 7)', max: '((level / 5) + (maglevel * 2.8) + 17)' }, 'Strong Ethereal Spear': { min: '(((2 * skill + attack / 2500) * 2.30) + (level / 5) + 7)', max: '(((2 * skill + attack / 1875) * 3.30) + (level / 5) + 13)' }, Annihilation: { min: '((((skill * attack) * 0.17) + 13) + (level / 5)) * 1.28', max: '((((skill * attack) * 0.20) + 34) + (level / 5)) * 1.28' } };
+const forma = (n, lvl) => M.invForma({ formula: FORM[n] }, lvl, conta), linha = (id, valor) => ({ slot: 'x', attrs: {}, forja: { atributos: [{ id, valor }] } });
+const FICHA = { lvl: 337, dist: 114, distT: 71, melee: 77, meleeT: 67, ml: { PALADIN: 26, SORCERER: 81, DRUID: 82, KNIGHT: 14 }, mlT: { PALADIN: 22, SORCERER: 62, DRUID: 68, KNIGHT: 11 } };
+const pct = (v, c, p, vest) => (M.invConta(v, c, vest || [], IMB).r((vest || []).concat([p])) - 1) * 100;
+t('invForma: separa nível, ML, skill e ataque da fórmula de /spells', () => {
+    const g = forma('great fireball rune', 337); assert(Math.abs(g.n - 79.4) < 1e-6 && Math.abs(g.m - 2) < 1e-6 && Math.abs(g.x) < 1e-6);
+    const a = forma('Annihilation', 337); assert(Math.abs(a.x - 0.2368) < 1e-6 && Math.abs(a.s) < 1e-6);
+    assert.strictEqual(M.invForma({}, 337, conta), null);
+});
+t('invLegadoPct: marcos do Legado (62 de ML = 20 %, 68 = 27 %, 71 de distância = 9 %, 67 de corpo a corpo = 5 %)', () => {
+    assert.deepStrictEqual([M.invLegadoPct('SORCERER', 62), M.invLegadoPct('DRUID', 68), M.invLegadoPct('PALADIN', 71), M.invLegadoPct('KNIGHT', 67), M.invLegadoPct('KNIGHT', 59)], [20, 27, 9, 5, 0]);
+});
+t('+1 de ML sai da fórmula, do nível e do ML da conta; no Paladino só conta a parte das runas', () => {
+    const so = (v, lvl, ml) => pct(v, Object.assign({}, FICHA, { lvl, ml: { [v]: ml }, fatia: { [v]: { golpes: [{ e: 'fogo', w: 1, f: forma('great fireball rune', lvl) }] } } }), linha('nivel_magico', 1));
+    assert(Math.abs(so('SORCERER', 247, 62) - 1.08) < 0.01); assert(Math.abs(so('SORCERER', 340, 95) - 0.74) < 0.01);
+    const c = Object.assign({}, FICHA, { fatia: { PALADIN: { golpes: [{ e: null, w: 0.92, f: forma('Strong Ethereal Spear', 337) }, { e: 'fogo', w: 0.08, f: forma('great fireball rune', 337) }] } } });
+    assert(Math.abs(pct('PALADIN', c, linha('nivel_magico', 1)) - 0.12) < 0.02);
+});
+t('crítico: sem Strike a chance não rende; com ele rende sobre o dano extra; o Legado soma, não multiplica', () => {
+    const strike = { slot: 'weapon', attrs: {}, forja: {}, imbuements: [{ category: 3, base: 3 }] };
+    assert.strictEqual(pct('SORCERER', FICHA, linha('critico_chance', 2)), 0);
+    assert(Math.abs(pct('SORCERER', FICHA, linha('critico_chance', 2), [strike]) - 0.02 * 0.5 / 1.25 * 100) < 0.01);
+    assert(Math.abs(pct('SORCERER', FICHA, strike) - 0.05 / 1.2 * 100) < 0.01);
+    const vencido = Object.assign({}, strike, { imbuements: [{ category: 3, base: 3, remainingMs: 0 }] }); assert.strictEqual(pct('SORCERER', FICHA, vencido), 0);
+});
+t('recarregável sem carga não dá atributo; carga desconhecida conta; o tier aumenta a linha em 4 %', () => {
+    const anel = (recharge) => Object.assign({ slot: 'ring', attrs: { magiclevelpoints: 1, rechargeable: 1 }, forja: {} }, recharge === undefined ? {} : { recharge });
+    assert(Math.abs(pct('DRUID', FICHA, anel(null))) < 1e-9); assert(pct('DRUID', FICHA, anel({ sec: 100 })) > 0.5); assert(pct('DRUID', FICHA, anel()) > 0.5);
+    const l = linha('dano_magico', 5), l5 = { slot: 'x', attrs: {}, forja: { tier: 5, atributos: l.forja.atributos } };
+    assert(Math.abs(pct('DRUID', FICHA, l5) / pct('DRUID', FICHA, l) - 1.2) < 0.001);
+});
+t('invDistribui: o anel que serve a dois vai para quem ganha mais PONTOS, não mais %', () => {
+    const anel = { iid: 'a', nome: 'anel', slot: 'ring', origem: 'depósito', attrs: { magiclevelpoints: 3 }, forja: {} }, fraco = Object.assign({}, FICHA, { ml: Object.assign({}, FICHA.ml, { SORCERER: 60 }) });
+    const go = (total) => M.invDistribui([anel], fraco, (p, v) => v === 'SORCERER' || v === 'DRUID', IMB, null, null, total).troca;
+    const a = go({ SORCERER: 10000, DRUID: 10000 }); assert(a.SORCERER && !a.DRUID, 'ML menor ganha mais %');
+    const b = go({ SORCERER: 10000, DRUID: 20000 }); assert(b.DRUID && !b.SORCERER);
+});
+/* dois bosses: um onde a morte é tudo, outro imune a ela */
+const CTX2 = () => { const f = (e) => ({ SORCERER: { golpes: [{ e, w: 1, f: { n: 100, m: 6 } }] } }), T = { SORCERER: 40000 }; return [{ boss: 'morte', c: Object.assign({}, FICHA, { fatia: f('morte') }), total: T }, { boss: 'fogo', c: Object.assign({}, FICHA, { fatia: f('fogo') }), total: T }]; };
+const soFei = (p, v) => v === 'SORCERER', colar = (o, at) => Object.assign({ nome: 'colar', slot: 'necklace', attrs: {}, forja: { atributos: at.map(([id, valor]) => ({ id, valor })) } }, o);
+t('invMaximo: a peça que não serve contra o boss de hoje dá 0 hoje, nunca menos (wolf tooth chain: −510 em 24/12)', () => {
+    const o = { pecas: [colar({ iid: 'c', origem: 'corpo', dono: 'SORCERER' }, [['dano_elem_fogo', 5]])], copias: [colar({ orderId: 'w', preco: 50000 }, [['dano_elem_morte', 6]])], ctx: CTX2(), pode: soFei, imb: IMB, ouro: 9e6 };
+    const f = M.invMaximo(Object.assign({ boss: 'fogo' }, o)), m = M.invMaximo(Object.assign({ boss: 'morte' }, o));
+    assert.strictEqual(f.passos.length, 1); assert.strictEqual(f.ganhoHoje, 0); assert(Math.abs(m.ganhoHoje - 2400) <= 1 && Math.abs(m.ganho - 1200) <= 1, m.ganhoHoje + ' ' + m.ganho);
+});
+t('invMaximo: não compra o que a conta já tem guardado, nem duas vezes para o mesmo espaço, nem onde o dono pinou', () => {
+    const tem = colar({ iid: 'g', origem: 'depósito' }, [['dano_elem_morte', 6]]), venda = (id, v) => colar({ orderId: id, preco: 50000 }, [['dano_elem_morte', v]]);
+    const o = { copias: [venda('w', 6)], ctx: CTX2(), pode: soFei, imb: IMB, ouro: 9e6 };
+    assert.strictEqual(M.invMaximo(Object.assign({}, o, { pecas: [tem] })).passos.length, 0);
+    assert.strictEqual(M.invMaximo(Object.assign({}, o, { pecas: [], copias: [venda('w', 6), venda('x', 6.1)] })).passos.length, 1);
+    assert.strictEqual(M.invMaximo(Object.assign({}, o, { pecas: [], presos: { SORCERER: new Map([['necklace', 'z']]) } })).passos.length, 0);
+});
+t('invMaximo: uma peça guardada não serve de base para os dois magos (o 2º ainda precisa comprar)', () => {
+    const hat = (o) => Object.assign({ nome: 'chapéu', slot: 'head', attrs: { magiclevelpoints: 4 }, forja: {} }, o), T = { SORCERER: 40000, DRUID: 40000 };
+    const r = M.invMaximo({ pecas: [hat({ iid: 'h', origem: 'depósito' })], copias: [hat({ orderId: 'a', preco: 90000 }), hat({ orderId: 'b', preco: 90000 })], ctx: [{ c: FICHA, total: T }], pode: (p, v) => v === 'SORCERER' || v === 'DRUID', imb: IMB, ouro: 9e6 });
+    assert.strictEqual(r.passos.length, 1);
+});
+t('invMaximo: Precision na besta e no elmo somam no jogo — dois passos, o 2º medido depois do 1º', () => {
+    const attrs = { imbuementslot: 1, 'skillboost distance': 3 }, ps = [{ iid: 'b', nome: 'royal crossbow', slot: 'weapon', duasMaos: true, attrs: Object.assign({ attack: 5 }, attrs), forja: {}, origem: 'depósito' }, { iid: 'e', nome: 'skull helmet', slot: 'head', attrs, forja: {}, origem: 'depósito' }];
+    const r = M.invMaximo({ pecas: ps, copias: [], ctx: [{ c: FICHA, total: { PALADIN: 60000 } }], pode: (p, v) => v === 'PALADIN', imb: IMB, ouro: 9e6, custos: { Precision: 700000 } });
+    assert.deepStrictEqual(r.passos.map(x => x.imb[0]), ['Precision', 'Precision']); assert(Math.abs(r.passos[0].ganho - r.passos[1].ganho) <= 2);
+});
+t('invValeVestir: plasma contra o que já se usa — vale no espaço vazio, não vale no lugar de colar melhor', () => {
+    const anel = { nome: 'ring of green plasma', slot: 'ring', attrs: { magiclevelpoints: 2, showduration: 1 }, forja: {} }, verde = { nome: 'collar of green plasma', slot: 'necklace', attrs: { magiclevelpoints: 3 }, forja: {} }, x = CTX2()[1];
+    const a = M.invValeVestir({ item: anel, pecas: [], ctx: x, pode: soFei, imb: IMB }); assert.strictEqual(a.length, 1); assert(a[0].vale && a[0].pts > 500 && a[0].de === null);
+    const b = M.invValeVestir({ item: verde, pecas: [colar({ iid: 'c', origem: 'corpo', dono: 'SORCERER' }, [['dano_elem_fogo', 5.3], ['nivel_magico', 2]])], ctx: x, pode: soFei, imb: IMB })[0]; assert(!b.vale && b.pts < 0 && b.de === 'colar');
 });
 
 /* 2.87.1 — o pacote de 7 dias real da ShamanBr (23/12) */
