@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invMaximo, INV_MAX_RESERVA, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -120,12 +120,66 @@ const BUFFS = [{ id: 'slow_25', tipo: 'slow', precoGold: 25000, nome: 'Slow 25%'
     { id: 'elem_death_25', tipo: 'dano_elemental', elemento: 'death', precoGold: 15000 }, { id: 'elem_earth_25', tipo: 'dano_elemental', elemento: 'earth', precoGold: 15000 }];
 /* o nosso dano no boss por elemento na janela 3 de 30/11 (31.956): morte 18,2 mil, físico (sem elemento) 12,0 mil, energia 2,6 mil */
 const ELEM_3011 = { COMBAT_DEATHDAMAGE: 18216, COMBAT_PHYSICALDAMAGE: 11076, COMBAT_ENERGYDAMAGE: 2625 };
-t('2.72.0 — invMunicaoAlvo: arco → crystalline (alvo único, nível 90+), besta → infernal bolt; sem arco/besta = null', () => {
+t('2.72.0 — invMunicaoAlvo: arco → crystalline (alvo único, nível 90+), besta → spectral bolt (150+) ou infernal; sem arco/besta = null', () => {
     assert.strictEqual(M.invMunicaoAlvo('jungle bow', 260), 'crystalline arrow');
     assert.strictEqual(M.invMunicaoAlvo('jungle bow', 60), 'onyx arrow');
-    assert.strictEqual(M.invMunicaoAlvo('royal crossbow', 260), 'infernal bolt');
+    assert.strictEqual(M.invMunicaoAlvo('royal crossbow', 260), 'spectral bolt'); // 2.86.2
+    assert.strictEqual(M.invMunicaoAlvo('royal crossbow', 149), 'infernal bolt');
     assert.strictEqual(M.invMunicaoAlvo('assassin star', 260), null);
     assert.strictEqual(M.invMunicaoAlvo(null, 260), null);
+});
+/* 2.87.0 — equipamento só da Invasão (peças reais da ShamanBr, 23/12) */
+const ARCO = { iid: 'arco', nome: 'jungle bow', slot: 'weapon', origem: 'corpo', dono: 'PALADIN', duasMaos: true, attrs: { attack: 6, skilldist: 1, level: 150 }, forja: { refino: 4, raridade: 1, atributos: [{ id: 'dano_elem_sagrado', valor: 1.7 }] } };
+const BESTA = { iid: 'besta', nome: 'royal crossbow', slot: 'weapon', origem: 'mochila', dono: null, duasMaos: true, attrs: { attack: 5, level: 130 }, forja: { refino: 0, raridade: 1, atributos: [{ id: 'dano_elem_fogo', valor: 2.2 }] } };
+const CTX = { lvl: 334, dist: 114, melee: 74 }, sempre = () => true;
+t('2.87.0 — a munição conta na arma: a besta ganha do arco +4 (~5 % do dano do Paladino) e abaixo do 150 não', () => {
+    const g = M.invNotaPeca(BESTA, 'PALADIN', CTX) - M.invNotaPeca(ARCO, 'PALADIN', CTX);
+    assert(g > 4 && g < 7, 'ganho ' + g);
+    assert(M.invNotaPeca(BESTA, 'PALADIN', { lvl: 100, dist: 114 }) - M.invNotaPeca(ARCO, 'PALADIN', { lvl: 100, dist: 114 }) < g - 5);
+});
+t('2.87.0 — invEquipDano: pina a peça de mais dano, não repete peça, respeita o pino do dono e quem veste', () => {
+    const cap = { iid: 'cap', nome: 'rubber cap', slot: 'head', origem: 'depósito', dono: null, attrs: { magiclevelpoints: 1 }, forja: { atributos: [] } };
+    const mon = (v) => ({ iid: 'm' + v, nome: 'magma monocle', slot: 'head', origem: 'corpo', dono: v, attrs: {}, forja: { atributos: [] } });
+    const pode = (p, v) => (p.slot === 'weapon' ? v === 'PALADIN' : v === 'SORCERER' || v === 'DRUID');
+    const ps = [ARCO, BESTA, cap, mon('SORCERER'), mon('DRUID')], r = M.invEquipDano(ps, CTX, pode);
+    assert.strictEqual(r.PALADIN.weapon.iid, 'besta');
+    assert.strictEqual(['SORCERER', 'DRUID'].filter(v => r[v] && r[v].head).length, 1, 'um rubber cap só para um mago');
+    assert.strictEqual(M.invEquipDano(ps, CTX, pode, null, { PALADIN: new Set(['weapon']) }).PALADIN, undefined);
+    const alheia = Object.assign({}, cap, { origem: 'corpo', dono: 'DRUID' });
+    assert.strictEqual(M.invEquipDano([alheia, mon('SORCERER')], CTX, sempre).SORCERER, undefined, 'nunca tira do corpo de outro');
+});
+t('2.87.0 — imbuement ativo pesa: arma com crítico e nível mágico não perde para uma sem encaixe', () => {
+    const val = (im) => ({ 3: 50, 16: 2 })[im.category], soDruida = (p, v) => v === 'DRUID';
+    const rod = { iid: 'r', nome: 'jungle rod', slot: 'weapon', origem: 'corpo', dono: 'DRUID', attrs: { magiclevelpoints: 1 }, forja: { atributos: [] }, imbuements: [{ category: 3 }, { category: 16 }] };
+    const muck = { iid: 'k', nome: 'muck rod', slot: 'weapon', origem: 'depósito', dono: null, attrs: { magiclevelpoints: 1 }, forja: { atributos: [{ id: 'nivel_magico', valor: 1 }, { id: 'dano_elem_morte', valor: 2 }] } };
+    assert.strictEqual(M.invEquipDano([rod, muck], CTX, soDruida, val).DRUID, undefined);
+    assert(M.invEquipDano([Object.assign({}, rod, { imbuements: [null, null] }), muck], CTX, soDruida, val).DRUID, 'vencido: a muck rod passa');
+    assert.deepStrictEqual(M.invSemImbuement([rod, ARCO]), ['PALADIN']);
+});
+t('2.87.0 — fatia do boss de hoje: linha de morte não vale nada contra boss imune a morte', () => {
+    const f = M.invFatiaDoSim('DRUID', { fogo: 80, gelo: 20 }, n => n === 'fogo' ? 'COMBAT_FIREDAMAGE' : 'COMBAT_ICEDAMAGE');
+    assert.deepStrictEqual(f, { golpe: 0, magiaFis: 0, mag: 1, elem: { fogo: 0.8, gelo: 0.2 } });
+    const p = { slot: 'necklace', attrs: {}, forja: { atributos: [{ id: 'dano_elem_morte', valor: 5 }] } };
+    assert.strictEqual(M.invNotaPeca(p, 'DRUID', Object.assign({ fatia: { DRUID: f } }, CTX)), 0);
+    assert(M.invNotaPeca(p, 'DRUID', CTX) > 4);
+});
+t('2.87.0 — o pacote do dia conta como todos os buffs da janela (sem ele a projeção de 23/12 deu 355 mil × 195 mil)', () => {
+    const d = { buffs: [{ id: 'slow_25', tipo: 'slow' }, { id: 'dano_10', tipo: 'dano' }], buffsPorJanela: { 2: ['pacote_dia'], 1: ['dano_10'] } };
+    assert.strictEqual(M.invBuffsDaJanela(d, 2).length, 2);
+    assert.deepStrictEqual(M.invBuffsDaJanela(d, 1).map(b => b.id), ['dano_10']);
+    assert.strictEqual(M.invBuffsDaJanela(d, 0).length, 0);
+});
+t('2.87.0 — Train Party × Blood Rage: quase empate = Train Party (pedido do dono); Paladino longe ou Cavaleiro forte = Blood Rage', () => {
+    const b = { cav: 13851, cavSoma: 3877, palFis: 55300, melee: 74, dist: 114, total: 195000 };
+    const r = M.invApoioCav(b); assert.strictEqual(r.suporte, 'Train Party'); assert(Math.abs(r.dif) < 1950, 'dif ' + r.dif);
+    assert.strictEqual(M.invApoioCav(Object.assign({}, b, { perto: false })).suporte, 'Blood Rage');
+    assert.strictEqual(M.invApoioCav(Object.assign({}, b, { cav: 60000 })).suporte, 'Blood Rage');
+});
+t('2.87.0 — invMontarPreset: o pino do plano entra, o null tira o do helper e o do dono fica', () => {
+    const at = { invasionId: 'x', membros: [{ vocation: 'PALADIN', equipamento: { weapon: { iid: 'velho', pinado: true }, ring: { iid: 'dono', pinado: true }, head: { iid: 'h', pinado: false } } }] };
+    const p = M.invMontarPreset(at, { PALADIN: { pinos: { weapon: 'besta' } } }).membros.find(m => m.vocation === 'PALADIN').pinos;
+    assert.deepStrictEqual(p, { weapon: 'besta', ring: 'dono' });
+    assert.deepStrictEqual(M.invMontarPreset(at, { PALADIN: { pinos: { weapon: null } } }).membros.find(m => m.vocation === 'PALADIN').pinos, { ring: 'dono' });
 });
 t('2.72.0 — invEstadoJanelas: igual à T2 do cliente (abertas, inscrito, preparando, rodando, encerrada)', () => {
     const j = (o) => Object.assign({ idx: 0, startAtMs: 1000, durNominalMs: 300 }, o);
@@ -252,6 +306,37 @@ t('invSemanaResumo: conta os dias com o preset do helper, em ordem de seg a dom'
     assert.strictEqual(r.comNosso, 1); assert.strictEqual(r.total, 7);
     assert.deepStrictEqual(r.dias.map(d => d.nosso ? '✓' : d.padrao ? '·' : '◦').join(''), '✓·····◦');
     assert.strictEqual(M.invSemanaResumo(null).total, 0);
+});
+
+/* 2.87.0 — tiro da varinha e o botão INVASÃO NO MÁXIMO */
+const IMB = (i) => ({ 3: 50, 15: 4, 16: 4 })[i.category] || 0;
+const PF = { attrs: { imbuementslot: 2, 'critical hit': 3, 'skillboost magic level': 3, magiclevelpoints: 1, wandType: 'earth', fromDamage: 80, toDamage: 100 }, forja: {}, slot: 'weapon' };
+const TOT = { KNIGHT: 11000, PALADIN: 75000, SORCERER: 50000, DRUID: 50000 };
+const ctxDe = (resist) => [{ c: { lvl: 334, dist: 114, melee: 74, varinha: { resist, tiros: 44, total: TOT } }, total: TOT }];
+t('invNotaPeca: o tiro da varinha some contra boss imune e cai pela metade com 50 %', () => {
+    const nota = (x) => M.invNotaPeca(PF, 'SORCERER', ctxDe({ earth: x })[0].c, IMB);
+    const cheio = nota(0) - nota(100), meio = nota(50) - nota(100);
+    assert(cheio > 10 && Math.abs(meio - cheio / 2) < 0.05, `${cheio} ${meio}`);
+});
+t('invImbFalta: só o que cabe e o que falta', () => {
+    assert.deepStrictEqual(M.invImbFalta(PF, 'SORCERER'), ['Epiphany', 'Strike']);
+    assert.deepStrictEqual(M.invImbFalta(Object.assign({}, PF, { imbuements: [{ category: 3, base: 3 }, null] }), 'SORCERER'), ['Epiphany']);
+    assert.deepStrictEqual(M.invImbFalta(Object.assign({}, PF, { imbuements: [{ category: 1 }, { category: 2 }] }), 'SORCERER'), []);
+    assert.deepStrictEqual(M.invImbFalta({ attrs: {} }, 'SORCERER'), []);
+    assert.deepStrictEqual(M.invImbFalta(Object.assign({}, PF, { semLeitura: true }), 'SORCERER'), [], 'sem saber os imbuements da peça, não imbui');
+});
+t('invMaximo: compra e imbui a cópia guardada, nunca a vestida, e respeita a reserva', () => {
+    const corpo = Object.assign({}, PF, { iid: 'c', nome: 'jungle wand', origem: 'corpo', dono: 'SORCERER' });
+    const copia = Object.assign({}, PF, { iid: null, orderId: 'o1', preco: 700000, nome: 'jungle wand', cat: 'armas' });
+    const o = { pecas: [corpo], copias: [copia], ctx: ctxDe({}), pode: (p, v) => v === 'SORCERER', imb: IMB };
+    const r = M.invMaximo(Object.assign({ ouro: 20e6 }, o));
+    assert.strictEqual(r.passos.length, 1); assert.strictEqual(r.passos[0].orderId, 'o1'); assert.deepStrictEqual(r.passos[0].imb, ['Epiphany', 'Strike']);
+    assert(r.passos[0].ganho > 3000);
+    assert.strictEqual(M.invMaximo(Object.assign({}, o, { ouro: 20e6, copias: [] })).passos.length, 0, 'a vestida não é imbuída');
+    assert.strictEqual(M.invMaximo(Object.assign({}, o, { ouro: 20e6, copias: [Object.assign({}, copia, { nome: 'pair of nightmare boots' })] })).passos.length, 0, 'peça vetada pelo dono');
+    const pobre = M.invMaximo(Object.assign({}, o, { ouro: M.INV_MAX_RESERVA + 1400000 }));
+    assert(pobre.custo <= 1400000 && pobre.sobra >= 0); assert.deepStrictEqual(pobre.passos[0].imb, ['Epiphany']);
+    assert.strictEqual(M.invMaximo(Object.assign({}, o, { ouro: M.INV_MAX_RESERVA })).passos.length, 0);
 });
 
 console.log(`${n} testes ok` + (process.exitCode ? ' · FALHARAM' : ''));

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.86.1
+// @version      2.87.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.86.1';
+    const VERSAO = '2.87.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -1651,7 +1651,7 @@
         arrow: [{ n: 'arrow', atk: 25, lvl: 0 }, { n: 'sniper arrow', atk: 28, lvl: 25 }, { n: 'burst arrow', atk: 27, lvl: 30, area: 9, elem: 'COMBAT_FIREDAMAGE' },
                 { n: 'tarsal arrow', atk: 33, lvl: 40 }, { n: 'onyx arrow', atk: 38, lvl: 50 }, { n: 'crystalline arrow', atk: 65, lvl: 90 }, { n: 'diamond arrow', atk: 37, lvl: 150, area: 21, elem: 'COMBAT_FIREDAMAGE' }],
         bolt: [{ n: 'bolt', atk: 30, lvl: 0 }, { n: 'piercing bolt', atk: 33, lvl: 30 }, { n: 'vortex bolt', atk: 36, lvl: 40 }, { n: 'power bolt', atk: 40, lvl: 55 },
-               { n: 'drill bolt', atk: 56, lvl: 70 }, { n: 'prismatic bolt', atk: 66, lvl: 90 }, { n: 'infernal bolt', atk: 72, lvl: 110 }]
+               { n: 'drill bolt', atk: 56, lvl: 70 }, { n: 'prismatic bolt', atk: 66, lvl: 90 }, { n: 'infernal bolt', atk: 72, lvl: 110 }, { n: 'spectral bolt', atk: 78, lvl: 150 }]
     };
     /* v2.7.2 — MUNIÇÃO PELA FÓRMULA DA WIKI (/como-o-dano-e-calculado):
      * tiro do Paladino = nível/5 … 0,09 × atk × Distância + nível/5, ou seja
@@ -1663,7 +1663,7 @@
      * chega; no nível 62 a flecha grátis vence em todo mapa e o dano do
      * Paladino é runa + Caldera. Burst acerta 1,4 alvos medidos, não 4. */
     const MUNICAO_CUSTO = { arrow: 0, 'sniper arrow': 3, 'burst arrow': 9, 'tarsal arrow': 6, 'onyx arrow': 7, 'crystalline arrow': 100, 'diamond arrow': 200,
-                            bolt: 0, 'piercing bolt': 5, 'vortex bolt': 6, 'power bolt': 7, 'drill bolt': 12, 'prismatic bolt': 20, 'infernal bolt': 13 };
+                            bolt: 0, 'piercing bolt': 5, 'vortex bolt': 6, 'power bolt': 7, 'drill bolt': 12, 'prismatic bolt': 20, 'infernal bolt': 30, 'spectral bolt': 70 }; // 2.86.2 — /ammo de 23/12: infernal 30 (era 13), spectral 70
     /* v2.10 — PREÇO DA MUNIÇÃO (plano 2.11, item 10). O plano pedia ler de
      * /buy-prices (CAT.precos: sniper 5, burst 15, crystalline 20, diamond
      * 130). NÃO: TIBIDLE.md §7d-bis mediu na UI o custo POR DISPARO — burst
@@ -18791,7 +18791,7 @@
     const INV_VOCS = ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID'];
     /* suporte de ataque de cada um (o 1º que o nível libera): Blood Rage +35 % físico, Sharpshooter +distância (o tiro de besta é
      * o maior dano do Paladino no replay do 1º), Enchant Party +1 ML nos 4; o Druida não tem buff de ataque — fica a cura do grupo */
-    const INV_SUPORTE = { KNIGHT: ['Blood Rage', 'Protector'], PALADIN: ['Sharpshooter', 'Protect Party'], SORCERER: ['Enchant Party', 'Magic Shield'], DRUID: ['Heal Party', 'Magic Shield'] };
+    const INV_SUPORTE = { KNIGHT: ['Train Party', 'Blood Rage', 'Protector'], PALADIN: ['Sharpshooter', 'Protect Party'], SORCERER: ['Enchant Party', 'Magic Shield'], DRUID: ['Heal Party', 'Magic Shield'] };
     /* a invasão como "hunt de um monstro" para o planejador de Magia (notasElementos → avaliar → melhorKitBoss) */
     function invHuntDoBoss(def) {
         const b = def && def.boss; if (!b || !b.name) return null;
@@ -18829,6 +18829,7 @@
             const p = (plano && plano[v]) || {};
             let pinos = m.pinos && typeof m.pinos === 'object' ? m.pinos : null;
             if (!pinos) { pinos = {}; for (const [slot, it] of Object.entries(m.equipamento || {})) if (it && it.pinado && it.iid) pinos[slot] = it.iid; }
+            if (p.pinos) { pinos = Object.assign({}, pinos); for (const [slot, iid] of Object.entries(p.pinos)) { if (iid) pinos[slot] = iid; else delete pinos[slot]; } } // 2.87.0 — equipamento só da Invasão (null = tira o pino do helper)
             /* v2.17.2 — o servidor devolve os 4 slots e preenche os vazios com null */
             const ataques = (Array.isArray(p.ataques) ? p.ataques : (Array.isArray(m.ataques) ? m.ataques : [])).filter(a => a && a.skill).slice(0, 4).map(a => a.minCreatures != null ? { skill: a.skill, minCreatures: Math.max(1, Math.round(a.minCreatures)) } : { skill: a.skill });
             return { vocation: v, pinos, ataques, suporte: p.suporte !== undefined ? p.suporte : (m.suporte || null), pocao: p.pocao !== undefined ? p.pocao : (m.pocao || null),
@@ -18924,9 +18925,11 @@
      * inscrição e ouro ≥ preço e só fica liberada fora de janela rodando/preparando (a função T2 do cliente, portada abaixo). */
     const INV_TOP = 100, INV_PARTE_ELEM = 0.01, INV_MAX_ELEM = 7; // 2.83.0 — todo elemento com ≥ 1 % do dano (15 mil por +25 % nele)
     /* munição de alvo único por tipo, a de mais ataque que o nível libera (a de área espalha o tiro e perde ~70 % no boss) */
+    /* 2.86.2 — faltava a spectral bolt (78, nível 150): os 6 vizinhos do 100º lidos em 23/12 atiram com ela (projétil 58 no replay) e o
+     * tiro deles tira 35–75 % mais que o nosso de crystalline (65). Com a infernal (72) a besta quase não ganhava do arco. */
     const INV_MUNICAO_ALVO = {
         arrow: [{ n: 'crystalline arrow', atk: 65, lvl: 90 }, { n: 'onyx arrow', atk: 38, lvl: 50 }, { n: 'tarsal arrow', atk: 33, lvl: 40 }, { n: 'sniper arrow', atk: 28, lvl: 25 }, { n: 'arrow', atk: 25, lvl: 0 }],
-        bolt: [{ n: 'infernal bolt', atk: 72, lvl: 110 }, { n: 'prismatic bolt', atk: 66, lvl: 90 }, { n: 'drill bolt', atk: 56, lvl: 70 }, { n: 'power bolt', atk: 40, lvl: 55 }, { n: 'piercing bolt', atk: 33, lvl: 30 }, { n: 'bolt', atk: 30, lvl: 0 }]
+        bolt: [{ n: 'spectral bolt', atk: 78, lvl: 150 }, { n: 'infernal bolt', atk: 72, lvl: 110 }, { n: 'prismatic bolt', atk: 66, lvl: 90 }, { n: 'drill bolt', atk: 56, lvl: 70 }, { n: 'power bolt', atk: 40, lvl: 55 }, { n: 'piercing bolt', atk: 33, lvl: 30 }, { n: 'bolt', atk: 30, lvl: 0 }]
     };
     function invMunicaoAlvo(arma, lvl) {
         const a = String(arma || '').toLowerCase();
@@ -18934,6 +18937,153 @@
         if (!tipo) return null; // sem arco/besta reconhecível: deixa a munição do preset como está
         const l = INV_MUNICAO_ALVO[tipo].filter(x => x.lvl <= (Number(lvl) || 0)).sort((x, y) => y.atk - x.atk)[0];
         return l ? l.n : null;
+    }
+    /* 2.87.0 — EQUIPAMENTO SÓ DA INVASÃO (dono, 23/12: "pode mexer em tudo na nossa aba Invasão… a gente quer ficar no top").
+     * O preset aceita pinos {slot: iid} de peça guardada: a caçada segue com o set dela e a Invasão usa o de dano. Na Invasão os 4 não
+     * apanham, então só o dano conta. Nota = % do dano do personagem no boss, pelas fatias medidas no replay de 23/12 (fórmula do jogo
+     * conferida no mesmo replay: tiro previsto 1.046 × real 1.021; sudden death do Druida 1.155 × 1.168). */
+    const INV_FATIA = {
+        KNIGHT: { golpe: 0.2, magiaFis: 0.8, mag: 0.8, elem: {} },
+        PALADIN: { golpe: 0.59, magiaFis: 0.17, mag: 0.41, elem: { morte: 0.18, energia: 0.05 } },
+        SORCERER: { golpe: 0, magiaFis: 0, mag: 0.94, elem: { morte: 0.63, energia: 0.31 } },
+        DRUID: { golpe: 0, magiaFis: 0, mag: 1, elem: { morte: 0.89, energia: 0.11 } }
+    };
+    const INV_ML_PCT = { KNIGHT: 0, PALADIN: 0.5, SORCERER: 0.9, DRUID: 0.9 }; // % do dano por ponto de nível mágico
+    const INV_CRIT_CHANCE = 10; // o Strike dá 10 % de chance: a linha "crítico (dano)" só rende sobre ela
+    const INV_PINO_MIN = 0.3; // % — abaixo disso não vale a troca
+    /* c = {lvl, dist, melee}; imb(im) = valor do imbuement (imbValor) */
+    function invNotaPeca(p, voc, c, imb) {
+        const F = (c && c.fatia && c.fatia[voc]) || INV_FATIA[voc], a = (p && p.attrs) || {}, f = (p && p.forja) || {}; if (!F) return 0;
+        const fis = F.golpe + F.magiaFis, n = (x) => Number(x) || 0;
+        /* crítico da própria ficha: colares e anéis recarregáveis da Crystal (Royal Signet 1 %/4 %, Voltaic, Theurgic… 2 %/8 %) */
+        let skill = 0, ml = n(a.magiclevelpoints) + n(a.skillmagic), pt = n(a.criticalhitdamage) * INV_CRIT_CHANCE / 100, chance = n(a.criticalhitchance);
+        if (voc === 'PALADIN') skill += n(a.skilldist);
+        if (voc === 'KNIGHT') skill += Math.max(n(a.skillsword), n(a.skillaxe), n(a.skillclub));
+        for (const x of (f.atributos || [])) {
+            const v = n(x && x.valor), id = String((x && x.id) || '');
+            if (id === 'dano_fisico') pt += v * fis;
+            else if (id === 'dano_magico') pt += v * F.mag;
+            else if (id.startsWith('dano_elem_')) pt += v * (F.elem[id.slice(10)] || 0);
+            else if (id === 'nivel_magico') ml += v;
+            else if ((id === 'distancia' && voc === 'PALADIN') || (id === 'corpo_a_corpo' && voc === 'KNIGHT')) skill += v;
+            else if (id === 'critico_chance') chance += v;
+            else if (id === 'critico_dano') pt += v * INV_CRIT_CHANCE / 100;
+        }
+        for (const im of (p.imbuements || [])) {
+            if (!im) continue;
+            const cat = Number(im.category), v = n(imb ? imb(im) : 0);
+            if (cat === 3) pt += INV_CRIT_CHANCE * v / 100;
+            else if (cat === 16) ml += v;
+            else if ((cat === 15 && voc === 'PALADIN') || (cat === 12 && voc === 'KNIGHT')) skill += v;
+        }
+        pt += chance * 0.5 + ml * INV_ML_PCT[voc];
+        const ref = voc === 'PALADIN' ? n(c && c.dist) || 100 : n(c && c.melee) || 75;
+        pt += skill / ref * 100 * fis;
+        if (p.slot === 'weapon' && (voc === 'PALADIN' || voc === 'KNIGHT')) {
+            /* o ataque do tiro é o da arma + refino + a melhor munição de alvo único que ela aceita (arco 65, besta 78) */
+            let atk = n(a.attack) + n(f.refino), base = 50;
+            if (voc === 'PALADIN') { const m = invMunicaoAlvo(p.nome, c && c.lvl), l = m && INV_MUNICAO_ALVO.arrow.concat(INV_MUNICAO_ALVO.bolt).find(x => x.n === m); atk += l ? l.atk : 25; base = 75; }
+            pt += (atk - base) / base * 100 * (voc === 'PALADIN' ? F.golpe : 1);
+        }
+        /* o tiro da varinha/cajado tem elemento (wandType) e o boss pode ser imune: em 23/12 o cajado de gelo do Druida fez ZERO no Zushuka
+         * (imune a gelo) nas 7 contas lidas, e a varinha de terra do Feiticeiro só metade. Dano por tiro = média da ficha × 1,196 × buffs
+         * (medido: jungle wand, 90 de média, 74 com 50 % de resistência). c.varinha = {resist(elemento em inglês) → %, tiros, total: {VOC: dano}} */
+        if (p.slot === 'weapon' && c && c.varinha && (voc === 'SORCERER' || voc === 'DRUID') && a.wandType) {
+            const total = n(c.varinha.total && c.varinha.total[voc]), med = (n(a.fromDamage) + n(a.toDamage)) / 2;
+            if (total > 0) pt += med * 1.196 * 1.1 * 1.25 * Math.max(0, 1 - n(c.varinha.resist[String(a.wandType).toLowerCase()]) / 100) * n(c.varinha.tiros) / total * 100;
+        }
+        return Math.round(pt * 100) / 100;
+    }
+    /* o que pinar: {VOC: {slot: {iid, nome, de, ganho}}}. pecas = candidatosEquip; pode(peca, voc) = vocação/nível/não temporária.
+     * presos = {VOC: Set(slot)} já pinados pelo dono (não mexe). Peça vestida por outro personagem nunca é candidata, nem a mesma peça duas vezes. */
+    function invEquipDano(pecas, c, pode, imb, presos, ocupadas) {
+        const L = [], usadas = new Set(ocupadas || []), r = {};
+        for (const [v, s] of INV_VOCS.flatMap(x => ['weapon', 'shield', 'head', 'necklace', 'armor', 'ring', 'legs', 'boots'].map(y => [x, y]))) {
+            if ((v === 'PALADIN' && s === 'shield') || (presos && presos[v] && presos[v].has(s))) continue;
+            const atual = pecas.find(p => p.origem === 'corpo' && p.dono === v && p.slot === s) || null;
+            const base = atual ? invNotaPeca(atual, v, c, imb) : 0;
+            for (const p of pecas) {
+                if (p.slot !== s || p.origem === 'corpo' || !p.iid || (p.forja && p.forja.selado) || !pode(p, v) || (p.duasMaos && v !== 'PALADIN')) continue;
+                const g = invNotaPeca(p, v, c, imb) - base;
+                if (g >= INV_PINO_MIN) L.push({ v, s, iid: p.iid, nome: p.nome, de: atual ? atual.nome : null, ganho: Math.round(g * 10) / 10 });
+            }
+        }
+        for (const x of L.sort((a, b) => b.ganho - a.ganho)) { if (usadas.has(x.iid) || (r[x.v] && r[x.v][x.s])) continue; (r[x.v] = r[x.v] || {})[x.s] = { iid: x.iid, nome: x.nome, de: x.de, ganho: x.ganho }; usadas.add(x.iid); }
+        return r;
+    }
+    /* as fatias do dano no boss DE HOJE, da barra simulada: porSkill {nome: dano}, elemDe(nome) = combatType. Linha de dano de morte
+     * vale 0 contra o Arachir (imune) e muito contra o Zushuka */
+    function invFatiaDoSim(voc, porSkill, elemDe) {
+        let tot = 0, golpe = 0, magiaFis = 0; const elem = {};
+        for (const [n, x] of Object.entries(porSkill || {})) {
+            const e = { death: 'morte', energy: 'energia', fire: 'fogo', ice: 'gelo', earth: 'terra', holy: 'sagrado' }[invElemCurto(elemDe(n))]; tot += x;
+            if (n === 'Ataque') golpe += x; else if (!e) magiaFis += x;
+            if (e) elem[e] = (elem[e] || 0) + x;
+        }
+        if (!(tot > 0)) return null;
+        const fisico = voc === 'KNIGHT' || voc === 'PALADIN';
+        return { golpe: fisico ? golpe / tot : 0, magiaFis: magiaFis / tot, mag: 1 - golpe / tot, elem: Object.fromEntries(Object.entries(elem).map(([k, x]) => [k, x / tot])) };
+    }
+    /* os 3 que mais pontuam com a arma sem imbuement: 23/12, todos vencidos = ~8 % do dano da party (crítico + skill) */
+    function invSemImbuement(pecas, armas) { // armas = {VOC: iid} pinada (sem ela, a vestida)
+        return ['PALADIN', 'SORCERER', 'DRUID'].filter(v => { const id = armas && armas[v], p = pecas.find(x => id ? x.iid === id : (x.origem === 'corpo' && x.dono === v && x.slot === 'weapon')); return p && !(p.imbuements || []).some(Boolean); });
+    }
+    /* ---- 2.87.0 — INVASÃO NO MÁXIMO (dono, 23/12: "um botão que deixe a gente o mais forte possível na Invasão") ----
+     * Conjunto SÓ da Invasão: peça guardada, imbuída e pinada no preset. Quem caça segue com o set dele. Puro: devolve a lista de
+     * compras e imbuements que mais rende por ouro, com o ganho MÉDIO nos bosses da semana. */
+    const INV_MAX_RESERVA = 5000000; // o que sempre fica na conta (dono)
+    const INV_MAX_PTS_M = 600, INV_MAX_PTS = 150; // pontos por janela: mínimo por milhão de ouro e mínimo por passo
+    const INV_MAX_NAO = new Set(['pair of nightmare boots']); // o dono disse para não comprar (23/12)
+    const INV_IMB = { Strike: { cat: 3, attr: 'critical hit', custo: 1450000 }, Epiphany: { cat: 16, attr: 'skillboost magic level', custo: 610000 }, Precision: { cat: 15, attr: 'skillboost distance', custo: 700000 } };
+    const INV_IMB_VOC = { KNIGHT: ['Strike'], PALADIN: ['Strike', 'Precision'], SORCERER: ['Epiphany', 'Strike'], DRUID: ['Epiphany', 'Strike'] };
+    /* os imbuements de dano que ainda cabem na peça */
+    function invImbFalta(p, voc) {
+        if (p && p.semLeitura) return [];
+        const a = (p && p.attrs) || {}, tem = (Array.isArray(p && p.imbuements) ? p.imbuements : []).filter(Boolean), livres = (Number(a.imbuementslot) || 0) - tem.length;
+        return (INV_IMB_VOC[voc] || []).filter(n => Number(a[INV_IMB[n].attr]) > 0 && !tem.some(i => Number(i.category) === INV_IMB[n].cat)).slice(0, Math.max(0, livres));
+    }
+    /* o = {pecas (candidatosEquip), copias [{orderId, preco, cat, nome, slot, attrs, forja, imbuements, duasMaos}], ctx [{c, total: {VOC: dano sem equip}}], ouro, reserva, pode, imb} */
+    function invMaximo(o) {
+        const resta0 = Math.max(0, (Number(o.ouro) || 0) - (o.reserva == null ? INV_MAX_RESERVA : o.reserva)), usadas = new Set(), fechados = new Set(), passos = [];
+        const pts = (p, v) => o.ctx.reduce((s, x) => s + invNotaPeca(p, v, x.c, o.imb) / 100 * (Number(x.total[v]) || 0), 0) / Math.max(1, o.ctx.length);
+        const serve = (p, v, s) => p.slot === s && !(p.forja && p.forja.selado) && !(p.duasMaos && v !== 'PALADIN') && o.pode(p, v);
+        const grade = INV_VOCS.flatMap(v => ['weapon', 'shield', 'head', 'necklace', 'armor', 'ring', 'legs', 'boots'].filter(s => !(v === 'PALADIN' && s === 'shield')).map(s => {
+            const minhas = o.pecas.filter(p => (p.origem === 'corpo' ? p.dono === v && p.slot === s : p.iid && serve(p, v, s)));
+            const hoje = Math.max(0, ...minhas.map(p => pts(p, v))), L = [];
+            for (const p of minhas.filter(q => q.origem !== 'corpo').concat((o.copias || []).filter(q => serve(q, v, s) && !INV_MAX_NAO.has(String(q.nome).toLowerCase())))) {
+                const falta = invImbFalta(p, v), preco = p.orderId ? Number(p.preco) || 0 : 0;
+                for (let k = p.orderId ? 0 : 1; k <= falta.length; k++) {
+                    const ims = falta.slice(0, k), cheia = Object.assign({}, p, { imbuements: (p.imbuements || []).filter(Boolean).concat(ims.map(n => ({ category: INV_IMB[n].cat, base: 3 }))) });
+                    const custo = preco + ims.reduce((a, n) => a + INV_IMB[n].custo, 0), ganho = pts(cheia, v) - hoje, liq = ganho - custo / 1e6 * INV_MAX_PTS_M;
+                    if (ganho >= INV_MAX_PTS && liq > 0) L.push({ voc: v, slot: s, nome: p.nome, iid: p.iid || null, origem: p.orderId ? 'mercado' : p.origem, orderId: p.orderId || null, cat: p.cat || null, preco, imb: ims, custo, ganho: Math.round(ganho), liq });
+                }
+            }
+            return { k: v + s, L: L.sort((a, b) => b.liq - a.liq) };
+        }));
+        let resta = resta0;
+        const melhorDe = (g, teto) => g.L.find(y => y.custo <= teto && !usadas.has(y.orderId || y.iid));
+        for (;;) {
+            let m = null;
+            for (const g of grade) { if (fechados.has(g.k)) continue; const x = melhorDe(g, resta); if (x && (!m || x.ganho / x.custo > m.x.ganho / m.x.custo)) m = { x, k: g.k }; }
+            if (!m) break;
+            passos.push(m.x); fechados.add(m.k); usadas.add(m.x.orderId || m.x.iid); resta -= m.x.custo;
+        }
+        return { passos, custo: resta0 - resta, ganho: passos.reduce((a, x) => a + x.ganho, 0), sobra: resta, faltaOuro: grade.some(g => !fechados.has(g.k) && g.L.length > 0) };
+    }
+    /* 2.87.0 — os buffs que valeram na janela: o pacote do dia (jogo 1.3.5) traz TODOS os avulsos. Sem isto a calibração de 23/12 leu a
+     * janela como "sem buff": o fator saiu 37 % alto, o boss 33 % mais lento, e a projeção deu 355 mil onde o jogo deu 195 mil. */
+    function invBuffsDaJanela(d, idx) {
+        const l = (idx != null && d && d.buffsPorJanela && d.buffsPorJanela[idx]) || [], todos = ((d && d.buffs) || []).filter(Boolean);
+        return l.includes(INV_PACOTE_ID) ? todos : todos.filter(b => l.includes(b.id));
+    }
+    /* 2.87.0 — Train Party (+3 de distância no Paladino, +3 no Cavaleiro) × Blood Rage (corpo a corpo × 1,35 só no Cavaleiro).
+     * O Sharpshooter (× 1,4) multiplica o +3. Pedido do dono (23/12, guia da TV de Souza): Train Party; o Blood Rage só volta se o
+     * simulador der a ele mais de 1 % do dano da party. o = {cav, cavSoma (parte de golpes que somam skill+ataque), palFis, melee, dist, total, perto} */
+    function invApoioCav(o) {
+        const m = Number(o.melee) || 74, dist = Number(o.dist) || 114, queda = 1 - (m + 3) / (m * 1.35), soma = Number(o.cavSoma) || 0;
+        const perdeCav = (Math.max(0, o.cav - soma) * 0.95 + soma * 0.45) * queda, ganhaPal = o.perto === false ? 0 : (Number(o.palFis) || 0) * 0.95 * 3 * 1.4 / dist;
+        const dif = ganhaPal - perdeCav;
+        return { suporte: o.perto !== false && dif >= -0.01 * (Number(o.total) || 0) ? 'Train Party' : 'Blood Rage', perdeCav: Math.round(perdeCav), ganhaPal: Math.round(ganhaPal), dif: Math.round(dif) };
     }
     /* 'COMBAT_DEATHDAMAGE' → 'death'; sem elemento (tiro, golpe) = físico */
     const invElemCurto = (t) => String(t || '').replace(/^COMBAT_/i, '').replace(/DAMAGE$/i, '').toLowerCase() || 'physical';
@@ -19876,7 +20026,7 @@
     }
     /* ---- Invasão (2.17.0): estado, socket, plano, salvar e tela — só o SALVAR (botão ou a chave "automático") envia algo ---- */
     const INV = { hoje: null, t: 0, pedidoT: 0, salvando: false, salvoEm: 0, lendo: false, erro: null, aviso: null, topo: null, meu: null, conf: 0, esperas: [],
-                  meta: null, metaT: 0, corte: null, agindo: false, agenteT: 0, joinT: 0, buffTent: {}, ultRuns: null, ultProx: null, passos: {}, sim: null, comparado: null, comparadoChave: null };
+                  meta: null, metaT: 0, corte: null, agindo: false, agenteT: 0, joinT: 0, buffTent: {}, ultRuns: null, ultProx: null, passos: {}, pecas: null, pecasT: 0, sim: null, comparado: null, comparadoChave: null };
     /* v2.72.0 — o botão único TOP 100: ligado = os 4 agentes (inscrição, preset, buffs, vigia do corte) rodam sozinhos */
     const invLigado = () => ler('inv_top100', false) === true;
     const INV_PEDIR_MS = 15 * 60000;
@@ -19962,26 +20112,29 @@
         /* 2.83.6 — a velocidade do boss muda de boss para boss (Vozerion 1.415 ms/casa sem Slow; Minotaur Warlord 1.500 = 2.000 com
          * o Slow, medido em 19/12): a base sai do replay de hoje (o nosso, sem o Slow daquela janela; ou o do 1º, que compra o Slow) */
         const slowRep = (sl) => sl ? (Number(((d.buffs || []).find(b => b && b.tipo === 'slow') || {}).fator) || 0.75) : 1;
-        const idsMeu = (meuHoje && meuHoje.janela != null && d.buffsPorJanela && d.buffsPorJanela[meuHoje.janela]) || [];
         const topoHoje = INV.topo && INV.topo.date === d.date ? INV.topo : null;
-        const msBase = meuHoje && meuHoje.msBoss > 0 ? meuHoje.msBoss * slowRep((d.buffs || []).some(b => b && b.tipo === 'slow' && idsMeu.includes(b.id)))
+        const msBase = meuHoje && meuHoje.msBoss > 0 ? meuHoje.msBoss * slowRep(invBuffsDaJanela(d, meuHoje.janela).some(b => b.tipo === 'slow'))
             : topoHoje && topoHoje.msBoss > 0 ? topoHoje.msBoss * slowRep(true) : INVSIM_MS_BASE;
         const ms = Math.round(msBase / slow);
         /* chave do cache: os números arredondados a ~5 % (sem ts/fonte, que mudam a cada releitura e refaziam a simulação inteira) */
         const assin = (v) => Object.entries(danosConhecidos(v, null, true)).map(([n, x]) => n + ':' + Math.round(Math.log(Math.max(1, (x.min + x.max) / 2)) * 20)).sort().join(',');
-        const chave = JSON.stringify([def.invasionId, d.date, lvl, ms, casas.length, INV_VOCS.map(assin), meuHoje ? meuHoje.totalBoss + '|' + meuHoje.janela : 0]);
-        return { def, lvl, slow, elems, resist, casas, rangeRuna, meuHoje, ms, chave };
+        let E = null; try { E = invPinosDoDia(d); } catch (e) { falhou('invasão (equipamento)', e); }
+        const chave = JSON.stringify([def.invasionId, d.date, lvl, ms, casas.length, INV_VOCS.map(assin), E ? INV_VOCS.map(v => Math.round(E.ganho[v] * 10)) : 0, meuHoje ? meuHoje.totalBoss + '|' + meuHoje.janela : 0]);
+        return { def, lvl, slow, elems, resist, casas, rangeRuna, meuHoje, ms, chave, E };
     }
     async function invSimCalcular(d, folga) {
         const B = invSimBase(d); if (!B) return null;
-        const { def, lvl, resist, rangeRuna, meuHoje, ms, chave } = B;
+        const { def, lvl, resist, rangeRuna, meuHoje, ms, chave, E } = B;
         if (INV.sim && INV.sim.chave === chave) return INV.sim;
         const porVoc = {}, info = {};
         /* os buffs que estavam na janela do replay da conta (para tirar da calibração) */
-        const idsRep = (meuHoje && meuHoje.janela != null && d.buffsPorJanela && d.buffsPorJanela[meuHoje.janela]) || [];
-        const bRep = (d.buffs || []).filter(b => b && idsRep.includes(b.id));
+        const bRep = meuHoje ? invBuffsDaJanela(d, meuHoje.janela) : [];
         /* ×(1 − resistência do boss): o replay é do mesmo boss (mesmo dia), e o dano previsto já aplica a resistência */
         const fatorRep = (ct) => (1 - resist(ct) / 100) * bRep.reduce((f, b) => f * (b.tipo === 'dano' ? (Number(b.fator) || 1.1) : (b.tipo === 'dano_elemental' && invElemCurto(ct) === String(b.elemento || '').toLowerCase()) ? (Number(b.fator) || 1.25) : 1), 1);
+        /* 2.87.0 — o que valia na medida que calibra (replay de hoje ou a guardada): apoio do Cavaleiro e ganho do equipamento pinado */
+        const guard0 = ler('inv_k2', {}) || {}, ini = meuHoje && INV.meta && ((INV.meta.janelas || []).find(j => j && j.idx === meuHoje.janela) || {}).startAtMs;
+        const gs = (ler('inv_equip_ganho', {}) || {})[def.invasionId], ganhoRep = meuHoje ? (gs && ini && gs.t < ini ? gs.v : {}) : (guard0._ganho || {});
+        const apoioRep = meuHoje ? ((meuHoje.casts || {})['KNIGHT|Train Party'] ? 'Train Party' : 'Blood Rage') : (guard0._apoio || 'Blood Rage');
         const porNomeMag = {}; for (const m of (CAT.magias || [])) if (m && m.name) porNomeMag[m.name] = m;
         for (const v of INV_VOCS) {
             const danos0 = danosConhecidos(v, null, true), danos = {};
@@ -19989,8 +20142,8 @@
             const ml = mlAtual(v), cal = invsimCalibracao(meuHoje, v, danos, fatorRep);
             /* 2.83.6 — sem replay de hoje: o último fator medido da conta (guardado), não o padrão de outro dia (19/12: o padrão dava
              * 1,75/1,48/1,68/1,78 e o medido foi 1,23/1,08/1,20/1,23 — previsão 25 % alta na 1ª janela) */
-            const kGuard = ler('inv_k', {}) || {};
-            if (cal.medido) { if (Math.abs((kGuard[v] || 0) - cal.k) > 1e-3) { kGuard[v] = cal.k; guardar('inv_k', kGuard); } }
+            const kGuard = ler('inv_k2', {}) || {}; // 2.87.0 — inv_k2: o inv_k antigo foi medido sem reconhecer o pacote (37 % alto)
+            if (cal.medido) { if (Math.abs((kGuard[v] || 0) - cal.k) > 1e-3 || kGuard._apoio !== apoioRep) { kGuard[v] = cal.k; kGuard._apoio = apoioRep; kGuard._ganho = ganhoRep; guardar('inv_k2', kGuard); } }
             else if (kGuard[v] > 0) cal.k = kGuard[v];
             const cands = [];
             for (const m of magiasDaVocacao(v)) {
@@ -20026,8 +20179,27 @@
             info[v] = { k: cal.k, medido: cal.medido, ataque: ataque ? Math.round(ataque.dano) : 0, cands: esc.map(c => c.nome) };
         }
         const party = invsimParty(porVoc);
-        const plano = {}, porElem = {};
+        const plano = {}, porElem = {}, equip = {}, fatia = {};
+        for (const v of INV_VOCS) if (party[v]) fatia[v] = invFatiaDoSim(v, party[v].porSkill, (n) => n === 'Ataque' ? porVoc[v].elemAtaque : (porNomeMag[n] || {}).combatType) || INV_FATIA[v];
         let total = 0;
+        /* 2.87.0 — equipamento só da Invasão: o set pinado sobre o que valia na medida */
+        for (const v of INV_VOCS) {
+            const e = party[v]; if (!e) continue;
+            const f = (1 + ((E && E.ganho[v]) || 0) / 100) / (1 + (Number(ganhoRep[v]) || 0) / 100);
+            equip[v] = Math.round(e.dano * (f - 1));
+            party[v] = Object.assign({}, e, { dano: e.dano * f, porSkill: Object.fromEntries(Object.entries(e.porSkill).map(([n, x]) => [n, x * f])) });
+        }
+        /* Train Party × Blood Rage, com os números desta party */
+        let apoio = null;
+        if (party.KNIGHT && party.PALADIN) {
+            const K = party.KNIGHT, Pa = party.PALADIN, fis = Object.entries(Pa.porSkill).reduce((a, [n, x]) => a + (n === 'Ataque' || / Spear$/.test(n) ? x : 0), 0);
+            const dx = Math.abs(K.pos.x - Pa.pos.x), dy = Math.abs(K.pos.y - Pa.pos.y);
+            const base = { melee: E && E.c.melee, dist: E && E.c.dist, palFis: fis, perto: dx * dx + dy * dy <= INVSIM_CIRCULOS.AREA_CIRCLE5X5.lim, total: INV_VOCS.reduce((a, v) => a + (party[v] ? party[v].dano : 0), 0) };
+            apoio = invApoioCav(Object.assign({ cav: K.dano, cavSoma: K.porSkill['Whirlwind Throw'] || 0 }, base));
+            if (!temMagia('Train Party', 'KNIGHT', lvl)) apoio.suporte = 'Blood Rage';
+            const s = apoio.suporte === apoioRep ? 0 : apoio.suporte === 'Train Party' ? 1 : -1;
+            party.KNIGHT = Object.assign({}, K, { dano: K.dano - s * apoio.perdeCav }); party.PALADIN = Object.assign({}, Pa, { dano: Pa.dano + s * apoio.ganhaPal });
+        }
         for (const v of INV_VOCS) {
             const e = party[v]; if (!e) continue;
             total += e.dano;
@@ -20035,17 +20207,21 @@
             if (e.porSkill.Ataque) { const ea = (porVoc[v] && porVoc[v].elemAtaque) || 'COMBAT_PHYSICALDAMAGE'; porElem[ea] = (porElem[ea] || 0) + e.porSkill.Ataque; }
             plano[v] = { ataques: e.kit.map(k => k.area ? { skill: k.nome, minCreatures: 1 } : { skill: k.nome }), pos: { x: e.pos.x, y: e.pos.y }, dano: Math.round(e.dano), casts: e.casts };
         }
-        INV.sim = { chave, invasionId: def.invasionId, date: d.date, plano, porElem, total: Math.round(total), ms, info, t: Date.now() };
+        if (apoio && plano.KNIGHT) plano.KNIGHT.suporte = apoio.suporte;
+        const semEquip = {}; for (const v of INV_VOCS) if (party[v]) semEquip[v] = party[v].dano / (1 + ((E && E.ganho[v]) || 0) / 100);
+        const varinha = { tiros: Math.floor(def.path.length * ms / INVSIM_ATAQUE_MS * 0.78), total: semEquip, resist: Object.fromEntries(['death', 'energy', 'fire', 'ice', 'earth', 'holy'].map(e => [e, resist('COMBAT_' + e.toUpperCase() + 'DAMAGE')])) };
+        INV.sim = { apoio, equip, fatia, varinha, chave, invasionId: def.invasionId, date: d.date, plano, porElem, total: Math.round(total), ms, info, t: Date.now() };
         return INV.sim;
     }
     /* 2.83.7 — soltar o navegador a cada ~12 ms de conta. MessageChannel e não setTimeout: em aba de fundo o setTimeout cai para
      * 1 por segundo e a simulação levaria minutos. */
-    function invFolga() {
+    function invFolga(fatia) {
+        const max = fatia || 12;
         let t0 = performance.now();
         const MC = window.MessageChannel, canal = typeof MC === 'function' ? new MC() : null, fila = [];
         if (canal) canal.port1.onmessage = () => { const r = fila.shift(); if (r) r(); };
         return () => {
-            if (performance.now() - t0 < 12) return null;
+            if (performance.now() - t0 < max) return null;
             return new Promise(r => { if (canal) { fila.push(r); canal.port2.postMessage(0); } else setTimeout(r, 0); }).then(() => { t0 = performance.now(); });
         };
     }
@@ -20076,17 +20252,76 @@
     }
     /* o agente e o salvar preset: esperam a simulação desta chave terminar antes de montar o preset */
     async function invPlanoHojePronto() {
+        try { await invLerPecas(); } catch (e) { falhou('invasão (peças)', e); }
         invPlanoHoje();
-        for (let i = 0; i < 3 && _invSimJob; i++) { await _invSimJob; invPlanoHoje(); }
+        for (let i = 0; i < 4 && _invSimJob; i++) { await _invSimJob; _invPlanoMemo = null; invPlanoHoje(); }
         return invPlanoHoje();
+    }
+    /* 2.87.0 — corpo + depósito + mochila (só leitura), a cada 30 min; sem depósito lido não pina nada */
+    async function invLerPecas(forcar) {
+        if (!forcar && INV.pecas && Date.now() - INV.pecasT < 30 * 60000) return INV.pecas;
+        const roster = rosterEquip(); if (!roster) return INV.pecas || null;
+        const d = await lerDepot(); if (d.erro || !d.depot) return INV.pecas || null;
+        const mochila = mochilaEquip(), nomes = [];
+        /* logo depois de imbuir, a mochila do jogo ainda mostra a peça sem o imbuement (só muda na próxima ação): vale o que o altar confirmou */
+        for (const e of mochila) { const f = e && INV.imbuFeitos && INV.imbuFeitos[e.iid]; if (f && (e.imbuements || []).filter(Boolean).length < f.filter(Boolean).length) e.imbuements = f; }
+        for (const r of roster) for (const it of Object.values(r.equipment || {})) if (it && it.name) nomes.push(it.name);
+        for (const e of (d.depot.entries || [])) if (e.forja && e.slot) nomes.push(e.itemName);
+        for (const e of mochila) if (e && e.name) nomes.push(e.name);
+        /* a peça pinada no preset que não está em lugar nenhum: depois de um F5 na caçada o jogo manda a mochila vazia (ao vivo, 23/12:
+         * a royal crossbow sumia da conta). O preset do servidor traz nome e iid dela — a Forja fica como desconhecida (sem linhas) */
+        const tem = new Set(mochila.map(e => e && e.iid).concat((d.depot.entries || []).map(e => e.iid), roster.flatMap(r => Object.values(r.equipment || {}).map(it => it && it.iid))));
+        const pin = ((INV.hoje && INV.hoje.preset && INV.hoje.preset.membros) || []).flatMap(m => Object.values((m && m.equipamento) || {})).filter(it => it && it.pinado && it.iid && it.name && !tem.has(it.iid));
+        /* a arma imbuída só da Invasão pode não estar no preset DE HOJE (outro boss): o helper lembra dela até ver a mochila sem ela */
+        const guard = ler('inv_guardadas', {}) || {}, nossos = new Set(Object.values(ler('inv_pinos', {}) || {}).flat());
+        for (const e of mochila) if (e && e.iid && e.name && ((e.imbuements || []).some(Boolean) || nossos.has(e.iid))) guard[e.iid] = { name: e.name, forja: e.forja || {}, imbuements: e.imbuements || null };
+        for (const id of Object.keys(guard)) {
+            if (mochila.some(e => e && e.iid === id)) continue;
+            if (mochila.length || tem.has(id)) { delete guard[id]; continue; } // foi para o corpo/depósito, ou saiu da conta
+            const ja = pin.find(it => it.iid === id); if (!ja) pin.push(Object.assign({ iid: id }, guard[id]));
+            else pin[pin.indexOf(ja)] = Object.assign({ iid: id }, guard[id]); // o preset não diz os imbuements da peça
+        }
+        guardar('inv_guardadas', guard);
+        for (const it of pin) nomes.push(it.name);
+        INV.pecas = candidatosEquip(roster, d.depot, await basePorNome(nomes), mochila.concat(pin.map(it => ({ iid: it.iid, name: it.name, forja: it.forja || {}, imbuements: it.imbuements || null })))); INV.pecasT = Date.now();
+        /* peça que só o preset mostra: sem saber os imbuements dela, ninguém imbui (o altar aceita cobrar DE NOVO por cima — visto em 23/12) */
+        for (const p of INV.pecas) if (pin.some(it => it.iid === p.iid) && !guard[p.iid]) p.semLeitura = true;
+        return INV.pecas;
+    }
+    /* os pinos do dia. O que o dono pinou no jogo fica; o que o helper pinou (inv_pinos) ele troca ou tira */
+    function invPinosDoDia(d) {
+        if (!INV.pecas || ler('inv_equip', true) === false) return null;
+        const id = d.preset && d.preset.invasionId, nossos = new Set((ler('inv_pinos', {}) || {})[id] || []), presos = {}, ocupadas = [], tirar = {};
+        for (const [m, s, it] of ((d.preset && d.preset.membros) || []).flatMap(x => Object.entries((x && x.equipamento) || {}).map(([a, b]) => [x, a, b]))) {
+            if (!it || !it.pinado || !it.iid) continue;
+            if (nossos.has(it.iid)) (tirar[m.vocation] = tirar[m.vocation] || {})[s] = null;
+            else { (presos[m.vocation] = presos[m.vocation] || new Set()).add(s); ocupadas.push(it.iid); }
+        }
+        const lvl = nivelAtual() || 1, sk = Object.assign({}, ler('skills_vistas', {}), ESTADO_WS.sk || {});
+        const c = { lvl, dist: sk.PALADIN && sk.PALADIN.dist, melee: sk.KNIGHT && sk.KNIGHT.melee, fatia: INV.sim && INV.sim.fatia && d.def && INV.sim.invasionId === d.def.invasionId ? INV.sim.fatia : null, varinha: null };
+        if (c.fatia && INV.sim.varinha) c.varinha = INV.sim.varinha;
+        const pode = (p, v) => vocacaoPode(p.attrs, v) && (!ehTemporaria(p) || p.slot === 'ring' || p.slot === 'necklace') && /* anel e colar de tempo (plasma) valem só aqui: pedido do dono, 23/12 */ (Number(p.attrs && p.attrs.level) || 0) <= lvl;
+        const troca = invEquipDano(INV.pecas, c, pode, imbValor, presos, ocupadas), pinos = {};
+        for (const v of INV_VOCS) pinos[v] = Object.assign({}, tirar[v] || {}, Object.fromEntries(Object.entries(troca[v] || {}).map(([s, x]) => [s, x.iid])));
+        const armas = {}, ganho = {};
+        for (const m of ((d.preset && d.preset.membros) || [])) { const w = m && m.equipamento && m.equipamento.weapon; if (w && w.pinado && w.iid && !nossos.has(w.iid)) armas[m.vocation] = w.iid; }
+        for (const v of INV_VOCS) { if (pinos[v].weapon) armas[v] = pinos[v].weapon; }
+        /* ganho % de TODOS os pinos (os do dono também) sobre o que cada um veste na caçada: é o que falta na conta feita com o set da caçada */
+        for (const v of INV_VOCS) {
+            const corpo = (s) => { const p = INV.pecas.find(x => x.origem === 'corpo' && x.dono === v && x.slot === s); return p ? invNotaPeca(p, v, c, imbValor) : 0; };
+            const m = ((d.preset && d.preset.membros) || []).find(x => x && x.vocation === v), ids = Object.assign({}, pinos[v]);
+            for (const s of (presos[v] || [])) ids[s] = m.equipamento[s].iid;
+            ganho[v] = Object.entries(ids).reduce((a, [s, iid]) => { const p = iid && INV.pecas.find(x => x.iid === iid); return p ? a + invNotaPeca(p, v, c, imbValor) - corpo(s) : a; }, 0);
+        }
+        return { troca, pinos, armas, ganho, c };
     }
     /* 2.83.7 — a tela redesenha muitas vezes e o plano custava ~20 ms a cada vez: guarda por 5 s enquanto nada do que ele lê mudou */
     let _invPlanoMemo = null;
     function invPlanoHoje() {
         const m = _invPlanoMemo, ag = Date.now();
-        if (m && m.hoje === INV.hoje && m.sim === INV.sim && m.meu === INV.meu && m.topo === INV.topo && ag - m.t < 5000) return m.r;
+        if (m && m.hoje === INV.hoje && m.sim === INV.sim && m.meu === INV.meu && m.topo === INV.topo && m.pecas === INV.pecas && ag - m.t < 5000) return m.r;
         const r = invPlanoHojeCalc();
-        _invPlanoMemo = { hoje: INV.hoje, sim: INV.sim, meu: INV.meu, topo: INV.topo, t: ag, r };
+        _invPlanoMemo = { hoje: INV.hoje, sim: INV.sim, meu: INV.meu, topo: INV.topo, pecas: INV.pecas, t: ag, r };
         return r;
     }
     function invPlanoHojeCalc() {
@@ -20100,12 +20335,15 @@
         const info0 = notasElementos(huntG); if (!info0) return null;
         const info = generico ? { notas: info0.notasArea, vetos: info0.vetosArea, notasArea: info0.notasArea, vetosArea: info0.vetosArea } : info0;
         const lvl = nivelAtual() || 1, plano = {};
+        /* 2.87.0 — imune ao elemento = fora da barra, também sem o simulador (Arachir, quinta: morte 100 % → nada de sudden death) */
+        const elB = (def.boss && Array.isArray(def.boss.elements) && def.boss.elements.length) ? def.boss.elements : ((INV_BOSSES.find(b => b.name === (def.boss && def.boss.name)) || {}).elements || []).map(([e, p]) => ({ type: 'COMBAT_' + e + 'DAMAGE', percent: p }));
+        const imune = new Set(elB.filter(e => e && Number(e.percent) >= 100).map(e => e.type));
         const ms = (INV.meu && INV.meu.msBoss) || (INV.topo && INV.topo.msBoss) || INV_MS_CELULA;
         const pos = invPosicoes(def, { msPorCelula: ms, alcance: Number(d.rangePadraoRuna) > 0 ? Number(d.rangePadraoRuna) : INV_ALCANCE_RUNA });
         for (const v of INV_VOCS) {
             const danos = danosConhecidos(v, null, true), ml = mlAtual(v);
             const avs = magiasDaVocacao(v).map(m => avaliar(m, huntG, info, v, danos))
-                .filter(a => a.confiavel && a.danoEfetivo > 0 && info.vetos[a.m.combatType] == null && !(v === 'KNIGHT' && a.m.isRune) && !(a.m.isRune && a.m.magicLevel > 0 && ml != null && ml < a.m.magicLevel));
+                .filter(a => a.confiavel && a.danoEfetivo > 0 && !imune.has(a.m.combatType) && info.vetos[a.m.combatType] == null && !(v === 'KNIGHT' && a.m.isRune) && !(a.m.isRune && a.m.magicLevel > 0 && ml != null && ml < a.m.magicLevel));
             const kit0 = avs.length ? melhorKitBoss(avs, { bebe: true, mana: manaDoPersonagem(v) }) : [];
             /* v2.17.5 — OS 4 SLOTS PREENCHIDOS (dono, 13/10: "deixa magias genéricas, que dão dano considerável a todos os bosses"):
              * o simulador deixa só o que rende; o dono quer reserva. Na frente, o golpe de 30 s (Ultimate Strike) quando bate ≥ 90 % do
@@ -20137,7 +20375,7 @@
         const tpl = invModeloDeHoje();
         const porNome = {}; for (const v of INV_VOCS) porNome[v] = {};
         for (const v of INV_VOCS) for (const m of magiasDaVocacao(v)) porNome[v][m.name] = m;
-        const podeUsar = (v, n) => !!porNome[v][n] || temMagia(n, v, lvl);
+        const podeUsar = (v, n) => porNome[v][n] ? !imune.has(porNome[v][n].combatType) : temMagia(n, v, lvl);
         const infoSkill = (v, n) => { const m = porNome[v][n]; if (!m) return null; const x = danosConhecidos(v)[n]; return { cd: (m.cooldownMs || 2000) / 1000, casas: casasDaMagia(m), porLanc: x ? (x.min + x.max) / 2 : 0 }; };
         const planoFinal = tpl ? invAplicarTemplate(plano, tpl, podeUsar, infoSkill) : plano;
         /* 2.83.0 — o simulador por cima de tudo: ataques e casas que dão mais dano no boss com os números desta conta */
@@ -20145,9 +20383,16 @@
         if (ler('inv_simulador', true) !== false) { try { sim = invPlanoSimulador(d); } catch (e) { falhou('invasão (simulador)', e); } }
         if (!sim && ler('inv_simulador', true) === false) INV.sim = null; // 2.83.5 — simulador desligado: nada do plano velho fica valendo (2.83.7: sem dado, invPlanoSimulador já zera; calculando, vale o de antes)
         /* 2.83.5 — só com barra: sem números da vocação o simulador devolve barra vazia, e o preset ficaria sem magias */
-        if (sim) for (const v of INV_VOCS) if (sim.plano[v] && planoFinal[v] && (sim.plano[v].ataques || []).length) planoFinal[v] = Object.assign({}, planoFinal[v], { ataques: sim.plano[v].ataques, pos: Object.assign({}, sim.plano[v].pos, { sim: true }), danoSim: sim.plano[v].dano });
+        if (sim) for (const v of INV_VOCS) if (sim.plano[v] && planoFinal[v] && (sim.plano[v].ataques || []).length) planoFinal[v] = Object.assign({}, planoFinal[v], { ataques: sim.plano[v].ataques, pos: Object.assign({}, sim.plano[v].pos, { sim: true }), danoSim: sim.plano[v].dano }, sim.plano[v].suporte ? { suporte: sim.plano[v].suporte } : {});
         /* v2.72.0 — munição de alvo único no Paladino (o preset com ammo null usava a de área da caçada: ~310 por tiro × ~1.000) */
-        { const mp = ((d.preset && d.preset.membros) || []).find(x => x && x.vocation === 'PALADIN'); const arma = mp && mp.equipamento && mp.equipamento.weapon && (mp.equipamento.weapon.name || mp.equipamento.weapon.nome);
+        { const mp = ((d.preset && d.preset.membros) || []).find(x => x && x.vocation === 'PALADIN'); let arma = mp && mp.equipamento && mp.equipamento.weapon && (mp.equipamento.weapon.name || mp.equipamento.weapon.nome);
+          /* 2.87.0 — equipamento só da Invasão: os pinos entram no plano e a munição é a da arma pinada */
+          let E = null; try { E = invPinosDoDia(d); } catch (e) { falhou('invasão (equipamento)', e); }
+          if (E) {
+              for (const v of INV_VOCS) if (planoFinal[v]) planoFinal[v] = Object.assign({}, planoFinal[v], { pinos: E.pinos[v], troca: E.troca[v] || null });
+              const w = E.troca.PALADIN && E.troca.PALADIN.weapon, corpo = INV.pecas.find(p => p.origem === 'corpo' && p.dono === 'PALADIN' && p.slot === 'weapon');
+              if (w) arma = w.nome; else if (E.pinos.PALADIN.weapon === null && corpo) arma = corpo.nome;
+          }
           const am = invMunicaoAlvo(arma, lvl); if (am && planoFinal.PALADIN) planoFinal.PALADIN = Object.assign({}, planoFinal.PALADIN, { ammo: am }); }
         return { hunt, info, plano: planoFinal, ms, generico, modelo: tpl ? { de: tpl.de, t: tpl.t, total: tpl.total, janelas: tpl.janelas } : null, sim };
     }
@@ -20223,6 +20468,8 @@
             const pedido = preset.membros.map(m => m.ataques.map(a => a.skill).join(',')).join(';');
             const ok = lido === pedido;
             INV.salvoEm = Date.now(); guardar('inv_salvo_id', preset.invasionId);
+            { const g = ler('inv_pinos', {}) || {}; g[preset.invasionId] = INV_VOCS.flatMap(v => Object.values((P.plano[v] && P.plano[v].pinos) || {}).filter(Boolean)); guardar('inv_pinos', g);
+              const B = invSimBase(INV.hoje), eg = ler('inv_equip_ganho', {}) || {}; if (B && B.E) { eg[preset.invasionId] = { t: Date.now(), v: B.E.ganho }; guardar('inv_equip_ganho', eg); } } // 2.87.0
             log(`invasão: preset ${ok ? 'salvo e confirmado' : 'enviado (a releitura não bateu — confira na janela Invasão do jogo)'} para ${INV.hoje.bossName || preset.invasionId} (${origem})${conj.txt} — ` +
                 INV_VOCS.map(v => VOC_CURTO[v] + ': ' + ((P.plano[v].ataques || []).map(a => a.skill).join(', ') || '—') + (P.plano[v].pos ? ' @' + P.plano[v].pos.x + ',' + P.plano[v].pos.y : '')).join(' · '), ok ? 'ok' : 'erro');
             if (!ok) INV.aviso = 'enviado, mas a releitura não mostrou o preset novo — abra a janela Invasão do jogo e confira';
@@ -20281,6 +20528,150 @@
             renderizar();
         }
     }
+    /* ---- 2.87.0 — botão INVASÃO NO MÁXIMO: 1º toque lê e mostra a conta (só leitura); 2º toque compra, imbui, pina e liga o TOP 100 ---- */
+    async function invMaxLer() {
+        INV.max = { fase: 'lendo', txt: 'lendo o que você tem…' }; renderizar();
+        try {
+            const imp = mkImpedimento(); if (imp) throw new Error(imp);
+            if (MK.ocupado) throw new Error('o Mercado está ocupado (' + MK.ocupado + ')');
+            if (!INV.hoje || !INV.hoje.def) { const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); }
+            if (!INV.hoje || !INV.hoje.def) throw new Error('a invasão de hoje não veio do jogo — tente de novo em um minuto');
+            const T0 = INV.pecasT; await invLerPecas(true); if (!INV.pecas || INV.pecasT === T0) throw new Error('não consegui ler o seu depósito e a mochila');
+            await invPlanoHojePronto();
+            const ctx = await invCtxSemana(); if (!ctx.length) throw new Error('o simulador não fechou a conta da semana');
+            const copias = [], base = {};
+            MK.ocupado = 'invasão';
+            try {
+                for (const cat of ML_CATS) {
+                    INV.max.txt = 'lendo o Mercado: ' + (MK_CATS[cat] || cat) + '…'; renderizar();
+                    const x = await mkPedir('market_copies', { category: cat }); if (x.erro) { log(`invasão no máximo: ${MK_CATS[cat] || cat} não veio — ${mkErroTexto(x.erro)}`, 'erro'); continue; }
+                    const L = ((MK.copias['cat:' + cat] || {}).copies || []).filter(y => y && y.orderId && y.instance && Number(y.unitPrice) > 0);
+                    Object.assign(base, await basePorNome([...new Set(L.map(y => y.itemName))]));
+                    for (const q of candidatosEquip([], null, base, L.map(y => ({ iid: y.orderId, name: y.itemName, forja: y.instance.forja, imbuements: y.instance.imbuements })))) {
+                        const y = L.find(z => z.orderId === q.iid); copias.push(Object.assign(q, { orderId: q.iid, iid: null, cat, preco: Number(y.unitPrice) }));
+                    }
+                }
+            } finally { if (MK.ocupado === 'invasão') MK.ocupado = null; }
+            const lvl = nivelAtual() || 1, ouro = mlOuroNormal(); if (ouro == null) throw new Error('não consegui ler o seu ouro');
+            const pode = (p, v) => vocacaoPode(p.attrs, v) && (!ehTemporaria(p) || (p.origem !== undefined && !p.orderId && (p.slot === 'ring' || p.slot === 'necklace'))) && (Number(p.attrs && p.attrs.level) || 0) <= lvl;
+            const minhas = new Set(((MK.minhas || []).map(x => x && x.id)).filter(Boolean));
+            const R = invMaximo({ pecas: INV.pecas, copias: copias.filter(x => !minhas.has(x.orderId)), ctx, ouro, reserva: INV_MAX_RESERVA, pode, imb: imbValor });
+            INV.max = Object.assign({ fase: 'pronto', t: Date.now(), ouro, media: Math.round(ctx.reduce((a, x) => a + x.soma, 0) / ctx.length) }, R);
+            log(`invasão no máximo: ${R.passos.length ? R.passos.map(invMaxTxt).join(' · ') : 'nada à venda ou por imbuir que valha o ouro'} — ${pgInt(R.custo)} de ouro, +${pgInt(R.ganho)} por janela`, 'info');
+        } catch (e) { INV.max = { fase: 'erro', txt: e.message }; log('invasão no máximo: ' + e.message, 'erro'); }
+        renderizar();
+    }
+    const invMaxTxt = (x) => `${VOC_CURTO[x.voc]}: ${x.nome}${x.orderId ? ' (comprar ' + pgInt(x.preco) + ')' : ''}${x.imb.length ? ' + ' + x.imb.join(' e ') : ''} +${pgInt(x.ganho)}`;
+    /* o dano de cada um contra os 6 bosses com resistência/caminho conhecidos: o simulador de hoje com o boss trocado; INV.sim volta no fim */
+    async function invCtxSemana() {
+        for (let i = 0; i < 4 && _invSimJob; i++) await _invSimJob;
+        const antes = INV.sim, out = [], ch = [INV.hoje.date, nivelAtual(), INV.meu && INV.meu.janela].join('|');
+        if (INV.ctxSemana && INV.ctxSemana.ch === ch) return INV.ctxSemana.v;
+        const sk = Object.assign({}, ler('skills_vistas', {}), ESTADO_WS.sk || {}), folga = invFolga(60);
+        const c0 = { lvl: nivelAtual() || 1, dist: sk.PALADIN && sk.PALADIN.dist, melee: sk.KNIGHT && sk.KNIGHT.melee };
+        const job = (async () => {
+            await null; // _invSimJob já marcado: a tela não agenda outra simulação no meio
+            try {
+                for (const b of INV_BOSSES.filter(x => x.name !== 'Enraged Necropharus')) { // terça = mesmo perfil do Minotaur Warlord (sem resistência)
+                    INV.max.txt = 'simulando a semana: ' + b.name + '…'; try { renderizar(); } catch (e) { /* segue */ }
+                    const d = clonar(INV.hoje); d.date = 'semana'; d.def.invasionId = b.name; d.def.boss = { name: b.name, elements: [] }; INV.sim = null;
+                    const s = await invSimCalcular(d, folga); if (s) out.push({ boss: b.name, d, sim: s, c: Object.assign({}, c0, { fatia: s.fatia, varinha: s.varinha }), total: s.varinha.total, soma: s.total });
+                }
+            } finally { INV.sim = antes; _invSimJob = null; }
+        })();
+        _invSimJob = job; await job;
+        if (out.length) INV.ctxSemana = { ch, v: out };
+        return out;
+    }
+    /* os outros dias da semana: o preset "TB …" de cada um com as peças novas (vale com o PC desligado). O que é do dono fica como está. */
+    const INV_BOSS_DIA = { a_mare_vermelha: 'Edward Teach', os_mortos_caminham: 'Minotaur Warlord', a_enchente: 'Zushuka', noite_carmesin: 'Arachir the Ancient One', o_inverno_chegou: 'Vozerion', mintwallin_ataca: 'Minotaur Warlord', a_horda: 'Thraw, Guerreiro orc' };
+    async function invSalvarSemana() {
+        const h = INV.hoje; if (!h || !h.preset || !Array.isArray(h.semana)) return 0;
+        const ctx = await invCtxSemana(), feitos = new Set([(h.semana.find(x => x.invasionId === h.preset.invasionId) || {}).conjuntoId]), simHoje = INV.sim;
+        const g0 = ler('inv_pinos', {}) || {}, nossos = new Set(Object.values(g0).flat()); let n = 0;
+        for (const dia of h.semana) {
+            const id = dia.invasionId, x = ctx.find(y => y.boss === INV_BOSS_DIA[id]), pl = invConjuntoPlano(INV.hoje, id);
+            if (id === h.preset.invasionId || !x || !pl || !pl.nosso || !['salvar', 'criar'].includes(pl.acao) || (pl.id && feitos.has(pl.id))) continue;
+            const d = clonar(x.d); d.def.invasionId = id; d.preset = clonar(h.preset); d.preset.invasionId = id;
+            for (const m of d.preset.membros) for (const it of Object.values(m.equipamento || {})) if (it && it.pinado && nossos.has(it.iid)) it.pinado = false;
+            let E; try { INV.sim = Object.assign({}, x.sim, { invasionId: id }); E = invPinosDoDia(d); } finally { INV.sim = simHoje; }
+            if (!E) return n;
+            const plano = {};
+            for (const v of INV_VOCS) { const q = x.sim.plano[v]; if (!q) continue; plano[v] = { ataques: q.ataques, pos: q.pos, pinos: E.pinos[v] }; if (q.suporte) plano[v].suporte = q.suporte; }
+            { const w = INV.pecas.find(p => E.armas.PALADIN ? p.iid === E.armas.PALADIN : p.origem === 'corpo' && p.dono === 'PALADIN' && p.slot === 'weapon'), am = w && invMunicaoAlvo(w.nome, E.c.lvl); if (am && plano.PALADIN) plano.PALADIN.ammo = am; }
+            const preset = invMontarPreset(d.preset, plano), rq = 'tb-sem-' + Date.now().toString(36);
+            if (pl.acao === 'criar') enviarWS({ type: 'invasion_conjunto', data: { requestId: rq, op: { t: 'criar', nome: pl.nome, membros: preset.membros, invasionId: id } } });
+            else { enviarWS({ type: 'invasion_preset_save', data: { requestId: rq, preset, conjuntoId: pl.id } }); feitos.add(pl.id); }
+            const iguais = [id].concat(pl.id ? h.semana.filter(y => y.conjuntoId === pl.id).map(y => y.invasionId) : []); // terça e sábado dividem o preset
+            const g = ler('inv_pinos', {}) || {}, eg = ler('inv_equip_ganho', {}) || {}; for (const k of iguais) { g[k] = INV_VOCS.flatMap(v => Object.values(E.pinos[v] || {}).filter(Boolean)); eg[k] = { t: Date.now(), v: E.ganho }; } guardar('inv_pinos', g); guardar('inv_equip_ganho', eg);
+            n++; log(`invasão: preset de ${INV_DIA_CURTO[dia.weekday] || ''} (${dia.nome}) gravado — ${INV_VOCS.map(v => `${VOC_CURTO[v]}: ${Object.values(E.troca[v] || {}).map(t => t.nome).join(', ') || 'set da caçada'}`).join(' · ')}`, 'ok');
+            await dorme(4000); { const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); }
+        }
+        return n;
+    }
+    async function invMaxFazer() {
+        const X = INV.max; if (!X || X.fase !== 'pronto') return;
+        if (Date.now() - X.t > 5 * 60000) { INV.max = null; return invMaxLer(); }
+        const imp = mkImpedimento(); if (imp || MK.ocupado) { INV.max = { fase: 'erro', txt: imp || 'o Mercado está ocupado (' + MK.ocupado + ')' }; renderizar(); return; }
+        X.fase = 'fazendo'; X.feito = []; MK.ocupado = 'invasão'; renderizar();
+        const anota = (ok, t) => { X.feito.push({ ok, t }); log('invasão no máximo: ' + t, ok ? 'ok' : 'erro'); renderizar(); };
+        try {
+            for (const x of X.passos) {
+                X.txt = invMaxTxt(x); renderizar();
+                let iid = x.iid;
+                const cabe = (custo) => { const g = mlOuroNormal(); return g != null && g - custo >= INV_MAX_RESERVA; };
+                if (x.orderId) {
+                    const y0 = await mkPedir('market_copies', { category: x.cat }), y = y0.erro ? null : ((MK.copias['cat:' + x.cat] || {}).copies || []).find(z => z.orderId === x.orderId);
+                    if (!y || Number(y.unitPrice) !== x.preco) { anota(false, `${x.nome}: o anúncio saiu ou mudou de preço — não comprei`); continue; }
+                    if (!cabe(x.preco)) { anota(false, `${x.nome}: passaria da reserva de ${pgInt(INV_MAX_RESERVA)} — não comprei`); continue; }
+                    const c = await mkPedir('market_execute', { orderId: x.orderId, quantity: 1, requestId: mkRid() });
+                    if (c.erro) { anota(false, `${x.nome}: compra não confirmada — ${mkErroTexto(c.erro)}`); if (c.erro === 'sem_resposta') break; continue; }
+                    iid = y.instance.iid; anota(true, `comprado ${x.nome} por ${pgInt(x.preco)}`);
+                    const gd = ler('inv_guardadas', {}) || {}; gd[iid] = { name: x.nome, forja: y.instance.forja || {}, imbuements: y.instance.imbuements || null }; guardar('inv_guardadas', gd);
+                    await dorme(1500);
+                    enviarWS({ type: 'protect_item', data: { name: x.nome, iid, protegido: true } }); // cadeado: a venda e o desmanche não tocam
+                    await dorme(1500);
+                } else if (x.origem === 'depósito' && x.imb.length) {
+                    if (emHunt()) { anota(false, `${x.nome} (${VOC_ROTULO[x.voc]}) está no depósito: o imbuement ${x.imb.join(' e ')} fica para quando você estiver na cidade`); continue; }
+                    const w = await mkPedir('depot_withdraw', { items: [{ name: x.nome, count: 1, iid }], requestId: mkRid() });
+                    if (w.erro) { anota(false, `${x.nome}: não saiu do depósito — ${mkErroTexto(w.erro)}`); continue; }
+                    await dorme(1500);
+                }
+                if (!x.imb.length) continue;
+                const p0 = mochilaEquip().find(e => e && e.iid === iid) || (ler('inv_guardadas', {}) || {})[iid];
+                if (!p0) { anota(false, `${x.nome}: não consegui ler a peça na mochila — não imbuí`); continue; }
+                const casas = Array.isArray(p0.imbuements) ? p0.imbuements.slice() : [];
+                for (const nome of x.imb) {
+                    let i = 0; while (casas[i]) i++;
+                    const pedido = { iid, slotIdx: i, imbuement: nome, base: 3, protection: true, vocation: x.voc };
+                    const q = await invPedirResposta('imbue_quote', pedido, 'imbue_quote_result', 6000), total = Number(q && q.total);
+                    if (!(total > 0)) { anota(false, `${nome} em ${x.nome}: o altar não deu preço (falta material no Mercado) — toque de novo mais tarde`); continue; }
+                    if (total > INV_IMB[nome].custo * 1.3 || !cabe(total)) { anota(false, `${nome} em ${x.nome}: ${pgInt(total)} — caro demais ou passaria da reserva`); continue; }
+                    await dorme(800);
+                    const m = await invPedirResposta('imbue', Object.assign({}, pedido, { requestId: mkRid(), confirmedTotal: total }), 'meta_result', 12000, z => z.action === 'imbue');
+                    if (!m || m.applied === false) { anota(false, `${nome} em ${x.nome}: o jogo não confirmou — confira antes de tocar de novo`); break; }
+                    casas[i] = { name: nome, category: INV_IMB[nome].cat, base: 3 };
+                    { const gd = ler('inv_guardadas', {}) || {}; gd[iid] = { name: x.nome, forja: p0.forja || {}, imbuements: casas.slice() }; guardar('inv_guardadas', gd); (INV.imbuFeitos = INV.imbuFeitos || {})[iid] = casas.slice(); }
+                    anota(true, `${nome} em ${x.nome} por ${pgInt(total)}`);
+                    await dorme(2500);
+                }
+            }
+        } catch (e) { anota(false, e.message); }
+        finally { if (MK.ocupado === 'invasão') MK.ocupado = null; }
+        /* pinar no preset do dia, buffs e inscrição: é o TOP 100, já com as peças novas */
+        try { await invLerPecas(true); INV.sim = null; _invPlanoMemo = null; INV.salvoEm = 0; INV.salvoRuim = null; if (!invLigado()) guardar('inv_top100', true); INV.agenteT = 0; X.txt = 'gravando o preset…'; renderizar(); await invAgente(); X.txt = 'gravando os outros dias da semana…'; renderizar(); const n = await invSalvarSemana(); if (n) anota(true, `presets dos outros dias gravados (${n})`); } catch (e) { anota(false, e.message); }
+        X.fase = 'feito'; X.t = Date.now(); renderizar();
+    }
+    function invMaxTela() {
+        const X = INV.max, f = X && X.fase, ocup = f === 'lendo' || f === 'fazendo';
+        const rot = ocup ? '⏳ ' + (X.txt || '…') : f === 'pronto' ? (X.passos.length ? `CONFIRMAR: gastar até ${pgInt(X.custo)} e montar tudo` : 'CONFIRMAR: montar tudo (sem comprar nada)') : '🏆 INVASÃO NO MÁXIMO';
+        let h = `<div class="pg-form"><button type="button" class="tb-bt pri" id="pg-inv-max" style="flex:1" ${ocup ? 'disabled' : ''}>${escHtml(rot)}</button></div>`;
+        if (!X) return h + `<div class="pg-mut pg-peq">Vê o que falta no seu conjunto da Invasão, mostra o preço e, no 2º toque, compra, imbui, monta o preset e liga o TOP 100. Sempre deixa ${pgInt(INV_MAX_RESERVA)} de ouro na conta.</div>`;
+        if (f === 'erro') h += `<div class="pg-atencao">${escHtml(X.txt)}</div>`;
+        if (f === 'pronto') h += `<div class="pg-cx pg-peq"><b>${X.passos.length ? `+${pgInt(X.ganho)} pontos por janela, em média` : 'Você já está com o melhor que o ouro compra agora.'}</b>${X.passos.map(x => `<div>• ${escHtml(invMaxTxt(x))}</div>`).join('')}${X.faltaOuro ? `<div class="pg-mut">Há mais o que melhorar, mas passaria da reserva de ${pgInt(INV_MAX_RESERVA)}.</div>` : ''}</div>`;
+        if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>Pronto: presets gravados; inscrição e buffs saem sozinhos.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}</div>`;
+        return h;
+    }
     /* ---- v2.72.0 — TOP 100: os 4 agentes, a cada minuto com o botão ligado (chamados pelo amostrar) ----
      *  1 INSCRIÇÃO  invasion_join (1.3.5: 500 de ouro × nível) quando as inscrições do dia estão abertas e a conta não está inscrita.
      *  2 PRESET     invasão nova ou preset do jogo diferente do plano → salva (modelo do 1º + kit + munição de alvo único).
@@ -20294,7 +20685,8 @@
             const sk = (l) => (l || []).filter(x => x && x.skill).map(x => x.skill).join();
             const ps = (q) => q && Number.isFinite(q.x) ? q.x + ',' + q.y : '';
             const am = (x) => String(x || '').trim().toLowerCase();
-            return sk(a.ataques) === sk(b.ataques) && am(a.ammo) === am(b.ammo) && ps(a.pos) === ps(b.pos);
+            const pn = (m) => { const o = m.pinos && typeof m.pinos === 'object' ? m.pinos : Object.fromEntries(Object.entries(m.equipamento || {}).filter(([, it]) => it && it.pinado && it.iid).map(([s, it]) => [s, it.iid])); return Object.keys(o).sort().map(s => s + ':' + o[s]).join(); }; // 2.87.0
+            return pn(a) === pn(b) && am(a.suporte) === am(b.suporte) && sk(a.ataques) === sk(b.ataques) && am(a.ammo) === am(b.ammo) && ps(a.pos) === ps(b.pos);
         });
     }
     async function invAgente() {
@@ -20338,13 +20730,18 @@
             if (P && !INV.salvando) {
                 const quer = invMontarPreset(h.preset, P.plano), igual = invPresetIgual(quer, h.preset.membros);
                 const pal = (quer.membros.find(x => x.vocation === 'PALADIN') || {}).ammo;
-                const travado = INV.salvoRuim === h.date + '|' + JSON.stringify(quer.membros.map(x => [x.ataques, x.pos, x.ammo])); // releitura não bateu: não repete
+                const travado = INV.salvoRuim === h.date + '|' + JSON.stringify(quer.membros.map(x => [x.ataques, x.pos, x.ammo, x.pinos, x.suporte])); // releitura não bateu: não repete
                 if ((!igual || ler('inv_salvo_id', null) !== h.preset.invasionId) && !travado && est !== 'rodando' && est !== 'preparando' && Date.now() - (INV.salvoEm || 0) > 10 * 60000) {
                     await invSalvarPreset('top 100');
                     const ok2 = invPresetIgual(quer, (INV.hoje && INV.hoje.preset && INV.hoje.preset.membros) || []);
-                    if (!ok2) INV.salvoRuim = h.date + '|' + JSON.stringify(quer.membros.map(x => [x.ataques, x.pos, x.ammo]));
+                    if (!ok2) INV.salvoRuim = h.date + '|' + JSON.stringify(quer.membros.map(x => [x.ataques, x.pos, x.ammo, x.pinos, x.suporte]));
                     invPasso('preset', (ok2 ? 'salvo agora' : 'salvo, mas a releitura não bateu — não repito hoje; confira na janela Invasão do jogo') + (pal ? ' · Paladino com ' + pal : ''), ok2 ? 'ok' : 'erro');
                 } else invPasso('preset', (igual ? 'no jogo = plano' : 'diferente do plano — salvo fora de janela') + (pal ? ' · Paladino com ' + pal : ''), igual ? 'ok' : 'info');
+            }
+            /* 2.87.0 — equipamento da Invasão e imbuements das armas */
+            if (P && INV.pecas) {
+                const E2 = invPinosDoDia(h), sem = invSemImbuement(INV.pecas, E2 && E2.armas), tr = INV_VOCS.flatMap(v => Object.values((P.plano[v] && P.plano[v].troca) || {}).map(x => `${VOC_CURTO[v]}: ${x.nome} (+${pgDec(x.ganho, 1)} %)`));
+                invPasso('equip', (tr.length ? 'só na Invasão — ' + tr.join(' · ') : 'o que cada um veste já é o melhor em dano (ou já está pinado)') + (sem.length ? ` · arma SEM IMBUEMENT: ${sem.map(v => VOC_ROTULO[v]).join(', ')} — com crítico e skill nas 3 armas são ~8 % a mais` : ''), sem.length ? 'erro' : 'ok');
             }
             /* 3 — buffs da próxima janela */
             const simOk = INV.sim && INV.sim.plano && INV.sim.date === h.date && INV.sim.invasionId === (h.def && h.def.invasionId);
@@ -20419,7 +20816,7 @@
         const ajuda = `<details class="pg-aj" data-k="pg-inv-aj"><summary>? como funciona</summary><div>Só os ${INV_TOP} primeiros do dia ganham prêmio, e o que pontua é o dano NO BOSS. Ligado, o helper faz sozinho, a cada minuto: <b>1 inscrição</b> quando abre (desde a 1.3.5, 21/12, o jogo cobra 500 de ouro por nível da conta); <b>2 preset</b> da party — o do <b>simulador</b> (2.83.0): para cada personagem, todas as barras de 1 a 4 magias que ele tem, em todas as ordens, nas casas que mais veem o boss, lançamento a lançamento como o jogo faz (a cada 2 s a 1ª magia pronta e ao alcance; o ataque da arma nos segundos ímpares; regras medidas em 24 replays, erro de 0,6 % no dano), com o dano desta conta calibrado pelo seu último replay; e munição de ALVO ÚNICO no Paladino; <b>3 buffs</b> antes da janela — desde a 1.3.5 é o pacote do dia (Slow, Dano +10 % e todos os elementos juntos), 200 mil por janela, uma compra só para as janelas que faltam; nunca deixando o ouro abaixo de ${pgInt(INV_RESERVA_OURO)}${custoTxt ? ' (hoje: ' + custoTxt + ')' : ''}; <b>4 corte</b> — depois de cada janela lê o ranking e mostra a posição e quanto falta para o ${INV_TOP}º. Precisa da página do jogo aberta. Desligado, nada é enviado.</div></details>`;
         const conf = INV.conf > agora;
         const bt = `<button type="button" class="tb-bt ${on ? '' : 'pri'}" id="pg-inv-top" style="flex:1">${on ? '■ TOP 100 LIGADO — tocar para desligar' : conf ? 'confirmar: ligar e pagar ' + (custoTxt || 'buffs (~135 mil/janela)') + '?' : '▶ LIGAR TOP 100 AUTOMÁTICO'}</button>`;
-        let h = `<div class="pg-form">${bt}</div>`;
+        let h = invMaxTela() + `<div class="pg-form">${bt}</div>`;
         if (!d) { if (on || !INV.pedidoT) invPedirHoje(false); return h + `<div class="pg-cx pg-mut">Pedindo a invasão de hoje ao jogo…</div>` + ajuda; }
         const def = d.def || {}, boss = def.boss || {};
         const el = (boss.elements || []).filter(e => e && e.percent).map(e => `${rotuloElem(e.type)} ${e.percent > 0 ? '−' + e.percent + ' %' : '+' + (-e.percent) + ' %'}`).join(' · ') || 'sem resistências';
@@ -20435,7 +20832,7 @@
         const c = INV.corte && INV.corte.date === d.date ? INV.corte : null;
         if (c) h += `<div class="${c.dentro ? 'pg-cx' : 'pg-atencao'}"><b>${c.pos ? c.pos + 'º' : '—'} de ${pgInt(c.participantes)}</b> com ${pgInt(c.dano)} · ${INV_TOP}º tem ${pgInt(c.corte)} → ${c.margem >= 0 ? 'folga de ' + pgInt(c.margem) : '<b>faltam ' + pgInt(-c.margem) + '</b>'}</div>`;
         if (on) {
-            const nomes = { inscricao: '1 inscrição', preset: '2 preset', buffs: '3 buffs', corte: '4 corte' };
+            const nomes = { inscricao: '1 inscrição', preset: '2 preset', equip: 'equipamento', buffs: '3 buffs', corte: '4 corte' };
             h += `<div class="pg-tit">Agentes</div>` + Object.keys(nomes).map(k => { const p = INV.passos[k]; return `<div class="pg-peq ${p && p.nivel === 'erro' ? 'pg-alerta' : ''}"><b>${nomes[k]}:</b> ${p ? escHtml(p.txt) + ` <span class="pg-mut">(${hora(p.t)})</span>` : '<span class="pg-mut">no próximo minuto</span>'}</div>`; }).join('');
         }
         if (INV.erro) h += `<div class="pg-alerta">${escHtml(INV.erro)}</div>`;
@@ -20462,7 +20859,7 @@
                 const de = (a.ataques || []).filter(x => x && x.skill).map(x => x.skill).join(', ') || '—';
                 h += `<details class="pg-det" data-k="pg-inv-${v}"><summary><span><b>${VOC_ROTULO[v]}</b></span><span class="pg-mut pg-peq">${p.pos ? 'tile ' + p.pos.x + ',' + p.pos.y : ''}${p.ammo ? ' · ' + escHtml(p.ammo) : ''}</span></summary><div>
                     <div><b>ataques:</b> ${kit}</div><div class="pg-mut">no jogo: ${escHtml(de)}${a.pos ? ' @' + a.pos.x + ',' + a.pos.y : ''}${a.ammo ? ' · ' + escHtml(a.ammo) : ''}</div>
-                    <div><b>suporte:</b> ${escHtml(p.suporte || '—')} · <b>poção:</b> ${escHtml(p.pocao || '—')} ≤${p.pocaoLimiar} %</div></div></details>`;
+                    <div><b>suporte:</b> ${escHtml(p.suporte || '—')} · <b>poção:</b> ${escHtml(p.pocao || '—')} ≤${p.pocaoLimiar} %</div>${p.troca ? `<div><b>só na Invasão:</b> ${Object.values(p.troca).map(x => `${escHtml(x.nome)} no lugar de ${escHtml(x.de || 'nada')} (+${pgDec(x.ganho, 1)} %)`).join(' · ')}</div>` : ''}</div></details>`;
             }
         }
         if (INV.topo) {
@@ -20474,6 +20871,7 @@
         return h + ajuda;
     }
     function ligarInvasao() {
+        const bm = $('#pg-inv-max'); if (bm) bm.onclick = () => { const f = INV.max && INV.max.fase; if (f === 'lendo' || f === 'fazendo') return; (f === 'pronto' ? invMaxFazer() : invMaxLer()).catch(e => falhou('invasão no máximo', e)); };
         const bt = $('#pg-inv-top'); if (!bt) return;
         bt.onclick = () => {
             const agora = Date.now();
@@ -20507,7 +20905,7 @@
         const ap = sub === 'prey' ? null : pgAlertaPrey(PROG.prey);
         if (ap && ap.nivel === 'aviso') h += `<div class="pg-atencao pg-peq">⚠ prey — ${escHtml(ap.texto)}</div>`;
         h += sub === 'bestiario' ? pgTelaBestiario() : sub === 'invasao' ? pgTelaInvasao() : sub === 'offline' ? pgTelaOffline() : sub === 'prey' ? pgTelaPrey() : pgTelaBestiario();
-        return h + `<div class="pg-rodape">${sub === 'invasao' ? 'Só o botão TOP 100 envia algo ao jogo (inscrição, preset e buffs, sozinho enquanto ligado); o resto é leitura.' : 'Só leitura: nada nesta aba envia comando ao jogo.'}</div></div>`;
+        return h + `<div class="pg-rodape">${sub === 'invasao' ? 'Só os dois botões enviam algo ao jogo: o NO MÁXIMO compra e imbui no 2º toque; o TOP 100 cuida de inscrição, preset e buffs enquanto ligado. O resto é leitura.' : 'Só leitura: nada nesta aba envia comando ao jogo.'}</div></div>`;
     }
     function ligarProgresso() {
         $$('[data-pg-sub]').forEach(b => { b.onclick = () => { guardar('prog_sub', b.dataset.pgSub); renderizar(); }; });
@@ -26262,7 +26660,7 @@
         // v2.29.0 — Pechinchas (modelo e o estado; comprar NÃO fica exposto)
         pchItensVigiaveis, pchVigiados, pchCandidato, pchLivro, pchAvaliar, get PCH() { return PCH; },
         // v2.17.0 — Invasão (leituras e o plano; o salvar só pelo botão)
-        invPlanoHoje, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invModelos, get INV() { return INV; },
+        invPlanoHoje, invMaxLer, invMaxFazer, invSalvarSemana, invLerPecas, invPinosDoDia, invPosicoes, invSimCalcular, invSimBase, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invModelos, get INV() { return INV; },
         // 2.67.0 — treinador (foto, especialistas e o que cada botão faria: só leitura). A leitura do topo (trLerTopo) e as ações
         // ficam de fora: manda mensagens ao jogo, só pelo botão da aba.
         trFoto, trRodar, trResumirTopo, trAcaoInfo, TR_BASE, get TR() { return TR; },

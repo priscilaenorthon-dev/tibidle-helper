@@ -8629,3 +8629,36 @@ Dono: "um botão para eu puxar o relatório completo do personagem e dos itens; 
   o nome, senão "Aguentar" ganhava reticências) e linha do nome 1.3 (a perna do "g" e do "p"). O trilho rola de lado como antes.
 - No computador nada muda (30 px, trilho de 46×532). Medido em 320, 375 e 390 px de largura e em 1366×768.
 - Teste: `testes/casca.test.js` (a regra do celular vem depois das densas).
+
+
+## 2.87.0 (24/12) — Invasão: besta com spectral bolt e equipamento só da Invasão
+- Replays da janela das 22:00 de 23/12 (Zushuka): o tiro do nosso Paladino (jungle bow + crystalline arrow, ataque 65) tirou em média
+  1.021 no boss; o de 6 contas entre o 86º e o 115º, 1.418 a 1.805. As 6 usam a spectral bolt (projétil 58 no evento `cast` 'Ataque'; a crystalline é
+  o 49). Duas delas têm distância menor que a nossa.
+- A lista de munição de alvo único parava na infernal bolt (72). Com ela a besta só ganhava 1,6 % do arco; com a spectral bolt (78,
+  nível 150, 70 de ouro por tiro no `/ammo`) ganha 9 % (royal crossbow +0 × jungle bow +4). O preset da Invasão agora a escolhe sozinho.
+- A tabela da caçada também a conhece, e a infernal passou de 13 para 30 de ouro (o `/ammo` de hoje). A regra de lá não mudou: munição
+  paga só entra com 25 de dano por ouro, então na caçada segue a grátis.
+- Teste: `testes/invasao.test.js` (spectral no 150+, infernal abaixo).
+- **Equipamento só da Invasão** (dono, 23/12: "pode mexer em tudo na nossa aba Invasão"). O preset aceita `pinos {slot: iid}` de peça
+  da mochila ou do depósito; quem caça segue com o set da caçada. Ao gravar o preset, o helper pina as peças de mais dano no boss:
+  `invNotaPeca` (% do dano do personagem; a arma do Paladino conta a munição), `invEquipDano` (≥ 0,3 %, sem repetir peça, sem tirar
+  do corpo de outro, sem peça de carga) e `invPinosDoDia`. O pino feito pelo dono no jogo nunca é trocado; os do helper ficam em
+  `inv_pinos` por invasão.
+- O passo "equipamento" do TOP 100 mostra as trocas e avisa quando a arma do Paladino, do Feiticeiro ou do Druida está sem imbuement.
+- Ao vivo em 23/12 (ShamanBr): royal crossbow pinada no "TB A enchente" com spectral bolt; releitura confirmou, sem avisos.
+- **Correções do simulador**: reconhece o `pacote_dia` (sem isto a projeção dava 355 mil onde o jogo deu 195 mil; agora 195.498 × 195.123);
+  Train Party × Blood Rage (quase empate; fica Train Party, pedido do dono); magia imune fora da barra; fatias do dano por boss; o tiro
+  da varinha tem elemento (o jungle rod faz zero no Zushuka, imune a gelo); peça pinada não some com a mochila vazia depois do F5.
+- **Botão 🏆 INVASÃO NO MÁXIMO** (⚑ Rotina › Invasão). 1º toque: lê o que a conta tem e os 8 tipos de peça do Mercado, simula os bosses da
+  semana e mostra compras e imbuements com ganho médio e preço (~1,5 min; só leitura). 2º toque: compra, põe cadeado, imbui, grava o
+  preset de hoje e os dos outros dias e liga o TOP 100. Sempre deixa 5 milhões. Mínimo de 600 pontos por milhão. Nunca imbui a peça vestida
+  (na caçada o imbuement vence em 20 h). `invMaximo`, `invImbFalta`, `invMaxLer`, `invMaxFazer`, `invSalvarSemana`.
+- Armadilhas vistas ao vivo: o altar aceita cobrar de novo por cima de um imbuement que já existe; depois do F5 na caçada a mochila vem
+  vazia e o preset não diz os imbuements (por isso `inv_guardadas`); logo depois de imbuir a mochila ainda mostra a peça sem ele
+  (`INV.imbuFeitos`); `depot_withdraw` só na cidade.
+- Conjunto da ShamanBr (23/12): royal crossbow (Strike), jungle rod e jungle wand (Epiphany + Strike), 2 mage hat (Epiphany), shield of
+  corruption. Projeção no Zushuka: 195 mil (real) → ~217 mil por janela; com 2 Precision, ~222 mil. Corte de 23/12: 663.602 (221 mil).
+- A tela antiga da Invasão diz que amuleto, anel e munição não gastam lá; sobre imbuement não há confirmação (conferir `remainingMs` = 72000000
+  depois da janela). O plasma não aceita pino (moderador, 15/12).
+- Testes: `testes/invasao.test.js` (tiro da varinha, o que falta imbuir, compra com reserva, peça vetada, peça sem leitura).
