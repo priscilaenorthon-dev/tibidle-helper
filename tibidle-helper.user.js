@@ -363,6 +363,7 @@
     /* troca de gaveta com o helper já de pé: memória que veio da gaveta velha cai */
     function trocarGaveta(prefixo, porque) {
         LS = prefixo; MEMO.clear();
+        try { Object.assign(INV, { pecas: null, pecasT: 0, meu: null, sim: null, max: null, ctxSemana: null, imbuFeitos: null, comparado: null, comparadoChave: null }); } catch (e) { /* 2.90.0 — a Invasão da outra conta não vale aqui (INV ainda não existe no começo da carga) */ }
         try { migrarModelos(); } catch (e) { falhou('migrar modelos', e); }
         try { purgarSeEraVelha(); } catch (e) { falhou('purga da era', e); }
         LOG = ler('log', []);
@@ -20558,8 +20559,8 @@
             const kGuard = ler('inv_k2', {}) || {}; // 2.87.0 — inv_k2: o inv_k antigo foi medido sem reconhecer o pacote (37 % alto)
             /* o golpe da arma também fica guardado: sem ele a 1ª janela do dia saía 12 % baixa (varinha = 0; Paladino pela lança) */
             const golpes = kGuard._atq || {}, elRep = meuHoje && meuHoje.elemAtaque && meuHoje.elemAtaque[v];
-            if (cal.ataque > 0 && !(golpes[v] && Math.abs(golpes[v].d - cal.ataque) < 0.01 && golpes[v].g === (Number(ganhoRep[v]) || 0))) {
-                golpes[v] = { d: cal.ataque, el: elRep || 'COMBAT_PHYSICALDAMAGE', g: Number(ganhoRep[v]) || 0 }; kGuard._atq = golpes; guardar('inv_k2', kGuard);
+            if (cal.ataque > 0 && !(golpes[v] && Math.abs(golpes[v].d - cal.ataque) < 0.01 && golpes[v].g === (Number(ganhoRep[v]) || 0) && golpes[v].r === ganhoRep._r)) {
+                golpes[v] = { d: cal.ataque, el: elRep || 'COMBAT_PHYSICALDAMAGE', g: Number(ganhoRep[v]) || 0, r: ganhoRep._r }; kGuard._atq = golpes; guardar('inv_k2', kGuard);
             }
             if (cal.medido) { if (Math.abs((kGuard[v] || 0) - cal.k) > 1e-3 || kGuard._apoio !== apoioRep) { kGuard[v] = cal.k; kGuard._apoio = apoioRep; kGuard._ganho = ganhoRep; guardar('inv_k2', kGuard); } }
             else if (kGuard[v] > 0) cal.k = kGuard[v];
@@ -20580,7 +20581,7 @@
             let atq = cal.ataque, elGuard = null;
             if (atq == null) {
                 const w = v === 'SORCERER' || v === 'DRUID' ? (INV.pecas || []).find(p => p && p.origem === 'corpo' && p.dono === v && p.slot === 'weapon') : null, a = (w && w.attrs) || {};
-                const g = invsimGolpeGuardado(golpes[v], w ? { de: a.fromDamage, ate: a.toDamage, tipo: a.wandType } : null, ganhoRep[v]);
+                const g = invsimGolpeGuardado(golpes[v] && golpes[v].r !== ganhoRep._r ? Object.assign({}, golpes[v], { g: ganhoRep[v] }) : golpes[v], w ? { de: a.fromDamage, ate: a.toDamage, tipo: a.wandType } : null, ganhoRep[v]);
                 if (g) { atq = g.d; elGuard = g.el; }
             }
             if (atq == null && INVSIM_ATAQUE_PADRAO[v]) { const [n, f] = INVSIM_ATAQUE_PADRAO[v], x = danos[n]; atq = x ? (x.min + x.max) / 2 * cal.k * f : 0; }
@@ -20699,7 +20700,8 @@
         for (const e of mochila) if (e && e.iid && e.name && ((e.imbuements || []).some(Boolean) || nossos.has(e.iid))) guard[e.iid] = { name: e.name, forja: e.forja || {}, imbuements: e.imbuements || null };
         for (const id of Object.keys(guard)) {
             if (mochila.some(e => e && e.iid === id)) continue;
-            if (mochila.length || tem.has(id)) { delete guard[id]; continue; } // foi para o corpo/depósito, ou saiu da conta
+            /* 2.90.0 — caçando, a mochila lida pode ter só o loot que entrou depois de um F5: só na cidade a falta dela prova que a peça saiu */
+            if (tem.has(id) || (mochila.length && !emHunt())) { delete guard[id]; continue; } // foi para o corpo/depósito, ou saiu da conta
             const ja = pin.find(it => it.iid === id); if (!ja) pin.push(Object.assign({ iid: id }, guard[id]));
             else pin[pin.indexOf(ja)] = Object.assign({ iid: id }, guard[id]); // o preset não diz os imbuements da peça
         }
@@ -20989,6 +20991,7 @@
         INV.max = { fase: 'lendo', txt: 'lendo o que você tem…' }; renderizar();
         try {
             const modo = invMaxModoAgora(); if (modo.erro) throw new Error(modo.erro);
+            if (tid('sobrevivencia-camada')) throw new Error('a Sobrevivência está aberta — termine a partida e toque de novo'); // 2.90.0 — a leitura do replay cobre a tela dela
             if (MK.ocupado) throw new Error('o Mercado está ocupado (' + MK.ocupado + ')');
             if (!INV.hoje || !INV.hoje.def) { const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); }
             if (!INV.hoje || !INV.hoje.def) throw new Error('a invasão de hoje não veio do jogo — tente de novo em um minuto');
@@ -21004,6 +21007,7 @@
             if (MK.ocupado) throw new Error('o Mercado está ocupado (' + MK.ocupado + ')'); // 2.89.1 — de novo: a simulação leva minutos e o dono pode ter começado um anúncio
             MK.ocupado = 'invasão';
             try {
+                if (!Array.isArray(MK.minhas)) await mkLerMinhas(); // 2.90.0 — sem a lista, o anúncio do próprio dono entrava na compra
                 for (const cat of ML_CATS) {
                     INV.max.txt = 'lendo o Mercado: ' + (MK_CATS[cat] || cat) + '…'; renderizar();
                     const x = await mkPedir('market_copies', { category: cat }); if (x.erro) { log(`invasão no máximo: ${MK_CATS[cat] || cat} não veio — ${mkErroTexto(x.erro)}`, 'erro'); continue; }
@@ -21062,7 +21066,7 @@
             } finally { INV.sim = antes; _invSimJob = null; }
         })();
         _invSimJob = job; await job;
-        if (out.length) INV.ctxSemana = { ch, v: out };
+        if (out.length === INV_BOSSES.length) INV.ctxSemana = { ch, v: out }; // 2.90.0 — semana incompleta não fica guardada
         return out;
     }
     /* os outros dias da semana: o preset "TB …" de cada um com as peças novas (vale com o PC desligado). O que é do dono fica como está. */
