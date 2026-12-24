@@ -8716,3 +8716,11 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - `invImbCustos`: lê os 9 materiais no Mercado antes do 2º toque. Imbuement sem material que chegue sai da conta (24/12: 21 de 25 elven scouting glass,
   o Precision não sairia e a besta ficaria só com o Strike).
 - Testes: `testes/invasao.test.js`.
+
+
+## 2.88.3 (24/12) — Invasão: cadeado em tudo o que o preset usa
+- O helper só trancava a peça que comprava. Na ShamanBr, 3 das 11 peças presas nos presets (1 demonbone amulet e 2 platinum amulets) estavam sem cadeado
+  com o dono prestes a anunciar no Mercado. Com o TOP 100 ligado, `invTrancar` manda `protect_item` para toda peça presa (os 7 dias) que está na mochila
+  ou no depósito sem cadeado. Uma vez por peça (`inv_trancadas`): se o dono destrancar, fica destrancada.
+- 1ª compra real pelo 2º toque (u2tag, 24/12 16:05): 5.674.330 gastos de 6.713.140 confirmados, tudo conferido no servidor. Peça do depósito só é imbuída na cidade.
+- Testes: `testes/invasao.test.js`.

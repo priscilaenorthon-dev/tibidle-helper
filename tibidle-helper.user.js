@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.88.2
+// @version      2.88.3
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.88.2';
+    const VERSAO = '2.88.3';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19067,6 +19067,12 @@
         return { nivel: c && c.nivel !== 'fora' && q.nivel === 'fora' ? 'compra' : q.nivel, com: c, sinal: sinal(q), sinalCom: c ? sinal(c) : '', falta };
     }
     const invJanelasRodadas = (m, agora) => ((m && m.janelas) || []).filter(j => j && !j.cancelada && Number(j.startAtMs) > 0 && Number(j.startAtMs) + 4 * 60000 < agora).length;
+    /* 2.88.3 — peças que os presets da Invasão prendem e que estão guardadas SEM cadeado (24/12: três da ShamanBr podiam ir para a venda).
+     * A vestida não se vende; a que o helper já trancou uma vez (ja) fica como o dono deixar. */
+    function invParaTrancar(o) {
+        const pinos = new Set(o.pinos || []), prot = new Set(o.prot || []), ja = new Set(o.ja || []), vistas = new Set();
+        return (o.pecas || []).filter(p => p && p.iid && p.nome && p.origem !== 'corpo' && pinos.has(p.iid) && !prot.has(p.iid) && !ja.has(p.iid) && !vistas.has(p.iid) && vistas.add(p.iid)).map(p => ({ iid: p.iid, nome: p.nome }));
+    }
     const INV_MAX_NAO = new Set(['pair of nightmare boots']); // o dono disse para não comprar (23/12)
     const INV_IMB = { Strike: { cat: 3, attr: 'critical hit', custo: 1450000 }, Epiphany: { cat: 16, attr: 'skillboost magic level', custo: 610000 }, Precision: { cat: 15, attr: 'skillboost distance', custo: 700000 } };
     /* 2.88.2 — material de cada imbuement nível 3 (/assets/v327/imbuements.json) + altar 200 mil + proteção 50 mil */
@@ -20821,6 +20827,19 @@
             return pn(a) === pn(b) && am(a.suporte) === am(b.suporte) && sk(a.ataques) === sk(b.ataques) && am(a.ammo) === am(b.ammo) && ps(a.pos) === ps(b.pos);
         });
     }
+    /* 2.88.3 — cadeado em tudo o que os presets da semana prendem (grátis; o jogo não deixa vender, anunciar nem desmanchar) */
+    async function invTrancar(h) {
+        if (!INV.pecas || !MK.protLido || MK.ocupado) return;
+        const doDia = ((h && h.preset && h.preset.membros) || []).flatMap(m => Object.values((m && m.equipamento) || {})).filter(x => x && x.pinado && x.iid).map(x => x.iid);
+        const ja = ler('inv_trancadas', []) || [], L = invParaTrancar({ pinos: Object.values(ler('inv_pinos', {}) || {}).flat().concat(doDia), pecas: INV.pecas, prot: mkProtegidos().iids, ja });
+        const ok = [];
+        for (const p of L) {
+            enviarWS({ type: 'protect_item', data: { name: p.nome, iid: p.iid, protegido: true } });
+            if (await esperarQue(() => mkProtegidos().iids.includes(p.iid), 6000, 150)) { ok.push(p); ja.push(p.iid); guardar('inv_trancadas', ja.slice(-200)); }
+            await dorme(1300);
+        }
+        if (L.length) log(`invasão: cadeado em ${ok.length} de ${L.length} peça(s) dos presets${ok.length ? ' — ' + ok.map(p => p.nome).join(', ') : ''}`, ok.length === L.length ? 'ok' : 'erro');
+    }
     async function invAgente() {
         if (!invLigado() || INV.agindo || !socketAberto() || !CAT.magias || _aprendendo) return;
         const agora = Date.now();
@@ -20874,6 +20893,7 @@
                     invPasso('preset', (ok2 ? 'salvo agora' : 'salvo, mas a releitura não bateu — não repito hoje; confira na janela Invasão do jogo') + (pal ? ' · Paladino com ' + pal : ''), ok2 ? 'ok' : 'erro');
                 } else invPasso('preset', (igual ? 'no jogo = plano' : 'diferente do plano — salvo fora de janela') + (pal ? ' · Paladino com ' + pal : ''), igual ? 'ok' : 'info');
             }
+            try { await invTrancar(h); } catch (e) { falhou('invasão (cadeado)', e); }
             /* 2.87.0 — equipamento da Invasão e imbuements das armas */
             if (P && INV.pecas) {
                 const E2 = invPinosDoDia(h), sem = invSemImbuement(INV.pecas, E2 && E2.armas), tr = INV_VOCS.flatMap(v => Object.values((P.plano[v] && P.plano[v].troca) || {}).map(x => `${VOC_CURTO[v]}: ${x.nome} (+${pgDec(x.ganho, 1)} %)`));

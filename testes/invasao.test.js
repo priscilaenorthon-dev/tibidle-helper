@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invParaTrancar, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -383,6 +383,12 @@ t('invMaximo: compra e imbui a cópia guardada, nunca a vestida, e para no ouro 
     assert.strictEqual(M.invMaximo(Object.assign({}, o, { ouro: 0 })).passos.length, 0);
 });
 
+t('2.88.3 — invParaTrancar: só a peça presa, guardada e sem cadeado; vestida, já trancada e repetida ficam de fora', () => {
+    const p = (iid, origem) => ({ iid, nome: 'peça ' + iid, origem });
+    const pecas = [p('a', 'depósito'), p('a', 'mochila'), p('b', 'mochila'), p('c', 'corpo'), p('d', 'depósito'), p('e', 'depósito'), p('f', 'depósito'), null];
+    assert.deepStrictEqual(M.invParaTrancar({ pinos: ['a', 'b', 'c', 'd', 'e', 'z'], pecas, prot: ['d'], ja: ['e'] }).map(x => x.iid), ['a', 'b']);
+    assert.deepStrictEqual(M.invParaTrancar({}), []);
+});
 t('2.88.2 — invImbCustos: soma o livro, null sem oferta que chegue, tabela sem leitura; invMaximo tira o imbuement sem material', () => {
     const v = (p, q) => ({ side: 'SELL', unitPrice: p, quantityRemaining: q });
     const L = { 'elven scouting glass': [v(45555, 7), v(50000, 14)], 'elven hoof': [v(3500, 99)], 'metal spike': [v(4000, 99)], 'protective charm': [v(9998, 140)], sabretooth: [v(26981, 9), v(26982, 99), { side: 'BUY', unitPrice: 1, quantityRemaining: 99 }], 'vexclaw talon': [v(9996, 9)] };
