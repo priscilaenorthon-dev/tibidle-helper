@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.88.1
+// @version      2.88.2
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.88.1';
+    const VERSAO = '2.88.2';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19033,16 +19033,15 @@
     /* ---- 2.87.0 — INVASÃO NO MÁXIMO (dono, 23/12: "um botão que deixe a gente o mais forte possível na Invasão") ----
      * Conjunto SÓ da Invasão: peça guardada, imbuída e pinada no preset. Quem caça segue com o set dele. Puro: devolve a lista de
      * compras e imbuements que mais rende por ouro, com o ganho MÉDIO nos bosses da semana. */
-    const INV_MAX_RESERVA = 5000000; // o que sempre fica na conta (dono)
     const INV_MAX_PTS_M = 600, INV_MAX_PTS = 150; // pontos por janela: mínimo por milhão de ouro e mínimo por passo
     /* 2.87.2 — o que o botão pode fazer NESTA conta (dono, 24/12: "para a gente conseguir botar isso em outras contas"). Sem socket ou com o
-     * jogo ocupado: erro. Sem Premium (o Mercado é só Premium) ou sem ouro acima da reserva: mercado = false → monta tudo sem comprar. */
+     * jogo ocupado: erro. Sem Premium (o Mercado é só Premium) ou sem ouro: mercado = false → monta tudo sem comprar. */
     function invMaxModo(o) {
         if (!o.socket) return { erro: 'socket do jogo não está à mão — dê F5 com o helper instalado' };
         if (o.trava) return { erro: o.trava + ' em andamento — espera terminar' };
         if (o.premium === false) return { mercado: false, motivo: 'a conta está sem Premium (o Mercado é só Premium)' };
         if (o.ouro == null) return { mercado: false, motivo: 'não consegui ler o ouro' };
-        if (o.ouro <= o.reserva) return { mercado: false, motivo: 'o ouro da conta não passa da reserva' };
+        if (!(o.ouro > 0)) return { mercado: false, motivo: 'a conta está sem ouro' };
         return { mercado: true, motivo: null };
     }
     /* 2.88.0 — TUDO o que a Invasão custa, antes de gastar (dono, 24/12: "ele tem que avisar quanto que vai gastar em tudo"; "é só me informar e
@@ -19060,7 +19059,7 @@
         const cj = Math.round(c / n), dif = p / cj - 1;
         return { prev: Math.round(p), corteJanela: cj, pct: Math.round(dif * 100), nivel: dif >= 0.05 ? 'entra' : dif > -0.05 ? 'limite' : 'fora' };
     }
-    /* 2.88.1 — e COM as compras da lista? (XundaBr, 24/12: 44.566 sem comprar, ~58.803 comprando, corte 54.482: a tela só dizia "não alcança") */
+    /* 2.88.1 — e COM as compras da lista? 2.88.2: o ganho é contra o boss de HOJE; a 2.88.1 somava a média da semana (boss lento rende 3× mais) à previsão do dia */
     function invChanceTxt(o) {
         const q = o.q, ganho = Number(o.ganho) || 0; if (!q) return null;
         const c = ganho > 0 ? invChance(q.prev + ganho, q.corteJanela, 1) : null, sinal = (x) => (x.pct >= 0 ? '+' : '−') + Math.abs(x.pct) + ' %';
@@ -19070,6 +19069,22 @@
     const invJanelasRodadas = (m, agora) => ((m && m.janelas) || []).filter(j => j && !j.cancelada && Number(j.startAtMs) > 0 && Number(j.startAtMs) + 4 * 60000 < agora).length;
     const INV_MAX_NAO = new Set(['pair of nightmare boots']); // o dono disse para não comprar (23/12)
     const INV_IMB = { Strike: { cat: 3, attr: 'critical hit', custo: 1450000 }, Epiphany: { cat: 16, attr: 'skillboost magic level', custo: 610000 }, Precision: { cat: 15, attr: 'skillboost distance', custo: 700000 } };
+    /* 2.88.2 — material de cada imbuement nível 3 (/assets/v327/imbuements.json) + altar 200 mil + proteção 50 mil */
+    const INV_IMB_MAT = { Strike: { 'protective charm': 20, sabretooth: 25, 'vexclaw talon': 5 }, Precision: { 'elven scouting glass': 25, 'elven hoof': 20, 'metal spike': 10 }, Epiphany: { 'elvish talisman': 25, 'broken shamanic staff': 15, 'strand of medusa hair': 15 } };
+    /* livros = {material: [{side, unitPrice, quantityRemaining}]}; → {imbuement: custo de UM, ou null sem oferta que chegue}. Livro que não veio = custo de tabela. */
+    function invImbCustos(livros) {
+        const out = {};
+        for (const n of Object.keys(INV_IMB_MAT)) {
+            let c = 250000, leu = true;
+            for (const [m, q] of Object.entries(INV_IMB_MAT[n])) {
+                const l = livros && livros[m]; if (!Array.isArray(l)) { leu = false; continue; }
+                let f = q; for (const o of l.filter(x => x && x.side === 'SELL').sort((a, b) => a.unitPrice - b.unitPrice)) { const t = Math.min(f, Number(o.quantityRemaining) || 0); c += t * Number(o.unitPrice); f -= t; if (!f) break; }
+                if (f > 0) { c = null; break; }
+            }
+            out[n] = c == null ? null : leu ? c : INV_IMB[n].custo;
+        }
+        return out;
+    }
     const INV_IMB_VOC = { KNIGHT: ['Strike'], PALADIN: ['Strike', 'Precision'], SORCERER: ['Epiphany', 'Strike'], DRUID: ['Epiphany', 'Strike'] };
     /* os imbuements de dano que ainda cabem na peça */
     function invImbFalta(p, voc) {
@@ -19079,18 +19094,19 @@
     }
     /* o = {pecas (candidatosEquip), copias [{orderId, preco, cat, nome, slot, attrs, forja, imbuements, duasMaos}], ctx [{c, total: {VOC: dano sem equip}}], ouro, reserva, pode, imb} */
     function invMaximo(o) {
-        const resta0 = Math.max(0, (Number(o.ouro) || 0) - (o.reserva == null ? INV_MAX_RESERVA : o.reserva)), usadas = new Set(), fechados = new Set(), passos = [];
-        const pts = (p, v) => o.ctx.reduce((s, x) => s + invNotaPeca(p, v, x.c, o.imb) / 100 * (Number(x.total[v]) || 0), 0) / Math.max(1, o.ctx.length);
+        const resta0 = Math.max(0, (Number(o.ouro) || 0) - (Number(o.reserva) || 0)), usadas = new Set(), fechados = new Set(), passos = [];
+        const ptsEm = (p, v, x) => invNotaPeca(p, v, x.c, o.imb) / 100 * (Number(x.total[v]) || 0), pts = (p, v) => o.ctx.reduce((s, x) => s + ptsEm(p, v, x), 0) / Math.max(1, o.ctx.length);
+        const doDia = o.boss ? o.ctx.find(x => x.boss === o.boss) : null, custoImb = (n) => o.custos && n in o.custos ? o.custos[n] : INV_IMB[n].custo; // 2.88.2 — ganho contra o boss de hoje, preço lido do Mercado
         const serve = (p, v, s) => p.slot === s && !(p.forja && p.forja.selado) && !(p.duasMaos && v !== 'PALADIN') && o.pode(p, v);
         const grade = INV_VOCS.flatMap(v => ['weapon', 'shield', 'head', 'necklace', 'armor', 'ring', 'legs', 'boots'].filter(s => !(v === 'PALADIN' && s === 'shield')).map(s => {
             const minhas = o.pecas.filter(p => (p.origem === 'corpo' ? p.dono === v && p.slot === s : p.iid && serve(p, v, s)));
             const hoje = Math.max(0, ...minhas.map(p => pts(p, v))), L = [];
             for (const p of minhas.filter(q => q.origem !== 'corpo').concat((o.copias || []).filter(q => serve(q, v, s) && !INV_MAX_NAO.has(String(q.nome).toLowerCase())))) {
-                const falta = invImbFalta(p, v), preco = p.orderId ? Number(p.preco) || 0 : 0;
+                const falta = invImbFalta(p, v).filter(n => custoImb(n) != null), preco = p.orderId ? Number(p.preco) || 0 : 0;
                 for (let k = p.orderId ? 0 : 1; k <= falta.length; k++) {
                     const ims = falta.slice(0, k), cheia = Object.assign({}, p, { imbuements: (p.imbuements || []).filter(Boolean).concat(ims.map(n => ({ category: INV_IMB[n].cat, base: 3 }))) });
-                    const custo = preco + ims.reduce((a, n) => a + INV_IMB[n].custo, 0), ganho = pts(cheia, v) - hoje, liq = ganho - custo / 1e6 * INV_MAX_PTS_M;
-                    if (ganho >= INV_MAX_PTS && liq > 0) L.push({ voc: v, slot: s, nome: p.nome, iid: p.iid || null, origem: p.orderId ? 'mercado' : p.origem, orderId: p.orderId || null, cat: p.cat || null, preco, imb: ims, custo, ganho: Math.round(ganho), liq });
+                    const custo = preco + ims.reduce((a, n) => a + custoImb(n), 0), ganho = pts(cheia, v) - hoje, liq = ganho - custo / 1e6 * INV_MAX_PTS_M;
+                    if (ganho >= INV_MAX_PTS && liq > 0) L.push({ voc: v, slot: s, nome: p.nome, iid: p.iid || null, origem: p.orderId ? 'mercado' : p.origem, orderId: p.orderId || null, cat: p.cat || null, preco, imb: ims, custo, ganho: Math.round(ganho), liq, hoje: doDia ? Math.round(ptsEm(cheia, v, doDia) - Math.max(0, ...minhas.map(q => ptsEm(q, v, doDia)))) : null });
                 }
             }
             return { k: v + s, L: L.sort((a, b) => b.liq - a.liq) };
@@ -19103,7 +19119,7 @@
             if (!m) break;
             passos.push(m.x); fechados.add(m.k); usadas.add(m.x.orderId || m.x.iid); resta -= m.x.custo;
         }
-        return { passos, custo: resta0 - resta, ganho: passos.reduce((a, x) => a + x.ganho, 0), sobra: resta, faltaOuro: grade.some(g => !fechados.has(g.k) && g.L.length > 0) };
+        return { passos, custo: resta0 - resta, ganho: passos.reduce((a, x) => a + x.ganho, 0), ganhoHoje: doDia ? passos.reduce((a, x) => a + x.hoje, 0) : null, sobra: resta, faltaOuro: grade.some(g => !fechados.has(g.k) && g.L.length > 0) };
     }
     /* 2.87.0 — os buffs que valeram na janela: o pacote do dia (jogo 1.3.5) traz TODOS os avulsos. Sem isto a calibração de 23/12 leu a
      * janela como "sem buff": o fator saiu 37 % alto, o boss 33 % mais lento, e a projeção deu 355 mil onde o jogo deu 195 mil. */
@@ -20613,8 +20629,6 @@
         }
     }
     /* ---- 2.87.0 — botão INVASÃO NO MÁXIMO: 1º toque lê e mostra a conta (só leitura); 2º toque compra, imbui, pina e liga o TOP 100 ---- */
-    /* 2.88.0 — a reserva de 5 milhões virou opção na tela (ligada até o dono desligar) */
-    const invMaxReserva = () => ler('inv_max_reserva', true) === false ? 0 : INV_MAX_RESERVA;
     const invFaltamHoje = () => { const h = INV.hoje; if (!h) return 0; const p = invPacoteDecisao({ date: h.date, precos: h.precos, pacote: h.pacote, buffs: h.buffs, buffsPorJanela: h.buffsPorJanela, abertas: invJanelasAbertas(INV.meta, Date.now()), ouro: Infinity, reserva: 0 }); return p ? p.janelas.length : 0; };
     /* o ranking e o nosso replay ANTES da simulação: o replay calibra o dano (24/12: lido depois, a previsão saiu 55,7 mil no lugar de 62,8 mil) */
     async function invMaxRanking() {
@@ -20624,7 +20638,7 @@
     function invMaxChance() { // na hora de desenhar: sempre com a simulação mais nova
         return invChance(INV.sim && INV.sim.total, INV.corte && INV.corte.date === INV.hoje.date && INV.corte.corte, invJanelasRodadas(INV.meta, Date.now()));
     }
-    const invMaxModoAgora = () => invMaxModo({ socket: socketAberto(), trava: travaJogo(), premium: mkPremiumAgora(), ouro: mlOuroNormal(), reserva: invMaxReserva() });
+    const invMaxModoAgora = () => invMaxModo({ socket: socketAberto(), trava: travaJogo(), premium: mkPremiumAgora(), ouro: mlOuroNormal() });
     async function invMaxLer() {
         INV.max = { fase: 'lendo', txt: 'lendo o que você tem…' }; renderizar();
         try {
@@ -20653,11 +20667,17 @@
                     }
                 }
             } finally { if (MK.ocupado === 'invasão') MK.ocupado = null; }
+            const livros = {};
+            for (const m of Object.values(INV_IMB_MAT).flatMap(x => Object.keys(x))) { // 2.88.2 — imbuement sem material à venda não entra na conta (24/12: 21 de 25 elven scouting glass)
+                INV.max.txt = 'lendo o material dos imbuements: ' + m + '…'; renderizar();
+                const lr = await mkPedir('market_list', { asset: 'ITEM', itemName: m }); if (!lr.erro && lr.data && Array.isArray(lr.data.orders)) livros[m] = lr.data.orders;
+            }
+            const custos = invImbCustos(livros), semMat = Object.keys(custos).filter(n => custos[n] == null);
             const lvl = nivelAtual() || 1, ouro = mlOuroNormal(); if (ouro == null) throw new Error('não consegui ler o seu ouro');
             const pode = (p, v) => vocacaoPode(p.attrs, v) && (!ehTemporaria(p) || (p.origem !== undefined && !p.orderId && (p.slot === 'ring' || p.slot === 'necklace'))) && (Number(p.attrs && p.attrs.level) || 0) <= lvl;
             const minhas = new Set(((MK.minhas || []).map(x => x && x.id)).filter(Boolean));
-            const R = invMaximo({ pecas: INV.pecas, copias: copias.filter(x => !minhas.has(x.orderId)), ctx, ouro, reserva: invMaxReserva(), pode, imb: imbValor });
-            INV.max = Object.assign({ fase: 'pronto', t: Date.now(), ouro, media: Math.round(ctx.reduce((a, x) => a + x.soma, 0) / ctx.length) }, R);
+            const R = invMaximo({ pecas: INV.pecas, copias: copias.filter(x => !minhas.has(x.orderId)), ctx, ouro, pode, imb: imbValor, custos, boss: INV_BOSS_DIA[(INV.hoje.preset || {}).invasionId] || INV.hoje.bossName });
+            INV.max = Object.assign({ fase: 'pronto', t: Date.now(), ouro, custos, semMat, media: Math.round(ctx.reduce((a, x) => a + x.soma, 0) / ctx.length) }, R);
             log(`invasão no máximo: ${R.passos.length ? R.passos.map(invMaxTxt).join(' · ') : 'nada à venda ou por imbuir que valha o ouro'} — ${pgInt(R.custo)} de ouro, +${pgInt(R.ganho)} por janela`, 'info');
         } catch (e) { INV.max = { fase: 'erro', txt: e.message }; log('invasão no máximo: ' + e.message, 'erro'); }
         renderizar();
@@ -20714,19 +20734,21 @@
         const X = INV.max; if (!X || X.fase !== 'pronto') return;
         if (Date.now() - X.t > 5 * 60000) { INV.max = null; return invMaxLer(); }
         const imp = X.passos.length ? mkImpedimento() : invMaxModoAgora().erro; if (imp || MK.ocupado) { INV.max = { fase: 'erro', txt: imp || 'o Mercado está ocupado (' + MK.ocupado + ')' }; renderizar(); return; }
-        X.fase = 'fazendo'; X.feito = []; MK.ocupado = 'invasão'; renderizar();
+        X.fase = 'fazendo'; X.feito = []; X.gasto = 0; MK.ocupado = 'invasão'; renderizar();
         const anota = (ok, t) => { X.feito.push({ ok, t }); log('invasão no máximo: ' + t, ok ? 'ok' : 'erro'); renderizar(); };
         try {
             for (const x of X.passos) {
                 X.txt = invMaxTxt(x); renderizar();
                 let iid = x.iid;
-                const cabe = (custo) => { const g = mlOuroNormal(); return g != null && g - custo >= invMaxReserva(); };
+                /* 2.88.2 — o total confirmado é teto: imbuement mais caro que a estimativa não passa do que o dono aprovou (24/12) */
+                const naoCabe = (custo) => { const g = mlOuroNormal(); return g == null || g < custo ? 'o ouro não dá' : X.gasto + custo > X.custo ? 'passaria do total confirmado de ' + pgInt(X.custo) : null; };
                 if (x.orderId) {
                     const y0 = await mkPedir('market_copies', { category: x.cat }), y = y0.erro ? null : ((MK.copias['cat:' + x.cat] || {}).copies || []).find(z => z.orderId === x.orderId);
                     if (!y || Number(y.unitPrice) !== x.preco) { anota(false, `${x.nome}: o anúncio saiu ou mudou de preço — não comprei`); continue; }
-                    if (!cabe(x.preco)) { anota(false, `${x.nome}: ${invMaxReserva() ? 'passaria da reserva de ' + pgInt(invMaxReserva()) : 'o ouro não dá'} — não comprei`); continue; }
+                    { const nc = naoCabe(x.preco); if (nc) { anota(false, `${x.nome}: ${nc} — não comprei`); continue; } }
+                    X.gasto += x.preco; // conta já: sem resposta do jogo, a compra pode ter saído
                     const c = await mkPedir('market_execute', { orderId: x.orderId, quantity: 1, requestId: mkRid() });
-                    if (c.erro) { anota(false, `${x.nome}: compra não confirmada — ${mkErroTexto(c.erro)}`); if (c.erro === 'sem_resposta') break; continue; }
+                    if (c.erro) { if (c.erro !== 'sem_resposta') X.gasto -= x.preco; anota(false, `${x.nome}: compra não confirmada — ${mkErroTexto(c.erro)}`); if (c.erro === 'sem_resposta') break; continue; }
                     iid = y.instance.iid; anota(true, `comprado ${x.nome} por ${pgInt(x.preco)}`);
                     const gd = ler('inv_guardadas', {}) || {}; gd[iid] = { name: x.nome, forja: y.instance.forja || {}, imbuements: y.instance.imbuements || null }; guardar('inv_guardadas', gd);
                     await dorme(1500);
@@ -20747,8 +20769,9 @@
                     const pedido = { iid, slotIdx: i, imbuement: nome, base: 3, protection: true, vocation: x.voc };
                     const q = await invPedirResposta('imbue_quote', pedido, 'imbue_quote_result', 6000), total = Number(q && q.total);
                     if (!(total > 0)) { anota(false, `${nome} em ${x.nome}: o altar não deu preço (falta material no Mercado) — toque de novo mais tarde`); continue; }
-                    if (total > INV_IMB[nome].custo * 1.3 || !cabe(total)) { anota(false, `${nome} em ${x.nome}: ${pgInt(total)} — caro demais ou passaria da reserva`); continue; }
+                    { const nc = total > ((X.custos && X.custos[nome]) || INV_IMB[nome].custo) * 1.3 ? 'caro demais' : naoCabe(total); if (nc) { anota(false, `${nome} em ${x.nome}: ${pgInt(total)} — ${nc}, não imbuí`); continue; } }
                     await dorme(800);
+                    X.gasto += total;
                     const m = await invPedirResposta('imbue', Object.assign({}, pedido, { requestId: mkRid(), confirmedTotal: total }), 'meta_result', 12000, z => z.action === 'imbue');
                     if (!m || m.applied === false) { anota(false, `${nome} em ${x.nome}: o jogo não confirmou — confira antes de tocar de novo`); break; }
                     casas[i] = { name: nome, category: INV_IMB[nome].cat, base: 3 };
@@ -20767,20 +20790,18 @@
         const X = INV.max, f = X && X.fase, ocup = f === 'lendo' || f === 'fazendo';
         const rot = ocup ? '⏳ ' + (X.txt || '…') : f === 'pronto' ? (X.passos.length ? `CONFIRMAR: gastar até ${pgInt(X.custo)} e montar tudo` : 'CONFIRMAR: montar tudo (sem comprar nada)') : '🏆 INVASÃO NO MÁXIMO';
         let h = `<div class="pg-form"><button type="button" class="tb-bt pri" id="pg-inv-max" style="flex:1" ${ocup ? 'disabled' : ''}>${escHtml(rot)}</button></div>`;
-        const resOn = invMaxReserva() > 0, opc = `<label class="pg-peq" style="display:block"><input type="checkbox" id="pg-inv-res" ${resOn ? 'checked' : ''} ${ocup ? 'disabled' : ''}> sempre deixar ${pgInt(INV_MAX_RESERVA)} de ouro na conta (só vale para peças e imbuements)</label>`;
-        if (!X) return h + opc + '<div class="pg-mut pg-peq">Serve em qualquer conta: calcula com o nível, as skills e as peças dela. O 1º toque só olha e mostra TODO o gasto e se a conta alcança o top 100. O 2º toque compra e imbui o que apareceu na lista, grava os presets dos 7 dias e liga o TOP 100. Os buffs têm botão próprio.</div>';
-        if (f === 'pronto') h += opc;
+        if (!X) return h + '<div class="pg-mut pg-peq">Serve em qualquer conta: calcula com o nível, as skills e as peças dela. O 1º toque só olha e mostra TODO o gasto e se a conta alcança o top 100. O 2º toque compra e imbui o que apareceu na lista, grava os presets dos 7 dias e liga o TOP 100. Os buffs têm botão próprio.</div>';
         if (f === 'erro') h += `<div class="pg-atencao">${escHtml(X.txt)}</div>`;
-        if (f === 'pronto') h += `<div class="pg-cx pg-peq"><b>${X.passos.length ? `+${pgInt(X.ganho)} pontos por janela, em média` : X.soMontar ? 'Só montar, sem comprar peças: ' + escHtml(X.soMontar) + '.' : 'Você já está com o melhor que o ouro compra agora.'}</b>${X.passos.map(x => `<div>• ${escHtml(invMaxTxt(x))}</div>`).join('')}${X.faltaOuro ? `<div class="pg-mut">Há mais o que melhorar, mas ${invMaxReserva() ? 'passaria da reserva de ' + pgInt(invMaxReserva()) : 'o ouro não dá'}.</div>` : ''}</div>`;
+        if (f === 'pronto') h += `<div class="pg-cx pg-peq"><b>${X.passos.length ? `+${pgInt(X.ganho)} pontos por janela na média da semana${X.ganhoHoje != null ? '; contra o boss de hoje, +' + pgInt(X.ganhoHoje) : ''}` : X.soMontar ? 'Só montar, sem comprar peças: ' + escHtml(X.soMontar) + '.' : 'Você já está com o melhor que o ouro compra agora.'}</b>${X.passos.map(x => `<div>• ${escHtml(invMaxTxt(x))}</div>`).join('')}${X.semMat && X.semMat.length ? `<div class="pg-mut">Sem material à venda agora: ${escHtml(X.semMat.join(', '))} (fora da conta).</div>` : ''}${X.faltaOuro ? `<div class="pg-mut">Há mais o que melhorar, mas o ouro não dá.</div>` : ''}</div>`;
         if (f === 'pronto') {
             const c = invMaxConta({ passos: X.passos, precos: INV.hoje && INV.hoje.precos, faltam: invFaltamHoje(), ouro: X.ouro }), q = invMaxChance(), lin = (a, b) => `<div class="pg-lin"><span>${a}</span><span>${b}</span></div>`;
             h += '<div class="pg-cx pg-peq"><b>Quanto custa</b>' + lin('peças', pgInt(c.pecas)) + lin('imbuements', pgInt(c.imb)) + lin('buffs de hoje' + (c.faltam ? ` (${c.faltam} × ${pgInt(c.janela)}, botão próprio)` : ' (já pagos ou sem janela)'), pgInt(c.buffs)) + lin('<b>total</b>', '<b>' + pgInt(c.total) + '</b>') +
                 (c.sobra != null ? lin('seu ouro → sobra', pgInt(X.ouro) + ' → ' + pgInt(c.sobra)) : '') + (c.dia ? `<div class="pg-mut">Depois, só os buffs se repetem: ${pgInt(c.dia)} por dia de Invasão, e só quando você tocar.</div>` : '') + '</div>';
-            const z = invChanceTxt({ q, ganho: X.ganho, rodadas: invJanelasRodadas(INV.meta, Date.now()), meu: INV.corte && INV.corte.date === INV.hoje.date ? Number(INV.corte.dano) || 0 : NaN });
+            const z = invChanceTxt({ q, ganho: X.ganhoHoje, rodadas: invJanelasRodadas(INV.meta, Date.now()), meu: INV.corte && INV.corte.date === INV.hoje.date ? Number(INV.corte.dano) || 0 : NaN });
             const tit = z && { entra: 'Deve entrar no top 100', limite: 'No limite do top 100', compra: (z.com && z.com.nivel === 'entra' ? 'Passaria do corte' : 'Ficaria no limite do corte') + ' só com as compras', fora: 'Não alcança o top 100' }[z.nivel];
-            h += z ? `<div class="${z.nivel === 'fora' ? 'pg-atencao' : 'pg-cx'} pg-peq"><b>${tit}</b>: o ${INV_TOP}º está com ${pgInt(q.corteJanela)} por janela.<div>• com o que a conta já tem e buff: ${pgInt(q.prev)} (${z.sinal})</div>${z.com ? `<div>• com as compras acima: ~${pgInt(z.com.prev)} (${z.sinalCom}), pela média da semana</div>` : ''}${z.falta ? '<div>A conta não pontuou nas janelas de hoje: o ranking soma as 3, então hoje fica difícil. A conta vale para os próximos dias.</div>' : ''}Boss diferente, corte diferente.</div>` : '<div class="pg-cx pg-peq pg-mut">Ainda não dá para dizer se entra no top 100: falta uma janela de hoje no ranking.</div>';
+            h += z ? `<div class="${z.nivel === 'fora' ? 'pg-atencao' : 'pg-cx'} pg-peq"><b>${tit}</b>: o ${INV_TOP}º está com ${pgInt(q.corteJanela)} por janela.<div>• com o que a conta já tem e buff: ${pgInt(q.prev)} (${z.sinal})</div>${z.com ? `<div>• com as compras acima: ~${pgInt(z.com.prev)} (${z.sinalCom}), contra o boss de hoje</div>` : ''}${z.falta ? '<div>A conta não pontuou nas janelas de hoje: o ranking soma as 3, então hoje fica difícil. A conta vale para os próximos dias.</div>' : ''}Boss diferente, corte diferente.</div>` : '<div class="pg-cx pg-peq pg-mut">Ainda não dá para dizer se entra no top 100: falta uma janela de hoje no ranking.</div>';
         }
-        if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>Pronto: presets gravados e inscrição automática. Buffs: só no botão deles.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}</div>`;
+        if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>Pronto: presets gravados e inscrição automática. Buffs: só no botão deles.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}${X.gasto ? `<div><b>gasto: ${pgInt(X.gasto)}</b> de ${pgInt(X.custo)} confirmados</div>` : ''}</div>`;
         return h;
     }
     /* ---- v2.72.0 — TOP 100: os 4 agentes, a cada minuto com o botão ligado (chamados pelo amostrar) ----
@@ -21009,7 +21030,6 @@
     }
     function ligarInvasao() {
         const bm = $('#pg-inv-max'); if (bm) bm.onclick = () => { const f = INV.max && INV.max.fase; if (f === 'lendo' || f === 'fazendo') return; (f === 'pronto' ? invMaxFazer() : invMaxLer()).catch(e => falhou('invasão no máximo', e)); };
-        const rs = $('#pg-inv-res'); if (rs) rs.onchange = () => { guardar('inv_max_reserva', rs.checked); INV.max = null; renderizar(); };
         const bb = $('#pg-inv-buff'); const aoTocar = () => {
             const n = invFaltamHoje(), j = Number(INV.hoje && INV.hoje.precos && INV.hoje.precos.pacotePorJanela) || 0, c = INV.confBuff;
             if (c && c.ate > Date.now() && c.n === n && c.j === j) { INV.confBuff = null; invBuffsClique().catch(e => falhou('invasão (buffs)', e)); return; }

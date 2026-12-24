@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, INV_MAX_RESERVA, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, INV_CONJ_MAX };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -187,9 +187,9 @@ t('2.87.2 — arma do Paladino: a parte do nível não cresce com o ataque (best
     assert(Math.abs(g - 9.8) < 0.15, 'ganho ' + g);
 });
 t('2.87.2 — invMaxModo: o botão serve em conta sem Premium e sem ouro (só monta); jogo ocupado ou sem socket = erro', () => {
-    const b = { socket: true, trava: null, premium: true, ouro: 9e6, reserva: 5e6 };
+    const b = { socket: true, trava: null, premium: true, ouro: 9e6 };
     assert.strictEqual(M.invMaxModo(b).mercado, true);
-    for (const x of [{ premium: false }, { ouro: 5e6 }, { ouro: 0 }, { ouro: null }]) { const r = M.invMaxModo(Object.assign({}, b, x)); assert.strictEqual(r.mercado, false); assert(r.motivo && !r.erro); }
+    for (const x of [{ premium: false }, { ouro: 0 }, { ouro: null }]) { const r = M.invMaxModo(Object.assign({}, b, x)); assert.strictEqual(r.mercado, false); assert(r.motivo && !r.erro); }
     assert(M.invMaxModo(Object.assign({}, b, { socket: false })).erro); assert(M.invMaxModo(Object.assign({}, b, { trava: 'Scan' })).erro);
 });
 t('2.88.0 — invMaxConta: peças, imbuements, buffs, total e sobra', () => {
@@ -369,7 +369,7 @@ t('invImbFalta: só o que cabe e o que falta', () => {
     assert.deepStrictEqual(M.invImbFalta({ attrs: {} }, 'SORCERER'), []);
     assert.deepStrictEqual(M.invImbFalta(Object.assign({}, PF, { semLeitura: true }), 'SORCERER'), [], 'sem saber os imbuements da peça, não imbui');
 });
-t('invMaximo: compra e imbui a cópia guardada, nunca a vestida, e respeita a reserva', () => {
+t('invMaximo: compra e imbui a cópia guardada, nunca a vestida, e para no ouro que há', () => {
     const corpo = Object.assign({}, PF, { iid: 'c', nome: 'jungle wand', origem: 'corpo', dono: 'SORCERER' });
     const copia = Object.assign({}, PF, { iid: null, orderId: 'o1', preco: 700000, nome: 'jungle wand', cat: 'armas' });
     const o = { pecas: [corpo], copias: [copia], ctx: ctxDe({}), pode: (p, v) => v === 'SORCERER', imb: IMB };
@@ -378,9 +378,24 @@ t('invMaximo: compra e imbui a cópia guardada, nunca a vestida, e respeita a re
     assert(r.passos[0].ganho > 3000);
     assert.strictEqual(M.invMaximo(Object.assign({}, o, { ouro: 20e6, copias: [] })).passos.length, 0, 'a vestida não é imbuída');
     assert.strictEqual(M.invMaximo(Object.assign({}, o, { ouro: 20e6, copias: [Object.assign({}, copia, { nome: 'pair of nightmare boots' })] })).passos.length, 0, 'peça vetada pelo dono');
-    const pobre = M.invMaximo(Object.assign({}, o, { ouro: M.INV_MAX_RESERVA + 1400000 }));
+    const pobre = M.invMaximo(Object.assign({}, o, { ouro: 1400000 }));
     assert(pobre.custo <= 1400000 && pobre.sobra >= 0); assert.deepStrictEqual(pobre.passos[0].imb, ['Epiphany']);
-    assert.strictEqual(M.invMaximo(Object.assign({}, o, { ouro: M.INV_MAX_RESERVA })).passos.length, 0);
+    assert.strictEqual(M.invMaximo(Object.assign({}, o, { ouro: 0 })).passos.length, 0);
+});
+
+t('2.88.2 — invImbCustos: soma o livro, null sem oferta que chegue, tabela sem leitura; invMaximo tira o imbuement sem material', () => {
+    const v = (p, q) => ({ side: 'SELL', unitPrice: p, quantityRemaining: q });
+    const L = { 'elven scouting glass': [v(45555, 7), v(50000, 14)], 'elven hoof': [v(3500, 99)], 'metal spike': [v(4000, 99)], 'protective charm': [v(9998, 140)], sabretooth: [v(26981, 9), v(26982, 99), { side: 'BUY', unitPrice: 1, quantityRemaining: 99 }], 'vexclaw talon': [v(9996, 9)] };
+    const c = M.invImbCustos(L); assert.strictEqual(c.Precision, null); assert.strictEqual(c.Strike, 250000 + 199960 + 26981 * 9 + 26982 * 16 + 49980); assert.strictEqual(c.Epiphany, 610000);
+    const copia = Object.assign({}, PF, { iid: null, orderId: 'o1', preco: 700000, nome: 'jungle wand', cat: 'armas' });
+    const r = M.invMaximo({ pecas: [], copias: [copia], ctx: ctxDe({}), pode: (p, w) => w === 'SORCERER', imb: IMB, ouro: 20e6, custos: { Strike: null, Epiphany: 500000 } });
+    assert.deepStrictEqual(r.passos[0].imb, ['Epiphany']); assert.strictEqual(r.custo, 1200000);
+});
+t('2.88.2 — invMaximo: ganhoHoje é contra o boss do dia, não a média da semana', () => {
+    const copia = Object.assign({}, PF, { iid: null, orderId: 'o1', preco: 700000, nome: 'jungle wand', cat: 'armas' }), a = ctxDe({})[0];
+    const tot = (k) => Object.fromEntries(Object.entries(a.total).map(([w, n]) => [w, n * k])), ctx = [Object.assign({}, a, { boss: 'lento', total: tot(3) }), Object.assign({}, a, { boss: 'rapido', total: tot(1) })];
+    const f = (boss) => M.invMaximo({ pecas: [], copias: [copia], ctx, pode: (p, w) => w === 'SORCERER', imb: IMB, ouro: 20e6, boss });
+    assert(Math.abs(f('rapido').ganhoHoje * 2 - f('rapido').ganho) <= 2); assert(Math.abs(f('lento').ganhoHoje - f('rapido').ganhoHoje * 3) <= 3); assert.strictEqual(f(null).ganhoHoje, null);
 });
 
 /* 2.87.1 — o pacote de 7 dias real da ShamanBr (23/12) */

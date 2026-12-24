@@ -8706,3 +8706,13 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
   em 54.482. A tela dizia só "não alcança". `invChanceTxt` mostra as duas previsões e avisa quando a conta não pontuou nas janelas do dia.
 - A simulação da semana levou cerca de 7,5 min na 1ª leitura e 1 min na 2ª; causa da demora não apurada.
 - Testes: `testes/invasao.test.js`.
+
+
+## 2.88.2 (24/12) — Invasão: sem reserva, e o total confirmado é teto
+- Dono, 24/12 ("não precisa ter limite, não. É só me informar"; "pode tirar também"): saiu a reserva de 5 milhões do botão. O total segue na tela antes do 2º toque.
+- O 2º toque aceitava imbuement até 30 % acima da estimativa, e o total podia passar do confirmado. Agora para no total confirmado; a tela mostra o gasto no fim.
+- **Correção da 2.88.1**: a previsão "com as compras" somava o ganho MÉDIO da semana à previsão do boss de hoje. Boss lento rende ~3× o Arachir, então
+  inflava (XundaBr: ~58.803 mostrado). Agora `invMaximo` devolve `ganhoHoje`, contra o boss do dia. Nada foi comprado com o número errado.
+- `invImbCustos`: lê os 9 materiais no Mercado antes do 2º toque. Imbuement sem material que chegue sai da conta (24/12: 21 de 25 elven scouting glass,
+  o Precision não sairia e a besta ficaria só com o Strike).
+- Testes: `testes/invasao.test.js`.
