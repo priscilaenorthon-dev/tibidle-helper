@@ -21,7 +21,7 @@ const BASE = {}; for (const [n, it] of Object.entries(Object.assign({}, ITENS, V
 const IDS = {}; for (const [n, b] of Object.entries(BASE)) IDS[n] = b.id;
 
 const PURO = trecho('/* @@AUTOHUNT-PURO-INICIO */', '/* @@AUTOHUNT-PURO-FIM */');
-const P = new Function(PURO + '\nreturn { normNomeItem, ehEquipamento, materiaisDoCatalogo, escolherDesmarcar, NUNCA_VENDER_OUTFIT, estadoMarcado, motivoNaoDisparaPuro, deveRetomarCiclo, CICLO_PENDENTE_MS, ciclosNaUltimaHora, encerramentoNoScan, mesclarResultadoScan, segundosDaJanela, ouroBase, xpBase, vereditosScan, fimDoScan };')();
+const P = new Function(PURO + '\nreturn { normNomeItem, ehEquipamento, materiaisDoCatalogo, escolherDesmarcar, NUNCA_VENDER_OUTFIT, estadoMarcado, motivoNaoDisparaPuro, saiuSozinhaPuro, deveRetomarCiclo, CICLO_PENDENTE_MS, ciclosNaUltimaHora, encerramentoNoScan, mesclarResultadoScan, segundosDaJanela, ouroBase, xpBase, vereditosScan, fimDoScan };')();
 
 let n = 0;
 const falhas = [];
@@ -103,6 +103,23 @@ await t('motivoNaoDispara: pronto dispara; boss, Scan ocupado, ciclo e trava seg
     assert.strictEqual(P.motivoNaoDisparaPuro(Object.assign({}, pronto, { trava: 'troca de mapa' })), 'troca de mapa em andamento');
     assert(/trava de 5 min/.test(P.motivoNaoDisparaPuro(Object.assign({}, pronto, { resta: 42000 }))));
     assert.strictEqual(P.motivoNaoDisparaPuro(Object.assign({}, pronto, { on: false, boss: true })), 'chave desligada');
+});
+await t('o jogo encerrou sozinho (12 h / Auto Exit de mochila): o Auto Hunt segue; parada do dono, morte, outro mapa e ciclo já feito não', () => {
+    const agora = 1e12, b = { en: { t: agora - 60000, huntId: 5, reason: 'expired', boss: null }, voltar: true, huntId: 5, best: false, emHunt: false, agora, ultimoCiclo: 0 };
+    const com = (x, en) => P.saiuSozinhaPuro(Object.assign({}, b, x, { en: Object.assign({}, b.en, en) }));
+    assert.strictEqual(com(), true); assert.strictEqual(com({}, { reason: 'cap_full' }), true);
+    for (const reason of ['stop', 'death', 'no_gold', 'level_cap', 'victory', null]) assert.strictEqual(com({}, { reason }), false, String(reason));
+    assert.strictEqual(com({}, { huntId: 7 }), false); assert.strictEqual(com({}, { boss: 'X' }), false); assert.strictEqual(com({ voltar: false }), false);
+    assert.strictEqual(com({ best: true }), false); assert.strictEqual(com({ ultimoCiclo: agora - 1000 }), false); assert.strictEqual(com({}, { t: agora - 16 * 60000 }), false);
+    assert.strictEqual(P.saiuSozinhaPuro(Object.assign({}, b, { en: null })), false);
+    assert.strictEqual(P.motivoNaoDisparaPuro(Object.assign({}, pronto, { emHunt: false, noLimite: false, saiuSozinha: true })), '');
+    assert(/fora da caçada/.test(P.motivoNaoDisparaPuro(Object.assign({}, pronto, { emHunt: false }))));
+});
+await t('esperarQue: prazo vencido dentro do sono (aba em 2º plano) ainda olha uma última vez', async () => {
+    const E = new Function('dorme', trecho('async function esperarQue(', '/* @@ARMAZEM-INICIO') + 'return esperarQue;');
+    let feito = false;
+    assert.strictEqual(await E(async () => { await new Promise(r => setTimeout(r, 30)); feito = true; })(() => feito, 5, 1), true);
+    assert.strictEqual(await E(async () => { await new Promise(r => setTimeout(r, 10)); })(() => false, 5, 1), null);
 });
 await t('F5: retoma só com ciclo_pendente recente (< 10 min) e chave ligada', () => {
     const a = { on: true, huntId: 5 }, agora = 1e12;
@@ -219,6 +236,7 @@ function montarVenda(itens, opc) {
         const { tid, $$, autoHunt, esperarQue, J, IDS, BASE, IMBU, MEM, opc } = ctx;
         const dorme = async () => {}; const log = (m, tipo) => J.logs.push((tipo || 'info') + ': ' + m);
         const ler = (k, p) => (k in MEM ? MEM[k] : p), guardar = (k, v) => { MEM[k] = v; };
+        if (opc.pinos) MEM.inv_pinos = opc.pinos;
         const buscarJSON = async (c) => { if (opc.semRede) throw new Error('offline'); if (/imbuements/.test(c)) return IMBU; throw new Error('404 ' + c); };
         const buscarAsset = (arq) => buscarJSON("/assets/v170/" + arq);
         const idsPorNome = async () => { if (opc.semRede) throw new Error('offline'); return IDS; };
@@ -283,10 +301,23 @@ await t('venda (2.36.1): o painel guarda o equipamento; depois as cópias Comuns
     assert(/forjada \(Incomum\)/.test(lg) && /refinada \(\+2\)/.test(lg) && /cadeado/.test(lg) && /o Equip usa/.test(lg) && /sem a forja da cópia/.test(lg) && /equipamento Comum vendido/.test(lg), lg);
     const V2 = montarVenda(loteIncidente(), { socket: { bag: { 'Elvish Bow': 1 }, inst: [{ iid: 'b2', name: 'Elvish Bow', forja: { raridade: 2, potenciaBase: 90 } }] }, ah: { nvEquip: false } });
     const r2 = await V2.venderNoNpc();
-    assert(r2.ok && !V2.J.socket && V2.J.vendidos.includes('elvish bow'), '"nunca vender equipamento" desligado: o painel vende tudo por nome, como antes');
+    assert(r2.ok && !V2.J.vendidos.includes('elvish bow') && V2.J.socket[0].d.items[0].iid === 'b2', '"nunca vender equipamento" desligado: a forjada fraca vende, mas pela cópia (socket), não pelo nome');
     const V3 = montarVenda(loteIncidente());
     const r3 = await V3.venderNoNpc();
     assert(r3.ok && !V3.J.socket && r3.total === 602 &&/socket do jogo não está à mão/.test(V3.J.logs.join('\n')), 'sem socket: o equipamento fica');
+});
+await t('venda: Comum imbuída ou presa num preset da Invasão nunca sai, com "nunca vender equipamento" ligado ou desligado', async () => {
+    const C = { raridade: 0, potenciaBase: 30 };
+    const inst = [{ iid: 'p1', name: 'Elvish Bow', forja: C, imbuements: [{ base: 'Vampirism' }] }, { iid: 'p2', name: 'Elvish Bow', forja: C }, { iid: 'p3', name: 'Elvish Bow', forja: C, imbuements: [null] },
+                  { iid: 'p4', name: 'Elvish Bow', forja: { raridade: 2, refino: 3 } }, { iid: 'p5', name: 'Elvish Bow', forja: { raridade: 3 } }, { iid: 'p6', name: 'Elvish Bow', forja: C }];
+    for (const nvEquip of [true, false]) {
+        const V = montarVenda(loteIncidente(), { socket: { bag: { 'Elvish Bow': 6 }, inst }, pinos: { 'dia-1': ['p2'] }, equipRes: { usadas: ['p6'], reservas: [] }, ah: { nvEquip } });
+        const r = await V.venderNoNpc();
+        assert(r.ok, JSON.stringify(r));
+        assert(!V.J.vendidos.includes('elvish bow') && !V.J.vendidos.includes('leather boots'), 'equipamento saiu pelo NOME no painel: ' + V.J.vendidos);
+        assert.deepStrictEqual(V.J.socket.flatMap(x => x.d.items.map(i => i.iid)), ['p3'], 'nvEquip ' + nvEquip);
+        assert(/imbuída/.test(V.J.logs.join()) && /preset da Invasão/.test(V.J.logs.join()));
+    }
 });
 await t('venda: caixa que não desmarca = NADA vendido, painel fechado', async () => {
     const V = montarVenda(loteIncidente(), { ignora: ['elvish bow'] });
@@ -352,6 +383,12 @@ await (async () => {
         if (o.type === 'start_hunt') { Object.assign(S, { huntId: d.huntId, lure: d.lure, elapsed: 0, xp: 0, jogando: true }); setTimeout(() => emitir({ type: 'hunt_started', data: { huntId: d.huntId, lure: d.lure } }), 10); }
         else if (o.type === 'stop') { S.jogando = false; setTimeout(() => { S.resumo = true; emitir({ type: 'ended', data: { summary: { huntId: S.huntId, reason: 'stopped' } } }); }, 10); }
         else if (o.type === 'analyzer_reset') { S.elapsed = 0; S.xp = 0; }
+        else if (o.type === 'presets_set' && S.presets) {
+            if (S.erroAlheio) setTimeout(() => emitir({ type: 'error', data: { code: 'occupied' } }), 5);
+            if (S.recusa) setTimeout(() => emitir({ type: 'error', data: { code: 'invalid', requestId: d.requestId } }), 20);
+            else { S.presets = { active: d.active, list: d.list }; setTimeout(() => emitir({ type: 'presets', data: Object.assign({ requestId: d.requestId }, S.presets) }), 40); }
+        }
+        else if (o.type === 'forge_lastro') setTimeout(() => emitir({ type: 'forge_lastro_result', data: { requestId: d.requestId, n: d.n } }), 30);
         else if (o.type === 'set_lure') S.lure = d.tier;
     };
     const PARTY = ['KNIGHT', 'PALADIN', 'SORCERER', 'DRUID'].map(v => ({ vocation: v, hp: 100, maxHp: 100, mana: 50, maxMana: 100, suppliesGold: 0, supplyUsed: {} }));
@@ -380,7 +417,7 @@ await (async () => {
     /* gancho só do teste: expõe o que o teste dirige, sem depender do window.__tbHelper */
     const ancora = "\n    if (document.readyState === 'loading')";
     assert(src.includes(ancora), 'âncora do gancho de teste sumiu do script');
-    const codigo = src.replace(ancora, "\n    window.__tbTeste = { scanIniciar, scanParar, amostrar, get SCAN() { return SCAN; }, get ESTADO_WS() { return ESTADO_WS; } };" + ancora);
+    const codigo = src.replace(ancora, "\n    window.__tbTeste = { scanIniciar, scanParar, amostrar, scanDevolverKits, ler, guardar, mkPedir, MK, presetGravar, bossAutoAplicar, aplicarConfigLocal, scanEntrar, cicloDeVenda, equiparTrocas, EQUIP, get SCAN() { return SCAN; }, get ESTADO_WS() { return ESTADO_WS; } };" + ancora);
     vm.createContext(ctx);
     vm.runInContext(codigo, ctx, { filename: 'tibidle-helper.user.js' });
     const T = window.__tbTeste;
@@ -434,6 +471,55 @@ await (async () => {
             const volta = S.enviados.slice(k).filter(o => o.type === 'start_hunt');
             assert(volta.length === 1 && volta[0].data.huntId === 7 && volta[0].data.lure === 2, 'não voltou para o Mapa B no lure 2: ' + JSON.stringify(volta));
             assert.strictEqual(S.huntId, 7);
+            assert.strictEqual(T.ler('scan_foto', null), null, 'devolveu tudo: a foto guardada sai');
+        });
+        await t('vm: "lure como está" entra com a lure salva do mapa, não com a 1', async () => {
+            G('scan_cfg', { mapas: [5], minutos: 1, lureMax: false, fim: 'voltar' });
+            T.ESTADO_WS.lureTierByHunt = { 5: 2 };
+            const r = await T.scanEntrar(HUNTS[0]);
+            assert(r.ok && r.lure === 2, JSON.stringify(r));
+            assert.strictEqual(S.enviados.filter(o => o.type === 'start_hunt').pop().data.lure, 2);
+        });
+        await t('vm: Equip segura a trava comum: o ciclo de venda recusa e o Equip recusa com o jogo ocupado', async () => {
+            S.jogando = false; emitir({ type: 'ended', data: { summary: { huntId: 5, reason: 'stop' } } });
+            T.ESTADO_WS.frame = null; T.SCAN.ocupado = true; T.EQUIP.res = { porVoc: {} };
+            const k = L('log').length; await T.equiparTrocas(['KNIGHT']);
+            T.SCAN.ocupado = false; T.EQUIP.res = null;
+            assert(/equip: Scan .*em andamento/.test(JSON.stringify(L('log').slice(k - 1))), JSON.stringify(L('log').slice(-2)));
+        });
+        /* presets da conta (25/11): vínculo de caçada, recusa e erro de outra mensagem */
+        const kit = (s) => ({ skills: [s, null, null, null], heals: [], supports: [null, null], minCreatures: {} });
+        const PR = () => ({ active: 0, list: ['A', 'B'].map(nm => ({ name: 'Preset ' + nm, kits: { KNIGHT: kit('de antes ' + nm) } })) });
+        const nomes = () => S.presets.list.map(p => p.kits.KNIGHT.skills[0]);
+        await t('vm: a caçada vinculada troca o preset ativo e o Scan grava nele; F5 no meio; DEVOLVER traz os dois presets e o ativo', async () => {
+            S.presets = PR(); emitir({ type: 'presets', data: S.presets });
+            const foto = { t: 1, profiles: { _presets: PR() } };
+            T.guardar('scan_foto', foto);
+            assert.strictEqual(T.scanIniciar({ mapas: [5] }), false, 'Scan novo por cima da foto pendente');
+            assert((await T.presetGravar({ KNIGHT: kit('do Scan') }, null)).ok);
+            emitir({ type: 'presets', data: { active: 1, list: S.presets.list, fromLink: true } });
+            assert((await T.presetGravar({ KNIGHT: kit('do Scan') }, null)).ok);
+            assert.deepStrictEqual(nomes(), ['do Scan', 'do Scan']);
+            S.recusa = true; await T.scanDevolverKits(); S.recusa = false;
+            assert(T.ler('scan_foto', null), 'recusado: a foto tem de ficar');
+            await T.scanDevolverKits();
+            assert.deepStrictEqual(nomes(), ['de antes A', 'de antes B']); assert.strictEqual(S.presets.active, 0);
+            assert.strictEqual(T.ler('scan_foto', null), null);
+        });
+        await t('vm: erro sem requestId de outra mensagem não vira recusa do preset', async () => {
+            S.erroAlheio = true; const g = await T.presetGravar({ KNIGHT: kit('novo') }, null); S.erroAlheio = false;
+            assert(g.ok && !g.semEco, JSON.stringify(g)); assert.strictEqual(T.ESTADO_WS.presets.list[0].kits.KNIGHT.skills[0], 'novo');
+        });
+        await t('vm: preset gravado na cidade derruba a barra guardada do boss; conta só com presets não estoura no eco da barra', async () => {
+            T.guardar('boss_foto', { t: 1, boss: 'X', cfgs: {} });
+            T.ESTADO_WS.boss = null; await T.presetGravar({ KNIGHT: kit('meu') }, null);
+            assert.strictEqual(T.ler('boss_foto', null), null);
+            const pf = T.ESTADO_WS.profiles; T.ESTADO_WS.profiles = null;
+            T.aplicarConfigLocal('KNIGHT', kit('x')); T.ESTADO_WS.profiles = pf;
+        });
+        await t('vm: dois mkPedir ao mesmo tempo saem em fila e cada um recebe a sua resposta', async () => {
+            const [a, b] = await Promise.all([1, 2].map(k => T.mkPedir('forge_lastro', { requestId: 'q' + k, n: k })));
+            assert(a.data && b.data && a.data.n === 1 && b.data.n === 2, JSON.stringify([a, b]));
         });
     } finally {
         clearInterval(relogio);

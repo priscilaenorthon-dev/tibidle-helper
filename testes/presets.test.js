@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '..', 'tibidle-helper.user.js'), 'utf8');
 const i = src.indexOf('/* @@PRESETS-PURO-INICIO'), f = src.indexOf('/* @@PRESETS-PURO-FIM');
 assert(i > 0 && f > i, 'trecho @@PRESETS-PURO não encontrado');
-const P = new Function(src.slice(i, f) + '\nreturn { kitDoPreset, formacaoValida, formacaoDruidaPerto, presetComMudanca, kitAtivoDaConta };')();
+const P = new Function(src.slice(i, f) + '\nreturn { kitDoPreset, formacaoValida, formacaoDruidaPerto, presetComMudanca, kitAtivoDaConta, presetsDevolver, presetMarca };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 
@@ -98,6 +98,20 @@ t('2.75.0: a base do APLICAR (munição) é o preset ativo da conta, não o perf
     assert.strictEqual(P.kitAtivoDaConta(c, 'SORCERER'), null); assert.strictEqual(P.kitAtivoDaConta(null, 'DRUID'), null);
     const ini = src.indexOf('async function aplicarDiscord('), corpo = src.slice(ini, src.indexOf('/* @@PERFIS-FIM */', ini));
     assert(/kitAtivoDaConta\(ESTADO_WS\.presets, voc\) \|\| configAtiva\(voc\)/.test(corpo), 'aplicarDiscord usa o preset primeiro');
+});
+
+t('presetsDevolver: volta o preset da foto e os que o helper mexeu; editado depois pelo dono, criado depois e nome/vínculo ficam', () => {
+    const foto = conta(), at = conta(); at.active = 1;
+    at.list[0].kits.DRUID = { skills: ['helper'] }; at.list[1].kits.DRUID = { skills: ['helper'] }; at.list[1].name = 'novo nome'; at.list.push({ name: '4', kits: {} });
+    const toc = { 0: P.presetMarca(at.list[0]), 1: P.presetMarca(at.list[1]) };
+    let D = P.presetsDevolver(at, foto, toc);
+    assert.deepStrictEqual(D.mudou, [0, 1]); assert.strictEqual(D.active, 0); assert.strictEqual(D.trocouAtivo, true); assert.strictEqual(D.list.length, 4);
+    assert.deepStrictEqual(D.list[1].kits, foto.list[1].kits); assert.strictEqual(D.list[1].name, 'novo nome'); assert.deepStrictEqual(D.list[0].links, { hunts: [222] });
+    at.list[1].kits.DRUID = { skills: ['dono'] };
+    D = P.presetsDevolver(at, foto, toc);
+    assert.deepStrictEqual(D.mudou, [0]); assert.deepStrictEqual(D.list[1].kits.DRUID, { skills: ['dono'] });
+    assert.deepStrictEqual(P.presetsDevolver(foto, foto, {}).mudou, []);
+    assert.strictEqual(P.presetsDevolver({ active: 0, list: [] }, foto, {}), null);
 });
 
 console.log(`\n${n} testes ok`);

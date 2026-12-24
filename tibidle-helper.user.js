@@ -504,7 +504,9 @@
             try { const v = fn(); if (v) return v; } catch (e) { }
             await dorme(passoMs);
         }
-        return null;
+        /* aba em 2º plano: o Chrome segura o timer até 1 min e o prazo vence DENTRO do sono — sem esta última olhada, o que já
+         * tinha acontecido (caçada encerrada, resposta do servidor) virava falha e o ciclo desligava o Auto Hunt */
+        try { return fn() || null; } catch (e) { return null; }
     }
 
     /* @@ARMAZEM-INICIO — guardar/ler, ERROS/falhou e log; testes/fumaca.test.js roda este trecho sozinho. */
@@ -849,6 +851,9 @@
     function nivelAtual() {
         return nivelLido() || ler('nivel_manual', 1); // sem leitura, assume o piso: nunca libera magia por engano
     }
+
+    /* há nível para decidir barra? Sem leitura e sem nível manual, nivelAtual() dá 1 e o APLICAR gravaria o kit de nível 1 por cima do seu */
+    const nivelConhecido = () => nivelLido() != null || ler('nivel_manual', null) != null;
 
     function ouroAtual() {
         if (frameFresco() && ESTADO_WS.frame.balance != null) return ESTADO_WS.frame.balance;
@@ -4015,6 +4020,7 @@
         try { await _aplicarEmTodos(modelo, hunt, opcInt); } finally { _aplicando = false; repintarFimDeAcao(); }
     }
     async function _aplicarEmTodos(modelo, hunt, opcInt) {
+        if (!(await esperarQue(nivelConhecido, 5000, 250))) { avisar('magia', 'APLICAR: ainda não li o nível do personagem — nada mudou; espere o jogo carregar e toque de novo', 'erro'); return; }
         if (modelo === 'mana') { await aplicarModoMana(); return; }
         /* v2.37.0 — antes de qualquer outro APLICAR, devolve o que o modo Mana e o padrão de boss mexeram (senão o setup novo
          * partiria das poções a 100 % ou da barra do boss) */
@@ -4422,8 +4428,8 @@
     function aplicarConfigLocal(voc, cfg) {
         if (!voc || !cfg || typeof cfg !== 'object') return;
         const nova = normalizarConfig(cfg);
-        if (perfilReal(voc)) {
-            const p = ESTADO_WS.profiles[voc];
+        const p = ESTADO_WS.profiles && ESTADO_WS.profiles[voc];
+        if (perfilReal(voc) && p && Array.isArray(p.list)) { // conta só com presets: perfilReal vale sem haver o perfil
             while (p.list.length < 4) p.list.push({ name: String(p.list.length + 1), config: null }); // o mesmo preenchimento de perfilDaVoc
             const i = (p.active >= 0 && p.active < p.list.length) ? p.active : 0;
             p.list[i] = Object.assign({ name: String(i + 1) }, p.list[i], { config: nova });
@@ -4436,16 +4442,26 @@
      * `presets` do servidor (ou o erro com o mesmo requestId). Recusado = o estado local volta ao de antes. */
     const temPresetsConta = () => !!(ESTADO_WS.presets && Array.isArray(ESTADO_WS.presets.list) && ESTADO_WS.presets.list.length);
     async function presetGravar(kits, formacao) {
-        const nova = presetComMudanca(ESTADO_WS.presets, kits, formacao);
+        return presetsEnviar(presetComMudanca(ESTADO_WS.presets, kits, formacao));
+    }
+    const PRESET_GRACA_ERRO_MS = 1200;
+    async function presetsEnviar(nova) {
         if (!nova) return { ok: false, erro: 'os presets da conta não chegaram (dê F5 com o helper instalado)' };
         const rid = 'tb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), antes = ESTADO_WS.presets;
         ESTADO_WS.presetsPendente = rid; ESTADO_WS.presetsErro = null;
         enviarWS({ type: 'presets_set', data: { requestId: rid, active: nova.active, list: nova.list } });
-        const r = await esperarQue(() => (ESTADO_WS.presetsEco && ESTADO_WS.presetsEco.rid === rid) || (ESTADO_WS.presetsErro && ESTADO_WS.presetsErro.rid === rid), 4000, 120);
-        const erro = ESTADO_WS.presetsErro && ESTADO_WS.presetsErro.rid === rid ? ESTADO_WS.presetsErro : null;
+        const eco = () => !!(ESTADO_WS.presetsEco && ESTADO_WS.presetsEco.rid === rid);
+        const recusa = () => (ESTADO_WS.presetsErro && ESTADO_WS.presetsErro.rid === rid ? ESTADO_WS.presetsErro : null);
+        /* erro SEM requestId pode ser de outra mensagem (uma formação ocupada, por exemplo): o eco tem 1,2 s para desmentir */
+        await esperarQue(() => eco() || (recusa() && (!recusa().semRid || Date.now() - recusa().t >= PRESET_GRACA_ERRO_MS)), 4000, 120);
+        const ok = eco(), erro = ok ? null : recusa();
         ESTADO_WS.presetsPendente = null;
         if (erro) { ESTADO_WS.presets = antes; return { ok: false, erro: erro.code || erro.key || 'recusado pelo servidor' }; }
-        return { ok: true, semEco: !r, nome: nova.list[nova.active] && nova.list[nova.active].name, i: nova.active };
+        /* o que o helper deixou em cada preset: a caçada com vínculo troca o preset ativo, e a volta precisa devolver também os
+         * outros que ele mexeu (só se ainda estiverem como ele deixou — edição do dono fica) */
+        const P = ESTADO_WS.presets, i = nova.active, toc = ler('presets_tocados', {}) || {};
+        if (P && P.list && P.list[i]) { toc[i] = presetMarca(P.list[i]); guardar('presets_tocados', toc); }
+        return { ok: true, semEco: !ok, nome: nova.list[i] && nova.list[i].name, i };
     }
     /* a barra de UMA vocação no preset ativo; sem presets da conta (servidor antigo), o profiles_set de antes */
     async function gravarKit(voc, cfg) {
@@ -4482,16 +4498,19 @@
     async function presetsRestaurar(fp, quem) {
         const i = fp && fp.active >= 0 && Array.isArray(fp.list) && fp.active < fp.list.length ? fp.active : 0;
         const p = fp && Array.isArray(fp.list) ? fp.list[i] : null;
-        if (!p || !p.kits) { log(quem + ': a foto do preset está vazia — nada devolvido', 'erro'); return; }
-        const atual = temPresetsConta() ? ESTADO_WS.presets.list[ESTADO_WS.presets.active >= 0 ? ESTADO_WS.presets.active : 0] : null;
-        const igual = atual && JSON.stringify(atual.kits) === JSON.stringify(p.kits) && JSON.stringify(atual.formation || null) === JSON.stringify(p.formation || null);
+        if (!p || !p.kits) { log(quem + ': a foto do preset está vazia — nada devolvido', 'erro'); return false; }
+        const D = presetsDevolver(ESTADO_WS.presets, fp, ler('presets_tocados', {}) || {});
+        if (!D) { log(quem + ': o preset da foto não existe mais na conta — nada devolvido', 'erro'); return false; }
         if (emHunt()) {
             for (const v of VOCS) { const who = indiceDaVoc(v); if (who != null && p.kits[v]) { enviarWS({ type: 'update_battle_config', data: payloadBattleConfig(normalizarConfig(p.kits[v]), who) }); await dorme(150); } }
             if (p.formation) await formacaoAoVivo(p.formation);
         }
-        if (igual) { log(quem + ': o preset já estava como antes do ' + quem, 'ok'); return; }
-        const g = await presetGravar(p.kits, p.formation || null);
-        log(g.ok ? `${quem}: o preset "${g.nome || ''}" voltou como estava antes do ${quem} (barras dos 4${p.formation ? ' e formação' : ''})` : `${quem}: o preset não voltou — ${g.erro}`, g.ok ? 'ok' : 'erro');
+        if (!D.mudou.length && !D.trocouAtivo) { log(quem + ': o preset já estava como antes do ' + quem, 'ok'); return true; }
+        const g = await presetsEnviar({ active: D.active, list: D.list });
+        const outros = D.mudou.filter(k => k !== i).map(k => '"' + ((D.list[k] && D.list[k].name) || k + 1) + '"');
+        if (g.ok) { const toc = ler('presets_tocados', {}) || {}; for (const k of D.mudou) delete toc[k]; guardar('presets_tocados', toc); }
+        log(g.ok ? `${quem}: o preset "${g.nome || ''}" voltou como estava antes do ${quem} (barras dos 4${p.formation ? ' e formação' : ''})${outros.length ? ' · também ' + outros.join(', ') + ', do vínculo da caçada' : ''}${g.semEco ? ' — sem confirmação do servidor, confira na tela' : ''}` : `${quem}: o preset não voltou — ${g.erro}`, g.ok ? 'ok' : 'erro');
+        return g.ok;
     }
 
     /* Aplica o plano de UMA vocação pelo socket: mantém poções, suportes e
@@ -4592,7 +4611,7 @@
         let salvo = '';
         if (temPresetsConta() && total) {
             const g = await presetGravar(kits, form);
-            salvo = g.ok ? ` · salvo no preset "${g.nome || ''}"` : ` · ⚠ o preset NÃO gravou (${g.erro}) — ${cacando ? 'vale só nesta caçada' : 'nada mudou'}`;
+            salvo = g.ok ? ` · salvo no preset "${g.nome || ''}"${g.semEco ? ' (sem confirmação do servidor — confira na tela)' : ''}` : ` · ⚠ o preset NÃO gravou (${g.erro}) — ${cacando ? 'vale só nesta caçada' : 'nada mudou'}`;
         } else if (total) {
             for (const voc of Object.keys(kits)) { try { await gravarKit(voc, kits[voc]); } catch (e) { log(`  ${voc}: falhou pelo socket — ${e.message}`, 'erro'); } await dorme(150); }
         }
@@ -4665,7 +4684,7 @@
         const foto = ler('mana_foto', null);
         if (!foto || !foto.profiles) return false;
         if (!socketAberto()) { if (!silencioso) avisar('magia', 'Mana: preciso do socket do jogo para devolver a barra', 'erro'); return false; }
-        await scanRestaurarPerfis({ profiles: foto.profiles }, 'modo Mana');
+        if (!(await scanRestaurarPerfis({ profiles: foto.profiles }, 'modo Mana'))) return false; // não voltou: a foto fica para tentar de novo
         guardar('mana_foto', null);
         return true;
     }
@@ -4687,6 +4706,8 @@
         if (!bossAutoLigado() || !socketAberto() || _aplicando || !ESTADO_WS.boss) return;
         const h = huntDeBoss(nome);
         if (!h) { log('boss ' + nome + ': não está no catálogo de bosses — padrão não aplicado', 'info'); return; }
+        if (!(await esperarQue(nivelConhecido, 8000, 250))) { log('boss ' + nome + ': nível não lido — padrão não aplicado (a barra fica a sua)', 'erro'); return; }
+        if (!ESTADO_WS.boss || _aplicando) return; // a luta acabou (ou outro APLICAR entrou) na espera
         if (!ler('boss_foto', null)) {
             const cfgs = {};
             for (const v of VOCS) { const c = configAtiva(v); if (c) cfgs[v] = normalizarConfig(c); }
@@ -5522,7 +5543,9 @@
         /* 2.69.0 — presets da conta: a lista que vai (da tela do jogo ou do helper) passa a ser a nossa; recusada, o presetGravar devolve */
         if (o.type === 'presets_set' && Array.isArray(d.list)) {
             ESTADO_WS.presets = { active: d.active >= 0 ? d.active : ((ESTADO_WS.presets && ESTADO_WS.presets.active) || 0), list: clonar(d.list) };
-            try { if (ESTADO_WS.boss) { const bf = ler('boss_foto', null); if (bf && !bf.presetMexido) { bf.presetMexido = true; guardar('boss_foto', bf); } } } catch (e) { falhou('boss (marcar preset)', e); }
+            try { if (ESTADO_WS.boss) { const bf = ler('boss_foto', null); if (bf && !bf.presetMexido) { bf.presetMexido = true; guardar('boss_foto', bf); } }
+                /* preset gravado na cidade depois do boss: vale o novo; a barra guardada voltaria por cima dele na próxima caçada */
+                else if (!emHunt()) { const bf = ler('boss_foto', null); if (bf && !bf.presetMexido) guardar('boss_foto', null); } } catch (e) { falhou('boss (marcar preset)', e); }
             return;
         }
         if (o.type === 'update_battle_config' && d.who != null) { aplicarConfigLocal(vocDoIndice(d.who), d); const v = vocDoIndice(d.who); if (v) trocarVitaisDeKit(v, kitHashConfig(d)); return; }
@@ -5567,7 +5590,7 @@
             return;
         }
         if (o.type === 'error' && ESTADO_WS.presetsPendente && (!d.requestId || d.requestId === ESTADO_WS.presetsPendente)) {
-            ESTADO_WS.presetsErro = { rid: ESTADO_WS.presetsPendente, code: d.code, key: d.key };
+            ESTADO_WS.presetsErro = { rid: ESTADO_WS.presetsPendente, code: d.code, key: d.key, semRid: !d.requestId, t: Date.now() };
         }
         if (o.type === 'frame') {
             const st = (d.state && typeof d.state === 'object') ? d.state : {};
@@ -5887,11 +5910,20 @@
         if (s.trava) return s.trava + ' em andamento';
         if (s.aprendendo) return 'medindo dano das magias';
         if (s.outraAba) return 'outra aba do jogo está rodando o ciclo';
-        if (!s.emHunt) return 'party fora da caçada';
+        if (!s.emHunt && !s.saiuSozinha) return 'party fora da caçada';
         if (s.modal) return 'uma janela do jogo está aberta';
         if (s.resta > 0) return `trava de 5 min após o último ciclo — libera em ${Math.ceil(s.resta / 1000)} s`;
-        if (!s.noLimite) return null;
+        if (!s.noLimite && !s.saiuSozinha) return null;
         return '';
+    }
+    /* O JOGO encerrou a caçada do Auto Hunt (12 h = expired; Auto Exit de mochila = cap_full): o ciclo segue da cidade e volta.
+     * Parada pelo dono (stop), morte, sem ouro e o resto não contam: aí a party fica na cidade. */
+    const SAIU_SOZINHA_MS = 15 * 60 * 1000;
+    function saiuSozinhaPuro(s) {
+        const en = s && s.en; if (!en || !s.voltar || s.best || s.emHunt || en.boss) return false;
+        const idade = s.agora - en.t;
+        return (en.reason === 'expired' || en.reason === 'cap_full') && en.huntId != null && Number(en.huntId) === Number(s.huntId)
+            && idade >= 5000 && idade < SAIU_SOZINHA_MS && en.t > (s.ultimoCiclo || 0);
     }
     /* F5 no meio do ciclo: só retoma se o ciclo AUTOMÁTICO deixou marca
      * recente. Sem marca, o dono quis ficar na cidade. */
@@ -6217,7 +6249,7 @@
         const a = autoHunt();
         const o = { equip: a.nvEquip !== false, imbu: a.nvImbu !== false, lista: Array.isArray(a.nuncaVender) ? a.nuncaVender : [], materiais: [], nomes: null, base: {} };
         if (o.imbu) o.materiais = await materiaisImbuement();
-        if (o.equip) o.nomes = nomesNormalizados(await idsPorNome());
+        o.nomes = nomesNormalizados(await idsPorNome()); // também com "nunca vender equipamento" desligado: o painel vende por nome
         return o;
     }
 
@@ -6245,8 +6277,18 @@
      * de cada uma): Comum sem refino vende sempre; refinada nunca; forjada (Incomum+) fica com "nunca vender equipamento" ligado e, com
      * ele desligado, só a de base de forja (Épico+ ou potência ≥ 400) fica. Cadeado e peça que o Equip usa ou reserva ficam sempre.
      * Sem a forja da cópia não dá para saber se é Comum: fica. */
+    /* peça que nenhum destino (NPC, Mercado, desmanche) pode levar mesmo sem cadeado: com imbuement pago dentro, ou presa num preset
+     * da Invasão (inv_pinos, só leitura) — o Equip não conhece o preset e a dava como sobra */
+    const pinadasInvasao = () => Object.values(ler('inv_pinos', {}) || {}).flat().filter(Boolean);
+    function pecaPresa(x) {
+        if (!x) return null;
+        if (Array.isArray(x.imbuements) && x.imbuements.some(Boolean)) return 'imbuída';
+        if (x.iid && pinadasInvasao().includes(x.iid)) return 'preset da Invasão';
+        return null;
+    }
     function motivoGuardarCopia(x, nvEquip, usadas) {
         if (estaProtegida({ iid: x.iid, nome: x.name })) return 'cadeado (Proteger)';
+        const presa = pecaPresa(x); if (presa) return presa;
         if (usadas.has(x.iid)) return 'o Equip usa';
         const f = x.forja;
         if (!f || typeof f !== 'object') return 'equipamento sem a forja da cópia — guardado por segurança';
@@ -6324,7 +6366,7 @@
             const inst = m.inst.filter(x => x && x.iid && mkMin(x.name) === mkMin(l.nome));
             /* nas sobras do Equip (`apenas`) a decisão já foi do Equip: só cadeado e peça usada ficam. Fora dela vale motivoGuardarCopia
              * (v2.36.1: Comum vende mesmo com potência alta; a 2.35.8 guardava a Comum de potência ≥ 400) */
-            const mot = (x) => opts.apenas ? (estaProtegida({ iid: x.iid, nome: x.name }) ? 'cadeado (Proteger)' : usadas.has(x.iid) ? 'o Equip usa' : null) : motivoGuardarCopia(x, prot.equip, usadas);
+            const mot = (x) => opts.apenas ? (estaProtegida({ iid: x.iid, nome: x.name }) ? 'cadeado (Proteger)' : pecaPresa(x) || (usadas.has(x.iid) ? 'o Equip usa' : null)) : motivoGuardarCopia(x, prot.equip, usadas);
             if (inst.length) { for (const x of inst) { const mt = mot(x); if (mt) { guardados.push({ nome: l.nome, motivo: mt }); continue; } itens.push({ name: l.nome, count: 1, iid: x.iid }); } }
             else if (b && ehEquipamento(b)) guardados.push(Object.assign({}, l, { motivo: 'equipamento sem a cópia na mochila — guardado por segurança' }));
             else itens.push({ name: l.nome, count: l.count });
@@ -6376,11 +6418,15 @@
                 /* v2.15.0 — venda das SOBRAS do Equip: só o que está em `apenas` (nomes normalizados) fica marcado */
                 guardados = lv.linhas.filter(l => !opts.apenas.has(normNomeItem(l.nome))).map(l => Object.assign({}, l, { motivo: 'não é sobra do Equip' }));
             } else {
-                if (prot.equip) {
-                    const reais = lv.linhas.map(l => prot.nomes[normNomeItem(l.nome)]).filter(Boolean);
-                    try { prot.base = await basePorNome(reais); } catch (e) { prot.base = {}; }
-                }
+                const reais = lv.linhas.map(l => prot.nomes[normNomeItem(l.nome)]).filter(Boolean);
+                try { prot.base = await basePorNome(reais); } catch (e) { prot.base = {}; }
                 guardados = escolherDesmarcar(lv.linhas, prot).guardar;
+                /* com "nunca vender equipamento" DESLIGADO a linha de equipamento também sai do painel: ele vende por NOME e levava
+                 * junto a refinada, a base de forja, a que o Equip usa e a do preset. Quem decide é motivoGuardarCopia, cópia a cópia */
+                if (!prot.equip) {
+                    const ja = new Set(guardados.map(g => normNomeItem(g.nome)));
+                    for (const g of escolherDesmarcar(lv.linhas, Object.assign({}, prot, { equip: true })).guardar) if (/^(equipamento|sem dados)/.test(g.motivo) && !ja.has(normNomeItem(g.nome))) guardados.push(g);
+                }
             }
             if (guardados.length) {
                 if (!lv.checks) { fecharPainel(); await dorme(400); return { erro: `achei ${guardados.length} item(ns) para NÃO vender (${guardados.map(g => g.nome).join(', ')}) mas o painel não tem as caixas sell-check-* — nada vendido` }; }
@@ -6585,6 +6631,12 @@
         if (ocup) { log(`${NOME_ORIGEM[origem] || origem}: ${ocup} em andamento — espera terminar`, 'erro'); return false; }
         _cicloEmCurso = true;
         guardar('ciclo_lock', { aba: ABA_ID, t: Date.now() });
+        /* a trava e a marca valem minutos contados: ciclo longo (limite do servidor, aba em 2º plano) as renova enquanto trabalha */
+        const renova = setInterval(() => {
+            if (!_cicloEmCurso) { clearInterval(renova); return; }
+            guardar('ciclo_lock', { aba: ABA_ID, t: Date.now() });
+            const p = ler('ciclo_pendente', null); if (origem === 'auto' && p) guardar('ciclo_pendente', Object.assign({}, p, { t: Date.now() }));
+        }, 30000);
         renderizar();
         const a = autoHunt();
         const c0 = capLivre();
@@ -6613,7 +6665,7 @@
                 if (r1.erro) { desligar('finalizar', r1.erro); return false; }
                 if (origem === 'finalizar') return true;
                 await dorme(800); // a cidade termina de montar
-            }
+            } else { const fr = tid('summary-close'); if (fr) { fr.click(); await dorme(600); } } // o jogo encerrou sozinho: o resumo aberto barra os cliques
             const r2 = await purificarTodos();
             if (r2.pulou) log('purificar: ' + r2.pulou + ' (pulei)', 'info');
             const r3 = await venderNoNpc();
@@ -6647,7 +6699,7 @@
             desligar('inesperado', e.message);
             return false;
         } finally {
-            _cicloEmCurso = false; _ultimoCiclo = Date.now();
+            _cicloEmCurso = false; _ultimoCiclo = Date.now(); clearInterval(renova);
             guardar('ciclo_lock', null);
             if (origem === 'auto') guardar('ciclo_pendente', null);
             try {
@@ -6666,11 +6718,12 @@
      * ocupado depois de desligar (terminando/restaurando) e a trava comum. */
     function motivoNaoDispara() {
         const a = autoHunt();
-        return motivoNaoDisparaPuro({
+        const saiu = !!tid('actionbar-hunt') && saiuSozinhaPuro({ en: ESTADO_WS.ultimoEnded, voltar: a.voltar, huntId: a.huntId, best: BEST.ativo, emHunt: emHunt(), agora: Date.now(), ultimoCiclo: _ultimoCiclo });
+        return motivoNaoDisparaPuro({ saiuSozinha: saiu,
             on: a.on, huntId: a.huntId, boss: !!ESTADO_WS.boss,
             scan: SCAN.ativo ? 'Scan em andamento' : scanOcupado() ? 'Scan terminando/restaurando' : null,
             ciclo: _cicloEmCurso, trava: _travaJogo, aprendendo: _aprendendo, outraAba: cicloTravadoPorOutraAba(),
-            emHunt: emHunt(), modal: modalAberto(), resta: CICLO_INTERVALO_MIN_MS - (Date.now() - _ultimoCiclo),
+            emHunt: emHunt(), modal: saiu && tid('summary-close') ? false : modalAberto(), resta: CICLO_INTERVALO_MIN_MS - (Date.now() - _ultimoCiclo),
             noLimite: mochilaNoLimite()
         });
     }
@@ -6772,11 +6825,14 @@
         if (ocup) { log('Scan: ' + ocup + ' em andamento — espera terminar', 'erro'); return false; }
         if (ESTADO_WS.boss) { log('Scan: boss em andamento — termina o boss antes', 'erro'); return false; }
         if (BEST.ativo) { log('Scan: o modo "completar bestiário" está ligado (aba Rotina) — pare ele antes', 'erro'); return false; }
+        /* a foto de um Scan que não devolveu (F5 no meio, recusa do servidor) não pode ser trocada pela dos kits do próprio Scan */
+        if (ler('scan_foto', null)) { log('Scan: há kits de antes de um Scan interrompido para devolver — na aba Scan, toque DEVOLVER ou ficar como está', 'erro'); return false; }
         ouvirEncerramentos();
         /* v2.11 — FOTO do jogo antes de mexer: mapa, lure e perfis por vocação */
         const cacando = frameFresco() && ESTADO_WS.huntId != null;
         const foto = { t: Date.now(), huntId: cacando ? ESTADO_WS.huntId : null, lureTier: cacando ? ESTADO_WS.frame.lureTier : null,
                        profiles: fotoPerfis() };
+        guardar('scan_foto', foto); // F5 no meio: a aba Scan oferece devolver
         Object.assign(SCAN, { ativo: true, fila, idx: -1, huntId: null, fase: 'proximo', t0: 0, base: null, vivo: null, capMin: 100, erro: null, ocupado: false, iniciadoEm: Date.now(),
                               foto, rodada: Date.now(), restaurando: false, encerrou: null, stopEnviado: 0, endedN: WS.tipos.ended || 0, over: over || null });
         const hf = foto.huntId != null ? (CAT.hunts || []).find(h => h.id === foto.huntId) : null;
@@ -6795,7 +6851,7 @@
         if (SCAN.foto && modo !== 'nada') {
             SCAN.restaurando = true; // fecha a janela até a restauração pegar a vez
             scanRestaurar(modo).catch(e => log('Scan: restaurar estourou — ' + e.message, 'erro'));
-        } else if (SCAN.foto) { SCAN.foto = null; log('Scan: jogo NÃO restaurado (' + (motivo || 'parado') + ') — mapa e kits ficaram como o Scan deixou', 'info'); }
+        } else if (SCAN.foto) { SCAN.foto = null; log('Scan: jogo NÃO restaurado (' + (motivo || 'parado') + ') — mapa e kits ficaram como o Scan deixou; na aba Scan, DEVOLVER traz os kits de antes', 'info'); }
         renderizar();
     }
     /* v2.11 — DEVOLVE O JOGO. Espera o passo em curso do Scan sair (ele vê
@@ -6807,17 +6863,28 @@
             const foto = SCAN.foto; SCAN.foto = null;
             if (!foto) return;
             SCAN.ocupado = true; SCAN.fase = 'restaurando'; renderizar();
-            try { await _scanRestaurar(foto, modo); } finally { SCAN.ocupado = false; SCAN.fase = 'parado'; }
+            try { if (await _scanRestaurar(foto, modo)) guardar('scan_foto', null); } finally { SCAN.ocupado = false; SCAN.fase = 'parado'; }
         } finally { SCAN.restaurando = false; renderizar(); }
     }
     async function _scanRestaurar(foto, modo, quem) {
         quem = quem || 'Scan';
-        if (_cicloEmCurso || ESTADO_WS.boss) { log(quem + ': ' + (ESTADO_WS.boss ? 'boss' : 'ciclo de venda') + ' em andamento — jogo NÃO restaurado', 'erro'); return; }
-        if (!socketAberto()) { log(quem + ': socket fechado — jogo NÃO restaurado (mapa e kits como o ' + quem + ' deixou)', 'erro'); return; }
+        if (_cicloEmCurso || ESTADO_WS.boss) { log(quem + ': ' + (ESTADO_WS.boss ? 'boss' : 'ciclo de venda') + ' em andamento — jogo NÃO restaurado', 'erro'); return false; }
+        if (!socketAberto()) { log(quem + ': socket fechado — jogo NÃO restaurado (mapa e kits como o ' + quem + ' deixou)', 'erro'); return false; }
         if (modo === 'tudo') {
             try { await scanVoltarMapa(foto, quem); } catch (e) { log(quem + ': voltar ao mapa de antes falhou — ' + e.message, 'erro'); }
         }
-        try { await scanRestaurarPerfis(foto, quem); } catch (e) { log(quem + ': restaurar os kits falhou — ' + e.message, 'erro'); }
+        try { return await scanRestaurarPerfis(foto, quem); } catch (e) { log(quem + ': restaurar os kits falhou — ' + e.message, 'erro'); return false; }
+    }
+    /* os kits de antes de um Scan (ou Bestiário) que não chegou a devolver — só pelo botão da aba Scan; o mapa fica onde está */
+    async function scanDevolverKits() {
+        const foto = ler('scan_foto', null); if (!foto) return;
+        const ocup = travaJogo() || (_aplicando ? 'APLICAR' : null) || (BEST.ativo ? 'bestiário' : null) || (ESTADO_WS.boss ? 'boss' : null);
+        if (ocup) { log('devolver os kits: ' + ocup + ' em andamento — espera terminar', 'erro'); return; }
+        if (!socketAberto() || !(ESTADO_WS.perfisDoServidor || temPresetsConta())) { log('devolver os kits: o jogo ainda não mandou os presets — dê F5 com o helper instalado', 'erro'); return; }
+        _travaJogo = 'devolução dos kits'; renderizar();
+        try { if (await scanRestaurarPerfis(foto, foto.de || 'Scan')) guardar('scan_foto', null); }
+        catch (e) { falhou('Scan (devolver os kits)', e); }
+        finally { _travaJogo = null; renderizar(); }
     }
     async function scanVoltarMapa(foto, quem) {
         quem = quem || 'Scan';
@@ -6839,14 +6906,15 @@
      * janela de atalhos faz. */
     async function scanRestaurarPerfis(foto, quem) {
         quem = quem || 'Scan';
-        if (!foto.profiles) return;
-        if (foto.profiles._presets && temPresetsConta()) { await presetsRestaurar(foto.profiles._presets, quem); return; } // 2.69.0
+        if (!foto.profiles) return true;
+        if (foto.profiles._presets && temPresetsConta()) return presetsRestaurar(foto.profiles._presets, quem); // 2.69.0
         if (temPresetsConta()) { // 2.69.0 — foto antiga (só perfis): a barra ativa de cada um vira o kit do preset ativo
             const kits = {};
             for (const v of VOCS) { const p = foto.profiles[v]; const a = p && Array.isArray(p.list) && p.list[p.active >= 0 && p.active < p.list.length ? p.active : 0]; if (a && a.config) kits[v] = normalizarConfig(a.config); }
-            if (!Object.keys(kits).length) { log(quem + ': a foto não tem barra para devolver', 'erro'); return; }
-            await presetsRestaurar({ active: 0, list: [{ kits }] }, quem);
-            return;
+            if (!Object.keys(kits).length) { log(quem + ': a foto não tem barra para devolver', 'erro'); return false; }
+            const fp = clonar(ESTADO_WS.presets); fp.active = fp.active >= 0 && fp.active < fp.list.length ? fp.active : 0;
+            fp.list[fp.active] = Object.assign({}, fp.list[fp.active], { kits: Object.assign({}, (fp.list[fp.active] || {}).kits, kits) });
+            return presetsRestaurar(fp, quem);
         }
         const cacando = emHunt();
         let n = 0;
@@ -6862,6 +6930,7 @@
             await dorme(150);
         }
         log(n ? `${quem}: kits de ${n} personagem(ns) devolvidos como estavam antes do ${quem}` : quem + ': kits já estavam como antes do ' + quem, 'ok');
+        return true;
     }
     const scanHuntAtual = () => (SCAN.idx >= 0 && SCAN.idx < SCAN.fila.length) ? (CAT.hunts || []).find(h => h.id === SCAN.fila[SCAN.idx].id) : null;
     const scanModeloAtual = () => (SCAN.idx >= 0 && SCAN.idx < SCAN.fila.length) ? SCAN.fila[SCAN.idx].modelo : (scanCfg().modelo || 'equilibrado');
@@ -6935,8 +7004,10 @@
         const c = scanCfgRodada();
         const nTiers = h.lureTiers && h.lureTiers.length ? h.lureTiers.length : 1;
         const pedido = opc && opc.lure != null ? Math.max(1, Math.min(nTiers, Math.round(Number(opc.lure)) || 1)) : null;
-        const lure = pedido != null ? pedido : (c.lureMax && h.lureTiers && h.lureTiers.length) ? h.lureTiers.length : 1;
         const jaNele = ESTADO_WS.huntId === h.id && frameFresco() && !ESTADO_WS.boss;
+        /* lure "como está": a do momento ou a salva da caçada (o jogo guarda uma por mapa) — antes entrava sempre na 1 */
+        const salva = Number(jaNele ? ESTADO_WS.frame.lureTier : (ESTADO_WS.lureTierByHunt || {})[h.id]) || 1;
+        const lure = pedido != null ? pedido : c.lureMax ? nTiers : Math.max(1, Math.min(nTiers, salva));
         if (!jaNele) {
             /* v2.2.2 — de DENTRO de uma caçada o servidor recusa start_hunt
              * ("already_hunting"). O cliente faz: stop → espera ended →
@@ -6991,7 +7062,7 @@
                 SCAN.idx++;
                 if (SCAN.idx >= SCAN.fila.length) { await scanTerminar(); return; }
                 const h = scanHuntAtual();
-                SCAN.huntId = h.id; SCAN.fase = 'entrando'; SCAN.base = null; SCAN.vivo = null; SCAN.capMin = 100; SCAN.erro = null;
+                SCAN.huntId = h.id; SCAN.fase = 'entrando'; SCAN.base = null; SCAN.vivo = null; SCAN.capMin = 100; SCAN.erro = null; SCAN.lureReal = null;
                 log(`Scan ${SCAN.idx + 1}/${SCAN.fila.length}: entrando em ${h.title}…`, 'info');
                 renderizar();
                 const r = await scanEntrar(h);
@@ -7011,7 +7082,7 @@
                 if (!SCAN.ativo || SCAN.encerrou) return;
                 const a = anAgora();
                 if (!a) { scanGravar(h, null, 'sem analisador no frame'); SCAN.fase = 'proximo'; return; }
-                SCAN.base = Object.assign({}, a); SCAN.baseParty = clonar((ESTADO_WS.frame && ESTADO_WS.frame.party) || []); SCAN.t0 = Date.now(); SCAN.fase = 'medindo'; RAZAO = razaoNovo();
+                SCAN.base = Object.assign({}, a); SCAN.lureReal = r.lure; SCAN.baseParty = clonar((ESTADO_WS.frame && ESTADO_WS.frame.party) || []); SCAN.t0 = Date.now(); SCAN.fase = 'medindo'; RAZAO = razaoNovo();
                 SCAN.endedN = WS.tipos.ended || 0;
                 log(`Scan: medindo ${h.title} por ${scanCfgRodada().minutos} min (lure ${lureTexto(h, r.lure)}, ${nomeModelo(scanModeloAtual())})`, 'ok');
                 renderizar();
@@ -7044,7 +7115,7 @@
     }
     function scanGravar(h, m, erro) {
         const r = scanResultados();
-        const tier = (scanCfgRodada().lureMax && h.lureTiers) ? h.lureTiers.length : 1;
+        const tier = SCAN.lureReal || (scanCfgRodada().lureMax && h.lureTiers) ? h.lureTiers.length : 1;
         const modelo = scanModeloAtual();
         const chave = scanCfgRodada().comparar ? h.id + '|' + modelo : h.id;
         const novo = Object.assign({ id: h.id, title: h.title, levelMin: h.levelMin, t: Date.now(), lure: tier, lureTxt: lureTexto(h, tier), modelo, rodada: SCAN.rodada || null,
@@ -7075,12 +7146,12 @@
             try {
                 const r = await scanEntrar(h);
                 if (r.erro) log('Scan: não entrei em ' + h.title + ' — ' + r.erro, 'erro');
-                else { await dorme(1500); await aplicarEmTodos(alvo.modelo || c.modelo || 'equilibrado', h, SCAN.over && SCAN.over.opcInt); }
+                else { guardar('scan_foto', null); await dorme(1500); await aplicarEmTodos(alvo.modelo || c.modelo || 'equilibrado', h, SCAN.over && SCAN.over.opcInt); }
             } catch (e) { log('Scan: ir para ' + h.title + ' falhou — ' + e.message, 'erro'); }
         } else if (foto) {
             if (fim === 'xp' || fim === 'ouro') log('Scan: nenhum resultado válido para escolher o melhor ' + (fim === 'xp' ? 'XP' : 'ouro') + ' — voltando como estava', 'info');
             SCAN.fase = 'restaurando'; renderizar();
-            try { await _scanRestaurar(foto, fim === 'ficar' ? 'perfis' : 'tudo'); } catch (e) { log('Scan: restaurar falhou — ' + e.message, 'erro'); }
+            try { if (await _scanRestaurar(foto, fim === 'ficar' ? 'perfis' : 'tudo')) guardar('scan_foto', null); } catch (e) { log('Scan: restaurar falhou — ' + e.message, 'erro'); }
             SCAN.fase = 'parado';
         }
         renderizar();
@@ -13743,6 +13814,24 @@
         list[i] = novo;
         return { active: i, list };
     }
+    /* o conteúdo de um preset (barras + formação), para saber se mudou desde que o helper gravou */
+    const presetMarca = (p) => JSON.stringify([(p && p.kits) || null, (p && p.formation) || null]);
+    /* a lista para devolver a foto: o preset que estava ativo e os outros que o helper mexeu (`tocados` = {índice: presetMarca}) e
+     * ninguém editou depois; nome, vínculo e os demais ficam como estão. null = o preset da foto não existe mais */
+    function presetsDevolver(atual, foto, tocados) {
+        if (!atual || !Array.isArray(atual.list) || !foto || !Array.isArray(foto.list)) return null;
+        const i = foto.active >= 0 && foto.active < foto.list.length ? foto.active : 0;
+        if (!foto.list[i] || !foto.list[i].kits || !atual.list[i]) return null;
+        const list = JSON.parse(JSON.stringify(atual.list)), mudou = [], alvos = [i];
+        for (const k of Object.keys(tocados || {})) { const j = Number(k); if (j !== i && atual.list[j] && foto.list[j] && foto.list[j].kits && presetMarca(atual.list[j]) === tocados[k]) alvos.push(j); }
+        for (const j of alvos) {
+            if (presetMarca(atual.list[j]) === presetMarca(foto.list[j])) continue;
+            const novo = Object.assign({}, list[j], { kits: JSON.parse(JSON.stringify(foto.list[j].kits)) });
+            if (foto.list[j].formation) novo.formation = JSON.parse(JSON.stringify(foto.list[j].formation)); else delete novo.formation;
+            list[j] = novo; mudou.push(j);
+        }
+        return { active: i, list, mudou, trocouAtivo: (atual.active >= 0 ? atual.active : 0) !== i };
+    }
     /* @@PRESETS-PURO-FIM */
 
     /* =========================================================================
@@ -17103,6 +17192,8 @@
         let corpo = `<div class="tb-sc"><div class="tb-linha">
             <button type="button" class="tb-chave" id="tb-scan-on" role="switch" aria-checked="${SCAN.ativo ? 'true' : 'false'}" aria-label="Scan" ${!SCAN.ativo && scanOcupado() ? 'disabled' : ''}><span class="tb-sw ${SCAN.ativo ? 'on' : ''}"><i></i></span></button><b>Scan</b>
             <button type="button" class="tb-bt ${SCAN.ativo ? '' : 'pri'}" id="tb-scan-go" style="margin-left:auto" ${!SCAN.ativo && (scanOcupado() || !nMed) ? 'disabled' : ''}>${btTxt}</button></div>`;
+        const pend = scanOcupado() ? null : ler('scan_foto', null);
+        if (pend) corpo += `<div class="tb-sc-caixa"><b>Kits de antes do ${escHtml(pend.de || 'Scan')} não voltaram</b> <span class="tb-mut">foto de ${escHtml(hora(pend.t))}</span><div class="tb-linha"><button type="button" class="tb-bt pri" id="tb-scan-devolver" ${travaJogo() ? 'disabled' : ''}>DEVOLVER</button><button type="button" class="tb-bt mini" id="tb-scan-ficar">ficar como está</button></div></div>`;
         if (SCAN.ativo || SCAN.fase === 'restaurando') {
             const h = SCAN.ativo ? scanHuntAtual() : null, m = SCAN.vivo;
             const segJ = m ? m.seg : SCAN.fase === 'medindo' ? (Date.now() - SCAN.t0) / 1000 : 0;
@@ -17170,6 +17261,8 @@
         const alternar = () => { if (SCAN.ativo) scanParar('pelo botão'); else scanIniciar(); };
         const scOn = $('#tb-scan-on'); if (scOn) scOn.onclick = alternar;
         const go = $('#tb-scan-go'); if (go) go.onclick = alternar;
+        const dv = $('#tb-scan-devolver'); if (dv) ligarDoisToques(dv, 'scan-devolver', 'confirmar: devolver', scanDevolverKits);
+        const fc = $('#tb-scan-ficar'); if (fc) ligarDoisToques(fc, 'scan-ficar', 'apagar a foto?', () => { guardar('scan_foto', null); renderizar(); });
         $$('[data-scan-mapa]').forEach(cb => { cb.onchange = () => {
             const id = parseInt(cb.dataset.scanMapa), c = scanCfg();
             const m = c.mapas.filter(x => x !== id); if (cb.checked) m.push(id);
@@ -17254,7 +17347,7 @@
         if (!foto || !foto.profiles) { log('Discord: não há foto do perfil anterior', 'erro'); return; }
         if (!socketAberto()) { log('Discord: preciso do socket do jogo para devolver o perfil', 'erro'); return; }
         _aplicando = true; renderizar();
-        try { await scanRestaurarPerfis({ profiles: foto.profiles }, 'Discord'); guardar('dc_foto', null); }
+        try { if (await scanRestaurarPerfis({ profiles: foto.profiles }, 'Discord')) guardar('dc_foto', null); } // recusado: a foto fica para tentar de novo
         catch (e) { falhou('Discord (voltar)', e); }
         finally { _aplicando = false; repintarFimDeAcao(); }
     }
@@ -17670,7 +17763,8 @@
             .sort((a, b) => (b.fragmentos || 0) - (a.fragmentos || 0)); // v2.34.1 — quem rende mais primeiro (lotes de 10: o que importa sai antes)
         if (!alvos.length || EQUIP.equipando || EQUIP.lendo) return;
         if (emHunt()) { EQUIP.aviso = 'desmanche só na cidade'; renderizar(); return; }
-        EQUIP.equipando = true; EQUIP.desm = true; EQUIP.erro = null; EQUIP.aviso = null; renderizar();
+        const ocup = travaJogo(); if (ocup) { EQUIP.aviso = ocup + ' em andamento — espera terminar'; renderizar(); return; }
+        _travaJogo = 'Equip'; EQUIP.equipando = true; EQUIP.desm = true; EQUIP.erro = null; EQUIP.aviso = null; renderizar();
         let feitas = 0, parou = null;
         try {
             for (let i = 0; i < alvos.length && !parou; i += DESM_LOTE) {
@@ -17684,7 +17778,7 @@
             if (parou) EQUIP.aviso = 'desmanche parou: ' + (MOTIVO[parou] || parou);
             log(`desmanche: ${feitas} de ${alvos.length} peça(s) viraram fragmento${parou ? ' — parou: ' + (MOTIVO[parou] || parou) : ''}`, parou ? 'erro' : 'ok');
         } catch (e) { falhou('desmanche', e); }
-        EQUIP.equipando = false; EQUIP.desm = false; EQUIP.desmConf = null;
+        EQUIP.equipando = false; EQUIP.desm = false; EQUIP.desmConf = null; _travaJogo = null;
         const aviso = EQUIP.aviso;
         try { await equipAtualizar(); } catch (e) { renderizar(); }
         if (aviso) { EQUIP.aviso = aviso; renderizar(); }
@@ -17692,7 +17786,7 @@
     /* v2.15.0 — botões ANUNCIAR das caixinhas do Equip: libera as peças para a aba Mercado (MK.liberadas), marca cada uma
      * ('i:'+iid) e abre a aba. A confirmação continua lá: 2 toques, taxa escrita. Nada é anunciado aqui. */
     function liberarParaMercado(pecas) {
-        const lista = (pecas || []).filter(p => p && p.iid && p.origem !== 'corpo' && !estaProtegida(p)); // v2.35.4: cadeado fica
+        const lista = (pecas || []).filter(p => p && p.iid && p.origem !== 'corpo' && !estaProtegida(p) && !pecaPresa(p)); // v2.35.4: cadeado fica
         if (!lista.length) { EQUIP.aviso = 'nada para anunciar nesta lista'; renderizar(); return; }
         for (const p of lista) { MK.liberadas.add(p.iid); MK.marcados.add('i:' + p.iid); }
         MK.conf = null;
@@ -17707,10 +17801,11 @@
      * conhece o nome: ela iria junto), abre VENDER, desmarca tudo que não é da lista e confirma. Sucesso medido pelo
      * ouro (venderNoNpc). A mochila conferida é a que o depot_result devolve; sem ela, a última vista (mkBagAtual). */
     async function venderSobrasNpc(pecas) {
-        const lista = (pecas || []).filter(p => p && p.origem !== 'corpo' && !estaProtegida(p)); // v2.35.4: cadeado fica
+        const lista = (pecas || []).filter(p => p && p.origem !== 'corpo' && !estaProtegida(p) && !pecaPresa(p)); // v2.35.4: cadeado fica
         if (!lista.length || EQUIP.equipando || EQUIP.lendo) return;
         if (emHunt()) { EQUIP.aviso = 'vender só na cidade'; renderizar(); return; }
         if (!socketAberto()) { EQUIP.aviso = 'o socket do jogo não foi capturado — F5 com o helper instalado'; renderizar(); return; }
+        const ocup = travaJogo(); if (ocup) { EQUIP.aviso = ocup + ' em andamento — espera terminar'; renderizar(); return; }
         EQUIP.equipando = true; EQUIP.vendendo = true; EQUIP.erro = null; EQUIP.aviso = null; _travaJogo = 'Equip'; renderizar();
         try {
             let inst = null;
@@ -17745,14 +17840,15 @@
         if (!p) { EQUIP.aviso = 'peça não está mais na lista de bases — ATUALIZAR'; renderizar(); return; }
         if (emHunt()) { EQUIP.aviso = 'puxar do depósito só na cidade'; renderizar(); return; }
         if (!socketAberto()) { EQUIP.aviso = 'o socket do jogo não foi capturado — F5 com o helper instalado'; renderizar(); return; }
-        EQUIP.equipando = true; EQUIP.erro = null; EQUIP.aviso = null; renderizar();
+        const ocup = travaJogo(); if (ocup) { EQUIP.aviso = ocup + ' em andamento — espera terminar'; renderizar(); return; }
+        EQUIP.equipando = true; _travaJogo = 'Equip'; EQUIP.erro = null; EQUIP.aviso = null; renderizar();
         let aviso = null;
         try {
             const r = await retirarDoDepot(p);
             if (r.erro) { aviso = r.erro; log('equip: ' + r.erro, 'erro'); }
             else log(`equip: ${p.nome} (${RAR_PT[(p.forja && p.forja.raridade) || 0]}) está na mochila — vá à Forja (NAVEGAÇÃO › Forja) e siga o plano da peça`, 'ok');
         } catch (e) { aviso = e.message; falhou('equip (puxar base)', e); }
-        EQUIP.equipando = false;
+        EQUIP.equipando = false; _travaJogo = null;
         try { await equipAtualizar(); } catch (e) { renderizar(); }
         if (aviso) { EQUIP.aviso = aviso; renderizar(); }
     }
@@ -17882,11 +17978,11 @@
         if (!(resOpt || EQUIP.res)) { log('equip: clique ATUALIZAR antes', 'erro'); return; }
         if (emHunt()) { log('equip: só na cidade — na caçada o depósito é só leitura', 'erro'); return; }
         if (!socketAberto()) { log('equip: socket do jogo não está à mão — dá um F5 com o helper instalado', 'erro'); return; }
-        if (_cicloEmCurso || SCAN.ativo) { log('equip: ciclo de venda ou Scan em andamento — espera terminar', 'erro'); return; }
+        const ocup = travaJogo(); if (ocup) { log('equip: ' + ocup + ' em andamento — espera terminar', 'erro'); return; }
         const { fila, tirar } = slotsTrocas(vocs, resOpt);
         for (const t of tirar) log(`equip: ${VOC_ROTULO[t.v]} ${t.s}: tirar ${t.peca.nome} à mão (arma de 2 mãos) — o jogo não tem mensagem de tirar`, 'info');
         if (!fila.length) { log('equip: nada para trocar', 'info'); return; }
-        EQUIP.equipando = true; renderizar();
+        EQUIP.equipando = true; _travaJogo = 'Equip'; renderizar(); // o ciclo e o Bestiário esperam: guardariam ou venderiam a peça no meio da troca
         log(`equip: ${fila.length} troca(s) — ${vocs.map(v => VOC_ROTULO[v]).join(', ')}`, 'info');
         let feitas = 0, pend = fila.slice();
         try {
@@ -17916,7 +18012,7 @@
             log(`equip: ${feitas} de ${fila.length} troca(s) feita(s)`, feitas ? 'ok' : 'erro');
             if (feitas) pedirReleituraDeDanos('equipar'); // v2.11 — arma nova muda o dano de todas as magias
         } catch (e) { log('equip: estourou — ' + e.message, 'erro'); }
-        EQUIP.equipando = false;
+        EQUIP.equipando = false; _travaJogo = null;
         await equipAtualizar();
     }
     function candidatoPorIid(iid) { const R = EQUIP.res; if (!R) return null; for (const v of Object.keys(R.porVoc)) for (const s of Object.keys(R.porVoc[v])) { const c = R.porVoc[v][s].candidatos.find(c => c.peca.iid === iid); if (c) return c.peca; } return null; }
@@ -18042,7 +18138,7 @@
         marcarProtegidas(R); // v2.35.4 — cadeado do jogo: fora de NPC, Mercado e desmanche
         { const Dv = destinosSobras(R), nb = (R.bases || []).length, nn = (R.nobres || []).length, nr = R.reservas.size;
           const fragSob = Dv.mercado.reduce((s, p) => s + fragmentosDesmanche(p).n, 0);
-          h += `<div class="tb-mut tb-eq-nota" style="margin:2px 0 4px">Estoque: <b>${nr}</b> reserva${nr === 1 ? '' : 's'} · <b>${nb}</b> base${nb === 1 ? '' : 's'} de forja · <b>${nn}</b> com encaixe que o Mercado paga · sobras: <b>${Dv.npc.length}</b> para o NPC (${milBR(Dv.npcOuro)}) e <b>${Dv.mercado.length}</b> Incomum+ para Mercado ou desmanche (${numBR(fragSob)} fragmentos se desmanchar todas)${Dv.corpo.length ? ` · ${Dv.corpo.length} no corpo que ninguém usa` : ''}${Dv.protegidas.length ? ` · <b>${Dv.protegidas.length}</b> com cadeado (Proteger): não vendo, não anuncio, não desmancho` : ''}.</div>`; }
+          h += `<div class="tb-mut tb-eq-nota" style="margin:2px 0 4px">Estoque: <b>${nr}</b> reserva${nr === 1 ? '' : 's'} · <b>${nb}</b> base${nb === 1 ? '' : 's'} de forja · <b>${nn}</b> com encaixe que o Mercado paga · sobras: <b>${Dv.npc.length}</b> para o NPC (${milBR(Dv.npcOuro)}) e <b>${Dv.mercado.length}</b> Incomum+ para Mercado ou desmanche (${numBR(fragSob)} fragmentos se desmanchar todas)${Dv.corpo.length ? ` · ${Dv.corpo.length} no corpo que ninguém usa` : ''}${Dv.protegidas.length ? ` · <b>${Dv.protegidas.length}</b> com cadeado, imbuída ou em preset da Invasão: não vendo, não anuncio, não desmancho` : ''}.</div>`; }
         /* v2.11.6 — wiki /forja: peça Incomum ou melhor (ou refinada) NÃO vende na
          * cidade, no Auto Selling nem no Mercado — só se usa ou se desmancha, e o
          * desmanche é a ÚNICA fonte de fragmentos (gemas). Comum sem refino vende. */
@@ -19784,6 +19880,8 @@
         avisar('progresso', `bestiário: modo "completar" LIGADO — ${fila.map(f => ((pgHuntCat(f.id) || {}).title || f.id) + ' até ' + pgInt(f.kills)).join(' → ')} · no fim: ${dest ? 'upar em ' + dest.title : 'voltar para onde estava'}`, 'ok');
         renderizar();
     }
+    /* a devolução falhou: a foto vai para o botão DEVOLVER da aba Scan em vez de se perder */
+    const bestFotoFica = (foto) => { if (!ler('scan_foto', null)) guardar('scan_foto', Object.assign({}, foto, { de: 'Bestiário' })); log('bestiário: os kits de antes ficaram guardados — aba Scan, DEVOLVER', 'erro'); };
     /* restaurar: 'fim' (vai upar no destino), 'tudo' (volta para onde estava), 'perfis' (só os kits), 'nada' */
     async function bestEncerrar(motivo, tipo, restaurar) {
         const foto = BEST.foto;
@@ -19800,9 +19898,9 @@
                 const lure = dest.id === foto.huntId && foto.lureTier != null ? foto.lureTier : (dest.lureTiers && dest.lureTiers.length ? dest.lureTiers.length : 1);
                 const r = await scanEntrar(dest, { lure });
                 log(r.erro ? 'bestiário: não entrei em ' + dest.title + ' — ' + r.erro : 'bestiário: party em ' + dest.title + ' para upar', r.erro ? 'erro' : 'ok');
-                await _scanRestaurar(foto, 'perfis', 'Bestiário');
+                if (!(await _scanRestaurar(foto, 'perfis', 'Bestiário'))) bestFotoFica(foto);
                 if (!r.erro) guardarAutoHunt({ huntId: dest.id }); // o Auto Hunt passa a vender e voltar para lá
-            } else await _scanRestaurar(foto, restaurar === 'perfis' ? 'perfis' : 'tudo', 'Bestiário');
+            } else if (!(await _scanRestaurar(foto, restaurar === 'perfis' ? 'perfis' : 'tudo', 'Bestiário'))) bestFotoFica(foto);
         } catch (e) { falhou('bestiário (encerrar)', e); }
         finally { BEST.restaurando = false; BEST.ocupado = false; if (_travaJogo === 'Bestiário') _travaJogo = null; renderizar(); }
     }
@@ -21848,7 +21946,7 @@
         const eq = e.equip ? new Set([...(e.equip.usadas || []), ...(e.equip.reservas || [])]) : null;
         /* v2.15.0 — liberadas: iids que o dono mandou do Equip (botões ANUNCIAR das caixinhas). Tiram a barreira
          * "melhor ou reserva" e a lista branca das sobras SÓ para esses iids; o que está no corpo nunca entra. */
-        const usadas = new Set((e.equip && e.equip.usadas) || []), lib = new Set(e.liberadas || []), basesEq = new Set((e.equip && e.equip.bases) || []);
+        const usadas = new Set((e.equip && e.equip.usadas) || []), lib = new Set(e.liberadas || []), pinadas = new Set(e.pinadas || []), basesEq = new Set((e.equip && e.equip.bases) || []);
         /* v2.11.20 — LISTA BRANCA (auditoria 30/09): a cópia de equipamento só pode ser marcada se a última
          * leitura do Equip a pôs nas SOBRAS. Antes o Mercado só barrava o que o Equip conhecia (melhor,
          * reserva): peça que entrou depois da leitura, peça do depósito com o depósito não lido, peça de
@@ -21863,6 +21961,7 @@
         const motivoPeca = (x) => (x.iid && protI.has(x.iid) ? 'protegido (cadeado)'
             : x.forja && x.forja.selado === true ? 'selado — purifique antes'
             : mkImbuido(x.imbuements) ? 'imbuído'
+            : x.iid && pinadas.has(x.iid) ? 'preso num preset da Invasão'
             : mkUsado(x.wear) ? 'usado (cargas ou tempo gastos)'
             : usadas.has(x.iid) ? 'no corpo de alguém (tire antes)'
             : eq && x.iid && basesEq.has(x.iid) && !lib.has(x.iid) ? 'base de forja (Equip guarda para forjar — ANUNCIAR na aba Equip libera)' // v2.64.2
@@ -22081,7 +22180,7 @@
         return !!((p.iid && pr.iids.includes(p.iid)) || (p.nome && pr.nomes.some(n => mkMin(n) === mkMin(p.nome))));
     }
     function marcarProtegidas(res) {
-        for (const p of ((res && res.dispensaveis) || [])) if (p) p.protegida = estaProtegida(p);
+        for (const p of ((res && res.dispensaveis) || [])) if (p) p.protegida = estaProtegida(p) || !!pecaPresa(p); // imbuída ou no preset da Invasão: também fora
         return res;
     }
 
@@ -22156,7 +22255,15 @@
     /* UM pedido de cada vez, no ritmo; devolve {ok, data} ou {erro: code}.
      * rate_limited: pausa 20 s e repete UMA vez com o MESMO requestId (se o
      * primeiro tivesse passado, o servidor reconhece a repetição). */
-    async function mkPedir(tipo, data) {
+    /* fila: dois chamadores ao mesmo tempo (ciclo de venda × Equip, Mercado × treinador) dividiam o MK.pend; o 2º apagava o 1º, que
+     * virava "sem resposta" com a ação já feita no servidor */
+    let _mkFila = Promise.resolve();
+    function mkPedir(tipo, data) {
+        const vez = _mkFila.then(() => _mkPedir(tipo, data));
+        _mkFila = vez.catch(() => { });
+        return vez;
+    }
+    async function _mkPedir(tipo, data) {
         for (let tentativa = 0; tentativa < 2; tentativa++) {
             await mkEsperarVez(MK_TIPOS_ACAO.includes(tipo));
             if (!socketAberto()) return { erro: 'sem_socket' };
@@ -22205,7 +22312,7 @@
         const b = mkBagAtual(), R = EQUIP.res;
         return { bag: b ? b.bag : null, bagInst: b ? b.inst : null, depot: ESTADO_WS.depot ? ESTADO_WS.depot.entries : null,
                  tradeable: MK.tradeable, npc: MK.npc, taxa: MK.taxa, catalogo: MK.catalogo, minhas: MK.minhas, livros: MK.livros, copias: MK.copias, stats: MK.stats,
-                 prot: mkProtegidos(), protLido: MK.protLido, nunca: autoHunt().nuncaVender || [], equip: R ? mkEquipDaLista(R, !!ler('mk_guardar_reservas', false)) : null,
+                 prot: mkProtegidos(), pinadas: pinadasInvasao(), protLido: MK.protLido, nunca: autoHunt().nuncaVender || [], equip: R ? mkEquipDaLista(R, !!ler('mk_guardar_reservas', false)) : null,
                  naCidade: !emHunt(), digitados: MK.digitados, marcados: [...MK.marcados], liberadas: [...MK.liberadas],
                  base: MK.base || null, escada: (ler('mk_giro', null) || {}).escada || null }; // v2.64.0: ficha dos itens da categoria e escada do histórico
     }
@@ -26254,7 +26361,8 @@
         SB.confCons = 0;
         if (emHunt()) { SB.erro = 'consumíveis só na cidade (o depósito é só leitura na caçada)'; renderizar(); return; }
         if (!socketAberto()) { SB.erro = 'socket do jogo não está à mão — dê F5 com o helper instalado'; renderizar(); return; }
-        SB.ocupado = true; SB.erro = null; renderizar();
+        const ocup = travaJogo(); if (ocup) { SB.erro = ocup + ' em andamento — espera terminar'; renderizar(); return; }
+        SB.ocupado = true; _travaJogo = 'Equip'; SB.erro = null; renderizar();
         let feitos = 0;
         try {
             for (const c of SB.cons) {
@@ -26268,7 +26376,7 @@
             }
             SB.aviso = `${feitos} de ${SB.cons.length} consumível(is) vestido(s) — eles gastam só caçando; depois da luta o Equip sugere voltar à peça fixa`;
         } catch (e) { SB.erro = e.message; }
-        SB.ocupado = false; SB.cons = null;
+        SB.ocupado = false; _travaJogo = null; SB.cons = null;
         try { await equipAtualizar(); } catch { }
         renderizar();
     }
@@ -26813,7 +26921,13 @@
                 if (!a.on || a.huntId == null || emHunt() || !tid('actionbar-hunt')) return;
                 /* v2.11 — só retoma o ciclo AUTOMÁTICO interrompido há < 10 min (marca ciclo_pendente); sem ela o dono quis ficar na cidade */
                 if (!deveRetomarCiclo(a, ler('ciclo_pendente', null), Date.now())) { log('Auto Hunt ligado e party na cidade, sem ciclo automático interrompido — fica na cidade', 'info'); return; }
-                if (cicloTravadoPorOutraAba()) { log('party na cidade, mas outra aba está no ciclo — aguardando', 'info'); return; }
+                /* a trava pode ser DESTA aba antes do F5 (o ABA_ID é novo a cada carga): espera ela vencer; outra aba viva a renova */
+                if (cicloTravadoPorOutraAba()) {
+                    log('party na cidade com um ciclo travado (outra aba, ou esta antes do F5) — espero a trava vencer (até 2 min) e retomo', 'info');
+                    if (!(await esperarQue(() => !cicloTravadoPorOutraAba(), CICLO_LOCK_MS + 10000, 2000))) { log('outra aba está no ciclo — esta fica quieta', 'info'); return; }
+                    const a2 = autoHunt();
+                    if (!a2.on || a2.huntId == null || _cicloEmCurso || emHunt() || !tid('actionbar-hunt') || !ler('ciclo_pendente', null)) return; // já resolvido por outra aba ou por você
+                }
                 log('Auto Hunt ligado e party na cidade: retomando o ciclo (purificar → vender → depot → voltar)', 'info');
                 await cicloDeVenda('auto');
             } catch (e) { falhou('retomada do Auto Hunt (F5)', e); }
@@ -26833,6 +26947,7 @@
         /* a confirmacao da hunt pela tela de cacadas vive em amostrar(): ela
          * dispara quando a party ENTRA numa cacada, o que cobre o boot no
          * lobby e a troca de hunt de uma vez. */
+        { const f = ler('scan_foto', null); if (f) log(`os kits de antes do ${f.de || 'Scan'} não voltaram (página recarregada ou devolução recusada) — aba Scan, DEVOLVER`, 'erro'); }
         renderizar();
         // repinta o Status sozinho (e o Progresso enquanto lê o topo ou faz uma ação); as outras só quando o usuário mexe
         setInterval(() => { try { pintarTrilho(); } catch (e) { } if ((ABA === 'estado' || (ABA === 'treinador' && (TR.topo.lendo || TR.agindo || trCacheVelho(TR.ultimo, Date.now(), Infinity))) || ABA === 'autohunt' || (ABA === 'scan' && SCAN.ativo) || (ABA === 'magia' && ler('modelo', 'equilibrado') === 'mana') || (ABA === 'radar' && ler('radar_sub', 'mapas') === 'loot')) && ui().aberta && $('#tb-gaveta') && !$('#tb-ah-pct:focus') && !$('#tb-ah-oz:focus') && !$('#tb-scan-min:focus') && !$('#tb-scan-filtro:focus')) renderizar(); }, 4000);
