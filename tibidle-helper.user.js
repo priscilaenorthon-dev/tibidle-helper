@@ -7389,7 +7389,7 @@
     function lembrarDepot(dep) {
         if (dep && Array.isArray(dep.entries)) {
             const t = Date.now();
-            guardar('equip_depot', { t, used: dep.used, total: dep.total, entries: dep.entries.filter(e => e && e.forja && e.slot) });
+            guardar('equip_depot', { t, used: dep.used, total: dep.total, entries: dep.entries.filter(e => e && e.slot && (e.forja || (e.iid && e.wear))) });
             return dep;
         }
         const g = ler('equip_depot', null);
@@ -20456,15 +20456,18 @@
         if (!forcar && INV.pecas && Date.now() - INV.pecasT < 30 * 60000) return INV.pecas;
         const roster = rosterEquip(); if (!roster) return INV.pecas || null;
         const d = await lerDepot(); if (d.erro || !d.depot) return INV.pecas || null;
+        /* 2.90.0 — anel/colar de tempo já usado (plasma: iid + wear) guardado no depósito vem sem forja, e o candidatosEquip o pulava (24/12).
+         * Novo ele é empilhável, sem iid: o preset não prende. Só aqui, na Invasão: a caçada nunca veste peça de tempo */
+        const dep = Object.assign({}, d.depot, { entries: (d.depot.entries || []).map(e => (e && !e.forja && e.iid && e.wear && e.slot ? Object.assign({}, e, { forja: {} }) : e)) });
         const mochila = mochilaEquip(), nomes = [];
         /* logo depois de imbuir, a mochila do jogo ainda mostra a peça sem o imbuement (só muda na próxima ação): vale o que o altar confirmou */
         for (const e of mochila) { const f = e && INV.imbuFeitos && INV.imbuFeitos[e.iid]; if (f && (e.imbuements || []).filter(Boolean).length < f.filter(Boolean).length) e.imbuements = f; }
         for (const r of roster) for (const it of Object.values(r.equipment || {})) if (it && it.name) nomes.push(it.name);
-        for (const e of (d.depot.entries || [])) if (e.forja && e.slot) nomes.push(e.itemName);
+        for (const e of (dep.entries || [])) if (e.forja && e.slot) nomes.push(e.itemName);
         for (const e of mochila) if (e && e.name) nomes.push(e.name);
         /* a peça pinada no preset que não está em lugar nenhum: depois de um F5 na caçada o jogo manda a mochila vazia (ao vivo, 23/12:
          * a royal crossbow sumia da conta). O preset do servidor traz nome e iid dela — a Forja fica como desconhecida (sem linhas) */
-        const tem = new Set(mochila.map(e => e && e.iid).concat((d.depot.entries || []).map(e => e.iid), roster.flatMap(r => Object.values(r.equipment || {}).map(it => it && it.iid))));
+        const tem = new Set(mochila.map(e => e && e.iid).concat((dep.entries || []).map(e => e.iid), roster.flatMap(r => Object.values(r.equipment || {}).map(it => it && it.iid))));
         const pin = ((INV.hoje && INV.hoje.preset && INV.hoje.preset.membros) || []).flatMap(m => Object.values((m && m.equipamento) || {})).filter(it => it && it.pinado && it.iid && it.name && !tem.has(it.iid));
         /* a arma imbuída só da Invasão pode não estar no preset DE HOJE (outro boss): o helper lembra dela até ver a mochila sem ela */
         const guard = ler('inv_guardadas', {}) || {}, nossos = new Set(Object.values(ler('inv_pinos', {}) || {}).flat());
@@ -20477,7 +20480,7 @@
         }
         guardar('inv_guardadas', guard);
         for (const it of pin) nomes.push(it.name);
-        INV.pecas = candidatosEquip(roster, d.depot, await basePorNome(nomes), mochila.concat(pin.map(it => ({ iid: it.iid, name: it.name, forja: it.forja || {}, imbuements: it.imbuements || null })))); INV.pecasT = Date.now();
+        INV.pecas = candidatosEquip(roster, dep, await basePorNome(nomes), mochila.concat(pin.map(it => ({ iid: it.iid, name: it.name, forja: it.forja || {}, imbuements: it.imbuements || null })))); INV.pecasT = Date.now();
         /* peça que só o preset mostra: sem saber os imbuements dela, ninguém imbui (o altar aceita cobrar DE NOVO por cima — visto em 23/12) */
         for (const p of INV.pecas) if (pin.some(it => it.iid === p.iid) && !guard[p.iid]) p.semLeitura = true;
         return INV.pecas;
