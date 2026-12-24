@@ -7186,6 +7186,7 @@
         /* v2.1.0: assim que houver token + catálogo, lê o dano real de tudo (só leitura, sem janela) */
         lerDanosPendentes();
         try { if (invLigado()) invAgente().catch(e => falhou('invasão (top 100)', e)); } catch (e) { falhou('invasão (top 100)', e); } // v2.72.0 — o botão TOP 100 (a cada minuto; o agente se limita)
+        if (Date.now() - (INV.vestT || 0) > 10 * 60000) { INV.vestT = Date.now(); try { invAnotarVestidas(); } catch (e) { falhou('invasão (vestidas)', e); } } // 2.89.1 — com o TOP 100 desligado também: é o set de caçada que nunca se destranca
         const dentro = emHunt();
         if (!dentro) { _estavaEmHunt = false; _ultimosAbates = null; if (SESSAO) fecharSessao('saiu da caçada'); return; }
 
@@ -19081,6 +19082,26 @@
         const L = (o.pecas || []).filter(p => p && p.iid && p.nome && p.origem !== 'corpo' && prot.has(p.iid) && !pinos.has(p.iid) && !vest.has(p.iid) && !corpo.has(p.iid) && !vistas.has(p.iid) && vistas.add(p.iid)).map(p => ({ iid: p.iid, nome: p.nome }));
         return { libera: L.filter(p => nossas.has(p.iid)), confere: L.filter(p => !nossas.has(p.iid)) };
     }
+    /* 2.89.1 — cadeado que o helper pôs e o dono TIROU: se ele trancar de novo, o cadeado é dele (o helper não oferece tirar).
+     * Guarda só os que ainda estão em inv_trancadas. */
+    function invSoltas(trancadas, soltas, prot) {
+        const p = new Set(prot || []), s = new Set(soltas || []);
+        return (trancadas || []).filter(id => s.has(id) || !p.has(id));
+    }
+    /* 2.89.1 — as invasões que usam o mesmo preset guardado (terça e sábado, na ShamanBr): gravar um muda os pinos de todas */
+    function invDiasDoConjunto(semana, conjuntoId, invasionId) {
+        const L = conjuntoId ? (semana || []).filter(x => x && x.conjuntoId === conjuntoId).map(x => x.invasionId) : [];
+        return [...new Set([invasionId].concat(L))].filter(Boolean);
+    }
+    /* 2.89.1 — a inscrição sai sozinha? Só com o preço de HOJE lido e grátis: na virada das 10h a leitura guardada ainda é a de ontem
+     * (inscricaoPaga de ontem fazia o helper mandar a de hoje). → 'esperar' | 'pago' (7 dias) | 'sem_preco' | 'cara' | 'ir' */
+    function invInscricaoDecisao(m, hoje) {
+        if (!hoje) return 'esperar';
+        if (invDiaPago(hoje.pacote, m && m.date, hoje.date)) return 'pago';
+        if (m && m.date && hoje.date !== m.date) return 'esperar';
+        const p = hoje.precos; if (!p || p.inscricao == null || !Number.isFinite(Number(p.inscricao))) return 'sem_preco';
+        return Number(p.inscricao) > 0 && !p.inscricaoPaga ? 'cara' : 'ir';
+    }
     /* 2.89.0 — comprar ou não (dono, 24/12: "não ficar comprando itens nem pondo imbuement sem necessidade; me avisar se tiver coisa melhor").
      * nivel = o de invChanceTxt (null = sem ranking); com = o nível já com as compras. */
     function invVereditoCompra(nivel, com, n) {
@@ -20146,6 +20167,9 @@
     /* v2.72.0 — o botão único TOP 100: ligado = os 4 agentes (inscrição, preset, buffs, vigia do corte) rodam sozinhos */
     const invLigado = () => ler('inv_top100', false) === true;
     const INV_PEDIR_MS = 15 * 60000;
+    /* 2.89.1 — a hora do servidor (nowMs, como o cliente faz): com o relógio do PC errado as janelas saíam trocadas */
+    const invRelogio = (ms) => { if (Number(ms) > 0) INV.difMs = Number(ms) - Date.now(); };
+    const invAgora = () => Date.now() + (INV.difMs || 0);
     /* uma linha em observarRecebido: guarda a invasão do dia e atende quem espera resposta (ranking, janelas, replay) */
     function invObservar(o) {
         if (!o || typeof o.type !== 'string') return;
@@ -20153,9 +20177,9 @@
         if (INV.esperas.length) { const fica = []; for (const e of INV.esperas) { if (o.type === e.tipo && d && (!e.casa || e.casa(d))) e.res(d); else fica.push(e); } INV.esperas = fica; }
         /* v2.72.0 — a invasão do dia como o cliente vê (inscrito, janelas, proximaIdx): welcome/resume/meta_result trazem meta.invasao, o
          * invasion_update traz data.invasao */
-        if (d) { const mi = d.meta && typeof d.meta === 'object' && d.meta.invasao && typeof d.meta.invasao === 'object' ? d.meta.invasao : (o.type === 'invasion_update' && d.invasao && typeof d.invasao === 'object' ? d.invasao : null); if (mi) { INV.meta = clonar(mi); INV.metaT = Date.now(); } }
+        if (d) { const mi = d.meta && typeof d.meta === 'object' && d.meta.invasao && typeof d.meta.invasao === 'object' ? d.meta.invasao : (o.type === 'invasion_update' && d.invasao && typeof d.invasao === 'object' ? d.invasao : null); if (mi) { INV.meta = clonar(mi); INV.metaT = Date.now(); invRelogio(mi.nowMs); } }
         if (o.type !== 'invasion_today_data' || !d) return;
-        INV.hoje = clonar(d); INV.t = Date.now();
+        INV.hoje = clonar(d); INV.t = Date.now(); invRelogio(d.nowMs);
         const id = d.preset && d.preset.invasionId;
         /* "automático" (chave do dono): invasão nova (id diferente do último salvo) → calcula e salva uma vez */
         if (id && invLigado() && ler('inv_salvo_id', null) !== id && !INV.salvando && CAT.magias) setTimeout(() => invSalvarPreset('automático').catch(e => falhou('invasão (auto)', e)), 1500);
@@ -20570,32 +20594,51 @@
         }
         return { id: plano.id, txt: ` · no preset "${plano.nome}" (${dia}${plano.nosso ? '' : ', seu'})` };
     }
+    /* 2.89.1 — leitura dos presets guardados de verdade (invasion_today {conjuntoId} → aberto {id, preset}); null = o jogo não respondeu */
+    async function invLerConjunto(id) {
+        const r = id ? await invPedirResposta('invasion_today', { v: 2, conjuntoId: id }, 'invasion_today_data', 6000, x => !!(x.aberto && x.aberto.id === id)) : null;
+        return r && r.aberto.preset && Array.isArray(r.aberto.preset.membros) ? clonar(r.aberto.preset) : null;
+    }
+    const invPinados = (membros) => (membros || []).flatMap(m => Object.values((m && m.equipamento) || {})).filter(x => x && x.pinado && x.iid).map(x => x.iid);
+    /* os pinos do helper em cada invasão. somar = antes de enviar (F5 ou recusa no meio não pode transformar pino nosso em pino do dono) */
+    function invGuardarPinos(ids, iids, somar) {
+        const g = ler('inv_pinos', {}) || {}; for (const k of ids) g[k] = [...new Set((somar ? g[k] || [] : []).concat(iids))]; guardar('inv_pinos', g);
+    }
+    /* o preset do DONO ligado ao dia (nome sem "TB "): o helper não grava nele */
+    const invPresetDoDono = () => { const p = INV.hoje && INV.hoje.preset && invConjuntoPlano(INV.hoje, INV.hoje.preset.invasionId); return p && p.acao === 'salvar' && !p.nosso ? p.nome : null; };
+    /* → 'salvo' | 'ruim' (a releitura veio diferente) | 'sem_resposta' | 'dono' | null (nada enviado) */
     async function invSalvarPreset(origem) {
         if (INV.salvando) return;
         if (!socketAberto()) { INV.aviso = 'o socket do jogo não foi capturado — F5 com o helper instalado'; renderizar(); return; }
-        { const e = invEstadoJanelas(INV.meta, Date.now()); if (e === 'rodando' || e === 'preparando') { INV.aviso = 'janela da invasão em curso — o preset sai quando ela acabar'; return; } } // revisão 2.72.0
+        { const e = invEstadoJanelas(INV.meta, invAgora()); if (e === 'rodando' || e === 'preparando') { INV.aviso = 'janela da invasão em curso — o preset sai quando ela acabar'; return; } } // revisão 2.72.0
         const P = await invPlanoHojePronto();
         if (!P || !INV.hoje || !INV.hoje.preset) { INV.aviso = 'sem a invasão de hoje ainda — abra a janela Invasão do jogo uma vez (ou espere o helper pedir)'; renderizar(); return; }
+        { const dn = invPresetDoDono(); if (dn) { INV.aviso = `hoje a Invasão usa o seu preset "${dn}" — não gravo nele. Para o helper cuidar deste dia, ligue o Padrão ou um "TB …" na janela Invasão do jogo`; return 'dono'; } }
+        { const e = invEstadoJanelas(INV.meta, invAgora()); if (e === 'rodando' || e === 'preparando') { INV.aviso = 'janela da invasão em curso — o preset sai quando ela acabar'; return; } } // 2.89.1 — de novo: a simulação pode levar minutos
         if (INV.salvando) return; // 2.87.2 — duas chamadas esperando o mesmo plano gravavam o preset duas vezes (24/12)
         INV.salvando = true; INV.erro = null; INV.aviso = null; renderizar();
         try {
             const preset = invMontarPreset(INV.hoje.preset, P.plano);
             if (!preset.invasionId) throw new Error('a invasão de hoje veio sem invasionId');
+            const nossos = INV_VOCS.flatMap(v => Object.values((P.plano[v] && P.plano[v].pinos) || {}).filter(Boolean));
+            invGuardarPinos([preset.invasionId], nossos, true); // 2.89.1 — antes de enviar
             let conj = { id: null, txt: '' };
             try { conj = await invGarantirConjunto(preset); } catch (e) { falhou('invasão (preset da semana)', e); }
+            const iguais = invDiasDoConjunto(INV.hoje.semana, conj.id, preset.invasionId); invGuardarPinos(iguais, nossos, true);
             enviarWS({ type: 'invasion_preset_save', data: Object.assign({ requestId: 'tb-inv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), preset }, conj.id ? { conjuntoId: conj.id } : {}) });
             await dorme(700);
             const t0 = INV.t; invPedirHoje(true);
             await esperarQue(() => INV.t > t0, 6000, 150);
-            const lido = INV.hoje && INV.hoje.preset ? (INV.hoje.preset.membros || []).map(m => (m.ataques || []).filter(a => a && a.skill).map(a => a.skill).join(',')).join(';') : null;
-            const pedido = preset.membros.map(m => m.ataques.map(a => a.skill).join(',')).join(';');
-            const ok = lido === pedido;
+            const veio = INV.t > t0 && INV.hoje && INV.hoje.preset && INV.hoje.preset.invasionId === preset.invasionId;
+            const ok = !!veio && invPresetIgual(preset, INV.hoje.preset.membros); // 2.89.1 — posição, munição e pinos também, não só as magias
             INV.salvoEm = Date.now(); guardar('inv_salvo_id', preset.invasionId);
-            { const g = ler('inv_pinos', {}) || {}; g[preset.invasionId] = INV_VOCS.flatMap(v => Object.values((P.plano[v] && P.plano[v].pinos) || {}).filter(Boolean)); guardar('inv_pinos', g);
-              const B = invSimBase(INV.hoje), eg = ler('inv_equip_ganho', {}) || {}; if (B && B.E) { const a0 = eg[preset.invasionId]; eg[preset.invasionId] = { t: Date.now(), v: B.E.ganho, ant: (a0 ? [{ t: a0.t, v: a0.v }].concat(a0.ant || []) : []).slice(0, 5) }; guardar('inv_equip_ganho', eg); } } // 2.87.0
+            if (ok) INV.salvoOkT = Date.now();
+            if (ok) invGuardarPinos(iguais, nossos); // sem confirmação ficam os velhos também
+            { const B = invSimBase(INV.hoje), eg = ler('inv_equip_ganho', {}) || {}; if (B && B.E) { for (const k of iguais) { const a0 = eg[k]; eg[k] = { t: Date.now(), v: B.E.ganho, ant: (a0 ? [{ t: a0.t, v: a0.v }].concat(a0.ant || []) : []).slice(0, 5) }; } guardar('inv_equip_ganho', eg); } } // 2.87.0
             log(`invasão: preset ${ok ? 'salvo e confirmado' : 'enviado (a releitura não bateu — confira na janela Invasão do jogo)'} para ${INV.hoje.bossName || preset.invasionId} (${origem})${conj.txt} — ` +
                 INV_VOCS.map(v => VOC_CURTO[v] + ': ' + ((P.plano[v].ataques || []).map(a => a.skill).join(', ') || '—') + (P.plano[v].pos ? ' @' + P.plano[v].pos.x + ',' + P.plano[v].pos.y : '')).join(' · '), ok ? 'ok' : 'erro');
             if (!ok) INV.aviso = 'enviado, mas a releitura não mostrou o preset novo — abra a janela Invasão do jogo e confira';
+            return ok ? 'salvo' : veio ? 'ruim' : 'sem_resposta';
         } catch (e) { INV.erro = e.message; falhou('invasão (salvar)', e); }
         finally { INV.salvando = false; renderizar(); }
     }
@@ -20652,14 +20695,14 @@
         }
     }
     /* ---- 2.87.0 — botão INVASÃO NO MÁXIMO: 1º toque lê e mostra a conta (só leitura); 2º toque compra, imbui, pina e liga o TOP 100 ---- */
-    const invFaltamHoje = () => { const h = INV.hoje; if (!h) return 0; const p = invPacoteDecisao({ date: h.date, precos: h.precos, pacote: h.pacote, buffs: h.buffs, buffsPorJanela: h.buffsPorJanela, abertas: invJanelasAbertas(INV.meta, Date.now()), ouro: Infinity, reserva: 0 }); return p ? p.janelas.length : 0; };
+    const invFaltamHoje = () => { const h = INV.hoje; if (!h) return 0; const p = invPacoteDecisao({ date: h.date, precos: h.precos, pacote: h.pacote, buffs: h.buffs, buffsPorJanela: h.buffsPorJanela, abertas: invJanelasAbertas(INV.meta, invAgora()), ouro: Infinity, reserva: 0 }); return p ? p.janelas.length : 0; };
     /* o ranking e o nosso replay ANTES da simulação: o replay calibra o dano (24/12: lido depois, a previsão saiu 55,7 mil no lugar de 62,8 mil) */
     async function invMaxRanking() {
         for (let i = 0; i < 40 && INV.lendo; i++) await dorme(500);
         if (!INV.corte || INV.corte.date !== INV.hoje.date) { try { await invLerReplays(true); } catch (e) { falhou('invasão (ranking)', e); } }
     }
     function invMaxChance() { // na hora de desenhar: sempre com a simulação mais nova
-        return invChance(INV.sim && INV.sim.total, INV.corte && INV.corte.date === INV.hoje.date && INV.corte.corte, invJanelasRodadas(INV.meta, Date.now()));
+        return invChance(INV.sim && INV.sim.total, INV.corte && INV.corte.date === INV.hoje.date && INV.corte.corte, invJanelasRodadas(INV.meta, invAgora()));
     }
     const invMaxModoAgora = () => invMaxModo({ socket: socketAberto(), trava: travaJogo(), premium: mkPremiumAgora(), ouro: mlOuroNormal() });
     async function invMaxLer() {
@@ -20677,7 +20720,8 @@
                 log('invasão no máximo: ' + modo.motivo + ' — só monto (sem comprar nada)', 'info'); renderizar(); return;
             }
             const ctx = await invCtxSemana(); if (!ctx.length) throw new Error('o simulador não fechou a conta da semana');
-            const copias = [], base = {};
+            const copias = [], base = {}, livros = {};
+            if (MK.ocupado) throw new Error('o Mercado está ocupado (' + MK.ocupado + ')'); // 2.89.1 — de novo: a simulação leva minutos e o dono pode ter começado um anúncio
             MK.ocupado = 'invasão';
             try {
                 for (const cat of ML_CATS) {
@@ -20689,12 +20733,11 @@
                         const y = L.find(z => z.orderId === q.iid); copias.push(Object.assign(q, { orderId: q.iid, iid: null, cat, preco: Number(y.unitPrice) }));
                     }
                 }
+                for (const m of Object.values(INV_IMB_MAT).flatMap(x => Object.keys(x))) { // 2.88.2 — imbuement sem material à venda não entra na conta (24/12: 21 de 25 elven scouting glass)
+                    INV.max.txt = 'lendo o material dos imbuements: ' + m + '…'; renderizar();
+                    const lr = await mkPedir('market_list', { asset: 'ITEM', itemName: m }); if (!lr.erro && lr.data && Array.isArray(lr.data.orders)) livros[m] = lr.data.orders;
+                }
             } finally { if (MK.ocupado === 'invasão') MK.ocupado = null; }
-            const livros = {};
-            for (const m of Object.values(INV_IMB_MAT).flatMap(x => Object.keys(x))) { // 2.88.2 — imbuement sem material à venda não entra na conta (24/12: 21 de 25 elven scouting glass)
-                INV.max.txt = 'lendo o material dos imbuements: ' + m + '…'; renderizar();
-                const lr = await mkPedir('market_list', { asset: 'ITEM', itemName: m }); if (!lr.erro && lr.data && Array.isArray(lr.data.orders)) livros[m] = lr.data.orders;
-            }
             const custos = invImbCustos(livros), semMat = Object.keys(custos).filter(n => custos[n] == null);
             const lvl = nivelAtual() || 1, ouro = mlOuroNormal(); if (ouro == null) throw new Error('não consegui ler o seu ouro');
             const pode = (p, v) => vocacaoPode(p.attrs, v) && (!ehTemporaria(p) || (p.origem !== undefined && !p.orderId && (p.slot === 'ring' || p.slot === 'necklace'))) && (Number(p.attrs && p.attrs.level) || 0) <= lvl;
@@ -20730,35 +20773,42 @@
     /* os outros dias da semana: o preset "TB …" de cada um com as peças novas (vale com o PC desligado). O que é do dono fica como está. */
     const INV_BOSS_DIA = { a_mare_vermelha: 'Edward Teach', os_mortos_caminham: 'Enraged Necropharus', a_enchente: 'Zushuka', noite_carmesin: 'Arachir the Ancient One', o_inverno_chegou: 'Vozerion', mintwallin_ataca: 'Minotaur Warlord', a_horda: 'Thraw, Guerreiro orc' };
     async function invSalvarSemana() {
-        const h = INV.hoje; if (!h || !h.preset || !Array.isArray(h.semana)) return 0;
+        const h = INV.hoje; if (!h || !h.preset || !Array.isArray(h.semana)) return { n: 0, falhas: [] };
         const ctx = await invCtxSemana(), feitos = new Set([(h.semana.find(x => x.invasionId === h.preset.invasionId) || {}).conjuntoId]), simHoje = INV.sim;
-        const g0 = ler('inv_pinos', {}) || {}, nossos = new Set(Object.values(g0).flat()); let n = 0;
+        const g0 = ler('inv_pinos', {}) || {}, nossos = new Set(Object.values(g0).flat()), falhas = []; let n = 0;
         for (const dia of h.semana) {
             const id = dia.invasionId, x = ctx.find(y => y.boss === INV_BOSS_DIA[id]), pl = invConjuntoPlano(INV.hoje, id);
             if (id === h.preset.invasionId || !x || !pl || !pl.nosso || !['salvar', 'criar'].includes(pl.acao) || (pl.id && feitos.has(pl.id))) continue;
-            const d = clonar(x.d); d.def.invasionId = id; d.preset = clonar(h.preset); d.preset.invasionId = id;
+            /* 2.89.1 — parte do preset que está NESTE dia: o pino que o dono pôs nele fica, e o de hoje não vai para os outros dias */
+            const real = pl.acao === 'salvar' ? await invLerConjunto(pl.id) : null;
+            const d = clonar(x.d); d.def.invasionId = id; d.preset = clonar(real || h.preset); d.preset.invasionId = id;
             for (const m of d.preset.membros) for (const it of Object.values(m.equipamento || {})) if (it && it.pinado && nossos.has(it.iid)) it.pinado = false;
             let E; try { INV.sim = Object.assign({}, x.sim, { invasionId: id }); E = invPinosDoDia(d); } finally { INV.sim = simHoje; }
-            if (!E) return n;
+            if (!E) return { n, falhas };
             const plano = {};
             for (const v of INV_VOCS) { const q = x.sim.plano[v]; if (!q) continue; plano[v] = { ataques: q.ataques, pos: q.pos, pinos: E.pinos[v] }; if (q.suporte) plano[v].suporte = q.suporte; }
             { const w = INV.pecas.find(p => E.armas.PALADIN ? p.iid === E.armas.PALADIN : p.origem === 'corpo' && p.dono === 'PALADIN' && p.slot === 'weapon'), am = w && invMunicaoAlvo(w.nome, E.c.lvl); if (am && plano.PALADIN) plano.PALADIN.ammo = am; }
             const preset = invMontarPreset(d.preset, plano), rq = 'tb-sem-' + Date.now().toString(36);
+            const iguais = invDiasDoConjunto(h.semana, pl.id, id), novos = INV_VOCS.flatMap(v => Object.values(E.pinos[v] || {}).filter(Boolean)); // terça e sábado dividem o preset
+            invGuardarPinos(iguais, novos, true);
             if (pl.acao === 'criar') enviarWS({ type: 'invasion_conjunto', data: { requestId: rq, op: { t: 'criar', nome: pl.nome, membros: preset.membros, invasionId: id } } });
             else { enviarWS({ type: 'invasion_preset_save', data: { requestId: rq, preset, conjuntoId: pl.id } }); feitos.add(pl.id); }
-            const iguais = [id].concat(pl.id ? h.semana.filter(y => y.conjuntoId === pl.id).map(y => y.invasionId) : []); // terça e sábado dividem o preset
-            const g = ler('inv_pinos', {}) || {}, eg = ler('inv_equip_ganho', {}) || {}; for (const k of iguais) { g[k] = INV_VOCS.flatMap(v => Object.values(E.pinos[v] || {}).filter(Boolean)); eg[k] = { t: Date.now(), v: E.ganho }; } guardar('inv_pinos', g); guardar('inv_equip_ganho', eg);
-            n++; log(`invasão: preset de ${INV_DIA_CURTO[dia.weekday] || ''} (${dia.nome}) gravado — ${INV_VOCS.map(v => `${VOC_CURTO[v]}: ${Object.values(E.troca[v] || {}).map(t => t.nome).join(', ') || 'set da caçada'}`).join(' · ')}`, 'ok');
+            { const eg = ler('inv_equip_ganho', {}) || {}; for (const k of iguais) eg[k] = { t: Date.now(), v: E.ganho }; guardar('inv_equip_ganho', eg); }
             await dorme(4000); { const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); }
+            /* 2.89.1 — "gravado" só depois de ler de volta */
+            const cid = pl.id || (((INV.hoje && INV.hoje.semana) || []).find(y => y && y.invasionId === id) || {}).conjuntoId, lido = cid && cid !== INV_CONJ_PADRAO ? await invLerConjunto(cid) : null;
+            if (!lido || !invPresetIgual(preset, lido.membros)) { falhas.push(dia.nome); log(`invasão: preset de ${INV_DIA_CURTO[dia.weekday] || ''} (${dia.nome}) enviado, mas ${lido ? 'a releitura não bateu' : 'o jogo não confirmou'}`, 'erro'); continue; }
+            invGuardarPinos(iguais, novos);
+            n++; log(`invasão: preset de ${INV_DIA_CURTO[dia.weekday] || ''} (${dia.nome}) gravado — ${INV_VOCS.map(v => `${VOC_CURTO[v]}: ${Object.values(E.troca[v] || {}).map(t => t.nome).join(', ') || 'set da caçada'}`).join(' · ')}`, 'ok');
         }
-        return n;
+        return { n, falhas };
     }
     async function invMaxFazer(comprar) { // 2.89.0 — sem comprar = só monta com o que a conta tem
         const X = INV.max; if (!X || X.fase !== 'pronto') return;
         if (Date.now() - X.t > 5 * 60000) { INV.max = null; return invMaxLer(); }
         const passos = comprar ? X.passos : [];
         const imp = passos.length ? mkImpedimento() : invMaxModoAgora().erro; if (imp || MK.ocupado) { INV.max = { fase: 'erro', txt: imp || 'o Mercado está ocupado (' + MK.ocupado + ')' }; renderizar(); return; }
-        X.fase = 'fazendo'; X.comprou = !!comprar; X.feito = []; X.gasto = 0; MK.ocupado = 'invasão'; renderizar();
+        X.fase = 'fazendo'; X.comprou = !!comprar; X.feito = []; X.gasto = 0; MK.ocupado = 'invasão'; if (passos.length) _travaJogo = 'Invasão (compra)'; renderizar(); // 2.89.1 — o ciclo de venda do Auto Hunt não entra no meio da compra
         const anota = (ok, t) => { X.feito.push({ ok, t }); log('invasão no máximo: ' + t, ok ? 'ok' : 'erro'); renderizar(); };
         try {
             for (const x of passos) {
@@ -20776,8 +20826,7 @@
                     iid = y.instance.iid; anota(true, `comprado ${x.nome} por ${pgInt(x.preco)}`);
                     const gd = ler('inv_guardadas', {}) || {}; gd[iid] = { name: x.nome, forja: y.instance.forja || {}, imbuements: y.instance.imbuements || null }; guardar('inv_guardadas', gd);
                     await dorme(1500);
-                    enviarWS({ type: 'protect_item', data: { name: x.nome, iid, protegido: true } }); // cadeado: a venda e o desmanche não tocam
-                    guardar('inv_trancadas', (ler('inv_trancadas', []) || []).concat(iid).slice(-200)); // 2.89.0 — cadeado nosso: pode sair quando a peça sair dos presets
+                    if (!await invPorCadeado(x.nome, iid)) anota(false, `${x.nome}: o jogo não confirmou o cadeado — tranque pela mochila, ou o TOP 100 tenta de novo quando a peça estiver no preset`);
                     await dorme(1500);
                 } else if (x.origem === 'depósito' && x.imb.length) {
                     if (emHunt()) { anota(false, `${x.nome} (${VOC_ROTULO[x.voc]}) está no depósito: o imbuement ${x.imb.join(' e ')} fica para quando você estiver na cidade`); continue; }
@@ -20806,9 +20855,20 @@
                 }
             }
         } catch (e) { anota(false, e.message); }
-        finally { if (MK.ocupado === 'invasão') MK.ocupado = null; }
+        finally { if (MK.ocupado === 'invasão') MK.ocupado = null; if (_travaJogo === 'Invasão (compra)') _travaJogo = null; }
         /* pinar no preset do dia, buffs e inscrição: é o TOP 100, já com as peças novas */
-        try { await invLerPecas(true); INV.sim = null; _invPlanoMemo = null; INV.salvoEm = 0; INV.salvoRuim = null; if (!invLigado()) guardar('inv_top100', true); INV.agenteT = 0; X.txt = 'gravando o preset…'; renderizar(); await invAgente(); X.txt = 'gravando os outros dias da semana…'; renderizar(); const n = await invSalvarSemana(); if (n) anota(true, `presets dos outros dias gravados (${n})`); } catch (e) { anota(false, e.message); }
+        try {
+            X.txt = 'gravando o preset…'; renderizar();
+            for (let i = 0; i < 600 && (INV.agindo || INV.salvando); i++) await dorme(500); // 2.89.1 — o agente de 1 min no meio fazia o nosso voltar sem gravar nada
+            await invLerPecas(true); INV.sim = null; _invPlanoMemo = null; INV.salvoEm = 0; INV.salvoRuim = null; if (!invLigado()) guardar('inv_top100', true);
+            for (let i = 0; i < 600 && (INV.agindo || INV.salvando); i++) await dorme(500);
+            INV.agenteT = 0; const tSalvar = Date.now(); await invAgente();
+            const P = invPlanoHoje(), pr = INV.hoje && INV.hoje.preset;
+            X.presetOk = (INV.salvoOkT || 0) >= tSalvar || !!(P && pr && invPresetIgual(invMontarPreset(pr, P.plano), pr.membros));
+            if (!X.presetOk) anota(false, 'preset de hoje não gravado: ' + (!socketAberto() ? 'o socket do jogo caiu' : (INV.passos.preset && INV.passos.preset.txt) || INV.aviso || 'o TOP 100 tenta de novo'));
+            X.txt = 'gravando os outros dias da semana…'; renderizar();
+            const S = await invSalvarSemana(); if (S.n) anota(true, `presets dos outros dias gravados (${S.n})`); if (S.falhas.length) anota(false, 'sem confirmação do jogo: ' + S.falhas.join(', '));
+        } catch (e) { anota(false, e.message); }
         X.fase = 'feito'; X.t = Date.now(); renderizar();
     }
     function invMaxTela() {
@@ -20821,14 +20881,14 @@
             const c = invMaxConta({ passos: X.passos, precos: INV.hoje && INV.hoje.precos, faltam: invFaltamHoje(), ouro: X.ouro }), q = invMaxChance(), lin = (a, b) => `<div class="pg-lin"><span>${a}</span><span>${b}</span></div>`;
             const custo = '<b>Quanto custa</b>' + lin('peças', pgInt(c.pecas)) + lin('imbuements', pgInt(c.imb)) + lin('buffs de hoje' + (c.faltam ? ` (${c.faltam} × ${pgInt(c.janela)}, botão próprio)` : ' (já pagos ou sem janela)'), pgInt(c.buffs)) + lin('<b>total</b>', '<b>' + pgInt(c.total) + '</b>') +
                 (c.sobra != null ? lin('seu ouro → sobra', pgInt(X.ouro) + ' → ' + pgInt(c.sobra)) : '') + (c.dia ? `<div class="pg-mut">Depois, só os buffs se repetem: ${pgInt(c.dia)} por dia de Invasão, e só quando você tocar.</div>` : '');
-            const z = invChanceTxt({ q, ganho: X.ganhoHoje, rodadas: invJanelasRodadas(INV.meta, Date.now()), meu: INV.corte && INV.corte.date === INV.hoje.date ? Number(INV.corte.dano) || 0 : NaN });
+            const z = invChanceTxt({ q, ganho: X.ganhoHoje, rodadas: invJanelasRodadas(INV.meta, invAgora()), meu: INV.corte && INV.corte.date === INV.hoje.date ? Number(INV.corte.dano) || 0 : NaN });
             const tit = z && { entra: 'Deve entrar no top 100', limite: 'No limite do top 100', compra: (z.com && z.com.nivel === 'entra' ? 'Passaria do corte' : 'Ficaria no limite do corte') + ' só com as compras', fora: 'Não alcança o top 100' }[z.nivel];
             h += z ? `<div class="${z.nivel === 'fora' ? 'pg-atencao' : 'pg-cx'} pg-peq"><b>${tit}</b>: o ${INV_TOP}º está com ${pgInt(q.corteJanela)} por janela.<div>• com o que a conta já tem e buff: ${pgInt(q.prev)} (${z.sinal})</div>${z.com ? `<div>• com as compras da lista: ~${pgInt(z.com.prev)} (${z.sinalCom}), contra o boss de hoje</div>` : ''}${z.falta ? '<div>A conta não pontuou nas janelas de hoje: o ranking soma as 3, então hoje fica difícil. A conta vale para os próximos dias.</div>' : ''}Boss diferente, corte diferente.</div>` : '<div class="pg-cx pg-peq pg-mut">Ainda não dá para dizer se entra no top 100: falta uma janela de hoje no ranking.</div>';
             const vd = invVereditoCompra(z && z.nivel, z && z.com && z.com.nivel, X.passos.length);
             h += `<div class="pg-cx pg-peq"><b>${X.soMontar ? 'Só montar, sem comprar peças: ' + escHtml(X.soMontar) + '.' : escHtml(vd.txt)}</b>${X.passos.map(x => `<div>• ${escHtml(invMaxTxt(x))}${x.imb.length ? ' (' + pgInt(x.custo - x.preco) + ' de imbuement)' : ''}</div>`).join('')}${X.passos.length ? `<div>+${pgInt(X.ganho)} pontos por janela na média da semana${X.ganhoHoje != null ? '; contra o boss de hoje, +' + pgInt(X.ganhoHoje) : ''}</div>` : ''}${X.semMat && X.semMat.length ? `<div class="pg-mut">Sem material à venda agora: ${escHtml(X.semMat.join(', '))} (fora da conta).</div>` : ''}${X.faltaOuro ? '<div class="pg-mut">Há mais o que melhorar, mas o ouro não dá.</div>' : ''}${X.passos.length || c.buffs ? custo : ''}</div>` +
                 (vd.botao && X.passos.length ? `<div class="pg-form"><button type="button" class="tb-bt" id="pg-inv-comprar" style="flex:1">🛒 COMPRAR E MONTAR: gastar até ${pgInt(X.custo)}</button></div>` : '');
         }
-        if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>Pronto: presets gravados e inscrição automática. Buffs: só no botão deles.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}${X.gasto ? `<div><b>gasto: ${pgInt(X.gasto)}</b> de ${pgInt(X.custo)} confirmados</div>` : X.comprou ? '' : '<div>Nada foi gasto.</div>'}</div>`;
+        if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>' + (X.presetOk ? 'Pronto: preset de hoje gravado' : 'Terminei, mas o preset de hoje NÃO está gravado') + '; inscrição automática ligada. Buffs: só no botão deles.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}${X.gasto ? `<div><b>gasto: ${pgInt(X.gasto)}</b> de ${pgInt(X.custo)} confirmados</div>` : X.comprou ? '' : '<div>Nada foi gasto.</div>'}</div>`;
         return h + (ocup ? '' : invDestrancarTela());
     }
     /* ---- v2.72.0 — TOP 100: os 4 agentes, a cada minuto com o botão ligado (chamados pelo amostrar) ----
@@ -20854,14 +20914,25 @@
         const g = ler('inv_pinos', {}) || {}, nome = (id) => String((((h.conjuntos || []).find(c => c && c.id === id)) || {}).nome || '');
         if (!h.semana.every(d => Array.isArray(g[d.invasionId]) && nome(d.conjuntoId).startsWith('TB '))) return null;
         const doDia = (h.preset.membros || []).flatMap(m => Object.values((m && m.equipamento) || {})).filter(x => x && x.pinado && x.iid).map(x => x.iid);
-        return invParaDestrancar({ pecas: INV.pecas, prot: mkProtegidos().iids, nossas: ler('inv_trancadas', []) || [], pinos: Object.values(g).flat().concat(doDia), vestidas: Object.keys(ler('inv_vestidas', {}) || {}) });
+        const soltas = new Set(ler('inv_soltas', []) || []);
+        return invParaDestrancar({ pecas: INV.pecas, prot: mkProtegidos().iids, nossas: (ler('inv_trancadas', []) || []).filter(id => !soltas.has(id)), pinos: Object.values(g).flat().concat(doDia, INV.pinosReais || []), vestidas: Object.keys(ler('inv_vestidas', {}) || {}) });
     }
     /* toda peça vista no corpo fica anotada (90 dias): é set de caçada, o helper nunca tira o cadeado dela */
     function invAnotarVestidas() {
         const v = ler('inv_vestidas', {}) || {}, t = Date.now(); let mudou = false;
-        for (const p of (INV.pecas || [])) if (p && p.origem === 'corpo' && p.iid && !(t - (v[p.iid] || 0) < 864e5)) { v[p.iid] = t; mudou = true; }
+        const corpo = (INV.pecas || []).filter(p => p && p.origem === 'corpo').map(p => p.iid).concat((rosterEquip() || []).flatMap(r => Object.values((r && r.equipment) || {}).map(it => it && it.iid)));
+        for (const id of corpo) if (id && !(t - (v[id] || 0) < 864e5)) { v[id] = t; mudou = true; }
         for (const k of Object.keys(v)) if (t - v[k] > 90 * 864e5) { delete v[k]; mudou = true; }
         if (mudou) guardar('inv_vestidas', v);
+    }
+    /* 2.89.1 — inv_trancadas lê e grava na hora: a cópia velha de um laço apagava o que o outro tinha acabado de anotar */
+    const invAnotarTrancada = (iid, tirar) => guardar('inv_trancadas', (ler('inv_trancadas', []) || []).filter(x => x !== iid).concat(tirar ? [] : [iid]).slice(-200));
+    const invAnotarSoltas = () => { if (!MK.protLido) return; const a = ler('inv_soltas', []) || [], b = invSoltas(ler('inv_trancadas', []) || [], a, mkProtegidos().iids); if (a.join() !== b.join()) guardar('inv_soltas', b); };
+    /* só vira "cadeado nosso" depois de o jogo confirmar: anotado sem confirmar, o helper nunca mais tentava e a peça ficava vendável */
+    async function invPorCadeado(nome, iid) {
+        try { enviarWS({ type: 'protect_item', data: { name: nome, iid, protegido: true } }); } catch (e) { return false; }
+        if (!await esperarQue(() => mkProtegidos().iids.includes(iid), 6000, 150)) return false;
+        invAnotarTrancada(iid); return true;
     }
     const invNomesTxt = (L) => { const n = {}; for (const p of L) n[p.nome] = (n[p.nome] || 0) + 1; const k = Object.keys(n); return k.slice(0, 10).map(x => x + (n[x] > 1 ? ' ×' + n[x] : '')).join(', ') + (k.length > 10 ? ` e mais ${k.length - 10}` : ''); };
     function invDestrancarTela() {
@@ -20873,10 +20944,21 @@
         if (INV.destrancando || !socketAberto() || MK.ocupado) return;
         INV.destrancando = true; renderizar(); let ok = 0, L = [];
         try {
-            await invLerPecas(true); invAnotarVestidas(); L = (invDestrancarAgora() || { libera: [] }).libera; // lê de novo: o corpo pode ter mudado
+            const T0 = INV.pecasT; await invLerPecas(true); // lê de novo: o corpo pode ter mudado
+            if (!INV.pecas || INV.pecasT === T0) { log('invasão: não consegui reler as suas peças — nenhum cadeado tirado', 'erro'); return; }
+            invAnotarVestidas(); invAnotarSoltas();
+            /* 2.89.1 — os pinos de verdade dos 7 dias: o que o DONO pinou num preset "TB …" não está em inv_pinos. Faltou um = não tira nada */
+            const reais = [];
+            for (const id of [...new Set(((INV.hoje && INV.hoje.semana) || []).map(d => d && d.conjuntoId).filter(Boolean))]) {
+                const pr = await invLerConjunto(id); if (!pr) { log('invasão: o jogo não mostrou os presets dos 7 dias — nenhum cadeado tirado', 'erro'); return; }
+                reais.push(...invPinados(pr.membros)); await dorme(500);
+            }
+            INV.pinosReais = reais;
+            L = (invDestrancarAgora() || { libera: [] }).libera;
             for (const p of L) {
+                if (!((invDestrancarAgora() || {}).libera || []).some(x => x.iid === p.iid)) continue; // entrou num preset enquanto eu destrancava
                 enviarWS({ type: 'protect_item', data: { name: p.nome, iid: p.iid, protegido: false } });
-                if (await esperarQue(() => !MK.protMeta.iids.includes(p.iid), 6000, 150)) { ok++; MK.protInv.iids = MK.protInv.iids.filter(x => x !== p.iid); guardar('inv_trancadas', (ler('inv_trancadas', []) || []).filter(x => x !== p.iid)); }
+                if (await esperarQue(() => !MK.protMeta.iids.includes(p.iid), 6000, 150)) { ok++; MK.protInv.iids = MK.protInv.iids.filter(x => x !== p.iid); invAnotarTrancada(p.iid, true); }
                 await dorme(1300);
             }
             log(`invasão: cadeado tirado de ${ok} de ${L.length} peça(s) antigas${L.length ? ' — ' + invNomesTxt(L) : ''}`, ok === L.length ? 'ok' : 'erro');
@@ -20884,13 +20966,15 @@
     }
     /* 2.88.3 — cadeado em tudo o que os presets da semana prendem (grátis; o jogo não deixa vender, anunciar nem desmanchar) */
     async function invTrancar(h) {
-        if (!INV.pecas || !MK.protLido || MK.ocupado) return;
+        if (!INV.pecas || !MK.protLido || MK.ocupado || INV.destrancando) return;
+        invAnotarSoltas();
         const doDia = ((h && h.preset && h.preset.membros) || []).flatMap(m => Object.values((m && m.equipamento) || {})).filter(x => x && x.pinado && x.iid).map(x => x.iid);
-        const ja = ler('inv_trancadas', []) || [], L = invParaTrancar({ pinos: Object.values(ler('inv_pinos', {}) || {}).flat().concat(doDia), pecas: INV.pecas, prot: mkProtegidos().iids, ja });
+        const tent = INV.trancaTent = INV.trancaTent || {}; // 2.89.1 — peça vendida que a foto velha do depósito ainda mostra: 2 tentativas, não uma por minuto para sempre
+        const ja = ler('inv_trancadas', []) || [], L = invParaTrancar({ pinos: Object.values(ler('inv_pinos', {}) || {}).flat().concat(doDia), pecas: INV.pecas, prot: mkProtegidos().iids, ja }).filter(p => (tent[p.iid] || 0) < 2);
         const ok = [];
         for (const p of L) {
-            enviarWS({ type: 'protect_item', data: { name: p.nome, iid: p.iid, protegido: true } });
-            if (await esperarQue(() => mkProtegidos().iids.includes(p.iid), 6000, 150)) { ok.push(p); ja.push(p.iid); guardar('inv_trancadas', ja.slice(-200)); }
+            if (MK.ocupado || INV.destrancando) break;
+            if (await invPorCadeado(p.nome, p.iid)) ok.push(p); else tent[p.iid] = (tent[p.iid] || 0) + 1;
             await dorme(1300);
         }
         if (L.length) log(`invasão: cadeado em ${ok.length} de ${L.length} peça(s) dos presets${ok.length ? ' — ' + ok.map(p => p.nome).join(', ') : ''}`, ok.length === L.length ? 'ok' : 'erro');
@@ -20901,12 +20985,14 @@
         if (agora - INV.agenteT < 60000) return;
         INV.agenteT = agora; INV.agindo = true;
         try {
-            const m = INV.meta, est = invEstadoJanelas(m, agora);
+            const m = INV.meta, est = invEstadoJanelas(m, invAgora());
             /* 1 — inscrição */
-            if (est === 'abertas' && !INV.hoje) { invPedirHoje(true); await esperarQue(() => INV.hoje, 6000, 150); } // 2.87.1 — antes de inscrever, saber dos dias pagos
-            if (est === 'abertas' && !INV.hoje) invPasso('inscricao', 'esperando a invasão de hoje para saber se o dia já está pago', 'info');
-            else if (est === 'abertas' && invDiaPago(INV.hoje.pacote, m.date, INV.hoje.date)) invPasso('inscricao', 'dia já pago (7 dias de Invasão) — o jogo inscreve sozinho, não mando inscrição', 'ok');
-            else if (est === 'abertas' && Number(INV.hoje.precos && INV.hoje.precos.inscricao) > 0 && !INV.hoje.precos.inscricaoPaga) invPasso('inscricao', `a inscrição custa ${pgInt(INV.hoje.precos.inscricao)} — inscreva-se pela tela do jogo se valer a pena`, 'info'); // 2.88.0 — nada que custe ouro sai sozinho
+            if (est === 'abertas' && (!INV.hoje || (m.date && INV.hoje.date !== m.date))) { invPedirHoje(true); await esperarQue(() => INV.hoje && (!m.date || INV.hoje.date === m.date), 6000, 150); } // 2.87.1 — antes de inscrever, saber dos dias pagos; 2.89.1 — e o preço de HOJE
+            const ins = est === 'abertas' ? invInscricaoDecisao(m, INV.hoje) : null;
+            if (ins === 'esperar') invPasso('inscricao', 'esperando a invasão de hoje para saber se o dia já está pago', 'info');
+            else if (ins === 'pago') invPasso('inscricao', 'dia já pago (7 dias de Invasão) — o jogo inscreve sozinho, não mando inscrição', 'ok');
+            else if (ins === 'sem_preco') invPasso('inscricao', 'o jogo não disse o preço da inscrição — inscreva-se pela tela do jogo', 'info');
+            else if (ins === 'cara') invPasso('inscricao', `a inscrição custa ${pgInt(INV.hoje.precos.inscricao)} — inscreva-se pela tela do jogo se valer a pena`, 'info'); // 2.88.0 — nada que custe ouro sai sozinho
             else if (est === 'abertas') {
                 if (agora - INV.joinT > 5 * 60000) {
                     INV.joinT = agora;
@@ -20919,7 +21005,7 @@
             } else if (m) invPasso('inscricao', m.inscrito && est !== 'encerrada' ? 'inscrito' : est === 'encerrada' ? 'a de hoje acabou — inscrevo quando reabrir' : est, 'ok');
             else invPasso('inscricao', 'esperando o estado da invasão (vem no login/F5)', 'info');
             /* a invasão do dia (preset, buffs comprados): a cada 15 min e sempre que a próxima janela muda */
-            const prox = invProximaIdx(m, agora);
+            const prox = invProximaIdx(m, invAgora());
             if (prox !== INV.ultProx) { INV.ultProx = prox; const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); } else invPedirHoje(false);
             const h = INV.hoje;
             if (!h || !h.preset) return;
@@ -20938,15 +21024,15 @@
             /* 2 — preset: igual ao plano? (ataques, posição, munição). Nunca com janela rodando/preparando. */
             const P = await invPlanoHojePronto();
             if (P && !INV.salvando) {
-                const quer = invMontarPreset(h.preset, P.plano), igual = invPresetIgual(quer, h.preset.membros);
+                const quer = invMontarPreset(h.preset, P.plano), igual = invPresetIgual(quer, h.preset.membros), dono = invPresetDoDono();
                 const pal = (quer.membros.find(x => x.vocation === 'PALADIN') || {}).ammo;
                 const travado = INV.salvoRuim === h.date + '|' + JSON.stringify(quer.membros.map(x => [x.ataques, x.pos, x.ammo, x.pinos, x.suporte])); // releitura não bateu: não repete
-                if ((!igual || ler('inv_salvo_id', null) !== h.preset.invasionId) && !travado && est !== 'rodando' && est !== 'preparando' && Date.now() - (INV.salvoEm || 0) > 10 * 60000) {
-                    await invSalvarPreset('top 100');
-                    const ok2 = invPresetIgual(quer, (INV.hoje && INV.hoje.preset && INV.hoje.preset.membros) || []);
-                    if (!ok2) INV.salvoRuim = h.date + '|' + JSON.stringify(quer.membros.map(x => [x.ataques, x.pos, x.ammo, x.pinos, x.suporte]));
-                    invPasso('preset', (ok2 ? 'salvo agora' : 'salvo, mas a releitura não bateu — não repito hoje; confira na janela Invasão do jogo') + (pal ? ' · Paladino com ' + pal : ''), ok2 ? 'ok' : 'erro');
-                } else invPasso('preset', (igual ? 'no jogo = plano' : 'diferente do plano — salvo fora de janela') + (pal ? ' · Paladino com ' + pal : ''), igual ? 'ok' : 'info');
+                if ((!igual || ler('inv_salvo_id', null) !== h.preset.invasionId) && !travado && est !== 'rodando' && est !== 'preparando' && !dono && Date.now() - (INV.salvoEm || 0) > 10 * 60000) {
+                    const res = await invSalvarPreset('top 100'), ok2 = res === 'salvo';
+                    if (res === 'ruim') INV.salvoRuim = h.date + '|' + JSON.stringify(quer.membros.map(x => [x.ataques, x.pos, x.ammo, x.pinos, x.suporte]));
+                    invPasso('preset', (ok2 ? 'salvo agora' : res === 'ruim' ? 'salvo, mas a releitura não bateu — não repito hoje; confira na janela Invasão do jogo' : res === 'sem_resposta' ? 'enviado, o jogo não respondeu — confiro e repito em 10 min' : 'ainda não salvo (' + (INV.aviso || INV.erro || 'outro salvamento em curso') + ') — tento de novo') + (pal ? ' · Paladino com ' + pal : ''), ok2 ? 'ok' : 'erro');
+                } else if (dono) invPasso('preset', `hoje usa o seu preset "${dono}" — não mexo nele`, 'info');
+                else invPasso('preset', (igual ? 'no jogo = plano' : 'diferente do plano — salvo fora de janela') + (pal ? ' · Paladino com ' + pal : ''), igual ? 'ok' : 'info');
             }
             invAnotarVestidas();
             try { await invTrancar(h); } catch (e) { falhou('invasão (cadeado)', e); }
@@ -20971,7 +21057,7 @@
     async function invComprarBuffs(m, h, prox, simOk, clicou) {
         { // 2.85.0 — servidor 1.3.5: o pacote do dia no lugar dos avulsos
             const o = ouroAtual();
-            const pac = invPacoteDecisao({ date: h.date, precos: h.precos, pacote: h.pacote, buffs: h.buffs, buffsPorJanela: h.buffsPorJanela, abertas: invJanelasAbertas(m, Date.now()), ouro: o > 0 ? o : null, reserva: INV_RESERVA_OURO });
+            const pac = invPacoteDecisao({ date: h.date, precos: h.precos, pacote: h.pacote, buffs: h.buffs, buffsPorJanela: h.buffsPorJanela, abertas: invJanelasAbertas(m, invAgora()), ouro: o > 0 ? o : null, reserva: INV_RESERVA_OURO });
             if (pac && pac.comprar && !clicou) { invPasso('buffs', `esperando você: ${pgInt(pac.custo)} por ${pac.janelas.length} janela${pac.janelas.length > 1 ? 's' : ''} — toque em COMPRAR BUFFS`, 'info'); return; }
             if (pac) return invComprarPacote(m, h, prox, pac);
         }
@@ -20988,7 +21074,7 @@
         if ((tent[chave] || 0) >= 2) { invPasso('buffs', jan + ': o jogo não confirmou ' + nomes(ids) + ' (2 tentativas) — não tento mais nesta janela', 'erro'); return; }
         for (const k of Object.keys(tent)) if (!k.startsWith(h.date + '|')) delete tent[k];
         /* 2.83.5 — o passo 4 pode ter levado até ~1 min: se a janela já começou a preparar, não compro (iria para a seguinte) */
-        if (invEstadoJanelas(INV.meta, Date.now()) !== 'inscrito' || invProximaIdx(INV.meta, Date.now()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — toque de novo', 'info'); return; }
+        if (invEstadoJanelas(INV.meta, invAgora()) !== 'inscrito' || invProximaIdx(INV.meta, invAgora()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — toque de novo', 'info'); return; }
         tent[chave] = (tent[chave] || 0) + 1; guardar('inv_buff_tent', tent);
         for (const id of ids) { enviarWS({ type: 'invasion_buff_buy', data: { buffId: id, requestId: mkRid() } }); await dorme(900); }
         const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150);
@@ -21012,7 +21098,7 @@
         const tent = ler('inv_buff_tent', {}) || {};
         for (const k of Object.keys(tent)) if (!k.startsWith(h.date + '|')) delete tent[k];
         if ((tent[chave] || 0) >= 2) { invPasso('buffs', jan + ': o jogo não confirmou o pacote (2 tentativas) — não tento mais nesta janela', 'erro'); return; }
-        if (invEstadoJanelas(INV.meta, Date.now()) !== 'inscrito' || invProximaIdx(INV.meta, Date.now()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — toque de novo', 'info'); return; }
+        if (invEstadoJanelas(INV.meta, invAgora()) !== 'inscrito' || invProximaIdx(INV.meta, invAgora()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — toque de novo', 'info'); return; }
         tent[chave] = (tent[chave] || 0) + 1; guardar('inv_buff_tent', tent);
         enviarWS({ type: 'invasion_buff_buy', data: { buffId: INV_PACOTE_ID, requestId: mkRid() } });
         await dorme(900);
@@ -21024,18 +21110,20 @@
         invPasso('buffs', ok ? `${jan}: pacote comprado (${pgInt(pac.custo)})` : jan + ': pacote sem confirmação — confira o ouro e toque de novo', ok ? 'ok' : 'erro');
     }
     /* 2.88.0 — o toque do dono: compra o que falta das janelas de hoje, uma vez */
-    async function invBuffsClique() {
+    async function invBuffsClique(teto) { // teto = o valor do botão que o dono confirmou
         if (INV.agindo || INV.buffComprando) { invPasso('buffs', 'o helper está lendo a invasão — toque de novo em um minuto', 'info'); renderizar(); return; }
         INV.buffComprando = INV.agindo = true; renderizar();
         try {
             const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150);
-            const m = INV.meta, est = invEstadoJanelas(m, Date.now()), h = INV.hoje;
+            const m = INV.meta, est = invEstadoJanelas(m, invAgora()), h = INV.hoje;
             if (!h || INV.t === t0) invPasso('buffs', 'o jogo não respondeu — nada comprado; toque de novo', 'erro');
             else if (est !== 'inscrito') invPasso('buffs', est === 'abertas' ? 'a conta não está inscrita hoje — nada comprado' : 'agora não dá (' + est + ') — nada comprado', 'erro');
-            else await invComprarBuffs(m, h, invProximaIdx(m, Date.now()), true, true);
+            else if (!(invBuffsCusto() <= teto)) invPasso('buffs', `agora custa ${pgInt(invBuffsCusto())}, mais que os ${pgInt(teto)} confirmados — nada comprado; toque de novo`, 'erro'); // 2.89.1 — virou o dia ou mudou o preço
+            else await invComprarBuffs(m, h, invProximaIdx(m, invAgora()), true, true);
         } catch (e) { falhou('invasão (buffs)', e); }
         finally { INV.buffComprando = INV.agindo = false; renderizar(); }
     }
+    const invBuffsCusto = () => { const j = Number(INV.hoje && INV.hoje.precos && INV.hoje.precos.pacotePorJanela); return j > 0 ? j * invFaltamHoje() : NaN; };
     function invBuffsTela() {
         const p = INV.hoje && INV.hoje.precos, n = invFaltamHoje(), j = Number(p && p.pacotePorJanela) || 0;
         if (!n || !j) return '';
@@ -21055,7 +21143,7 @@
         const def = d.def || {}, boss = def.boss || {};
         const el = (boss.elements || []).filter(e => e && e.percent).map(e => `${rotuloElem(e.type)} ${e.percent > 0 ? '−' + e.percent + ' %' : '+' + (-e.percent) + ' %'}`).join(' · ') || 'sem resistências';
         const runs = (d.runs || []).slice().sort((a, b) => a.idx - b.idx).map(r => pgInt(Number(r.bossDamage)));
-        const est = invEstadoJanelas(INV.meta, agora), proxIdx = invProximaIdx(INV.meta, agora), prox = proxIdx != null ? INV.meta.janelas.find(j => j && j.idx === proxIdx) : null;
+        const est = invEstadoJanelas(INV.meta, invAgora()), proxIdx = invProximaIdx(INV.meta, invAgora()), prox = proxIdx != null ? INV.meta.janelas.find(j => j && j.idx === proxIdx) : null;
         const hora = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
         h += `<div class="pg-cx"><div class="pg-lin"><b>${escHtml(d.invasionNome || 'Invasão')}</b><span>${escHtml(d.bossName || boss.name || '?')}</span></div>
             <div class="pg-mut pg-peq">boss: ${escHtml(el)} · ${pgInt(d.participantes || 0)} participantes${prox && prox.startAtMs ? ' · próxima janela ' + hora(prox.startAtMs) : est === 'encerrada' ? ' · as janelas de hoje acabaram' : ''}</div>
@@ -21110,7 +21198,7 @@
         const bd = $('#pg-inv-destrancar'); if (bd) bd.onclick = () => invDestrancar().catch(e => falhou('invasão (destrancar)', e));
         const bb = $('#pg-inv-buff'); const aoTocar = () => {
             const n = invFaltamHoje(), j = Number(INV.hoje && INV.hoje.precos && INV.hoje.precos.pacotePorJanela) || 0, c = INV.confBuff;
-            if (c && c.ate > Date.now() && c.n === n && c.j === j) { INV.confBuff = null; invBuffsClique().catch(e => falhou('invasão (buffs)', e)); return; }
+            if (c && c.ate > Date.now() && c.n === n && c.j === j) { INV.confBuff = null; invBuffsClique(c.n * c.j).catch(e => falhou('invasão (buffs)', e)); return; }
             INV.confBuff = { ate: Date.now() + 8000, n, j }; renderizar(); setTimeout(() => { if (INV.confBuff && Date.now() >= INV.confBuff.ate) { INV.confBuff = null; renderizar(); } }, 8100);
         }; if (bb) bb.onclick = aoTocar;
         const bt = $('#pg-inv-top'); if (!bt) return;
