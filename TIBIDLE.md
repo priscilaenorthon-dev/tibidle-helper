@@ -8845,3 +8845,14 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Agora o dia que sobra passa para o Padrão (se nenhum outro dia o usa), e o botão da semana grava e confere esse dia também. Preset do dono (sem "TB ") continua intocado.
 - Gravado nas 3 contas pelo socket e relido igual; o caminho pelo botão só tem teste automático.
 - Teste: `invasao`.
+
+## 2.92.0 (25/12) — Invasão: caçar os marcos do Bestiário em fila e voltar sozinho
+- No INVASÃO NO MÁXIMO (1º toque), cada marco ganhou uma caixinha. Marcados os mapas, **CAÇAR N MARCOS E VOLTAR** (2 toques) caça um por um na lure máxima, para no marco
+  de 10–12 mil abates (não no de 50 mil) e, no fim, volta à caçada de antes com a mesma lure. Nada vem marcado: a lista e a ordem são do dono.
+- É o Completar bestiários em modo `marcos` (`BEST.modo`, guardado em `best_estado`). Diferenças: não aplica kit, não guarda nem devolve barra, a lista do Completar não muda, e não
+  começa com a party fora de caçada (não saberia para onde voltar). Entre os mapas passa pela cidade (vende e guarda), com a trava de 5 min entre ciclos.
+- Página recarregada: a fila espera o 1º frame do jogo antes de agir. A caçada de volta fica guardada até a party entrar nela; recusada, tenta 5 vezes.
+- Morte: a fila para e a party fica na cidade. Venda que falha ou 3 recusas para entrar: a fila para e a party volta à caçada de antes.
+- Com uma fila em andamento, outra não começa (vale para o Completar também).
+- **Sem teste ao vivo**: em 25/12 as 3 contas faziam os marcos por um script à parte e não foram recarregadas. Os números dos marcos (ritmo, contador, ouro) vêm dessas caçadas.
+- Testes: `bestiario-marcos` (novo: a fila inteira contra um jogo de mentira) e `progresso`.

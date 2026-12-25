@@ -12,7 +12,7 @@ const M = new Function(src.slice(ini, fim) + `
     return { PG_WIKI, PG_REFINO, PG_IMBU_BASES, pgNum, pgHoras, pgLerChaves, pgTierDaMochila, pgAvisoChaves,
              pgAbatesPorHunt, pgMesclarBestiario, pgEstagio, pgBonusConta,
              pgLinhasBestiario, pgTaxas, pgPlanoOffline, pgXpFalta, pgTipoPrey, pgLerPrey, pgTravasPrey, pgSugestaoPrey, pgRefino,
-             pgBasesImbu, pgNomesImbu, pgMateriaisImbu, pgProtecao, pgPlanoBestiario, pgFilaBestiario, PG_ABATES_POR_LURE, pgAlertaPrey, pgAvisoInvasao };`)();
+             pgBasesImbu, pgNomesImbu, pgMateriaisImbu, pgProtecao, pgPlanoBestiario, pgFilaBestiario, pgFilaMarcos, PG_ABATES_POR_LURE, pgAlertaPrey, pgAvisoInvasao };`)();
 
 const FX = JSON.parse(fs.readFileSync(path.join(raiz, 'testes/fixtures/progresso.json'), 'utf8'));
 const hunt = (t) => FX.hunts.find(h => h.title === t);
@@ -83,6 +83,14 @@ t('2.40.0 bestiário/completar: a fila é a ORDEM em que o dono marcou e cada ma
     assert.deepStrictEqual(M.pgFilaBestiario(l, [140, 999, 125]).map(f => [f.id, f.kills, f.value]), [[140, 10000, 9], [125, 4000, 3]]);
     assert.deepStrictEqual(M.pgFilaBestiario(l, new Set([140, 125])).map(f => f.id), l.map(x => x.id).filter(id => id === 140 || id === 125));
     assert.deepStrictEqual(M.pgFilaBestiario(l, []), []);
+});
+
+t('2.92.0 marcos da Invasão: ordem do dono, para no marco pedido; fechado, repetido, sem catálogo e acima do nível ficam de fora', () => {
+    const hs = [hb(142, 'Barbarian Camp', 20, 'attack', [[4000, 0], [10000, 1], [50000, 3]], 4), hb(49, 'Pits', 60, 'magicLevel', [[12000, 1], [50000, 2]], 4), hb(9, 'Alta', 300, 'attack', [[10000, 1]], 4)];
+    const f = M.pgFilaMarcos(hs, { 142: 100 }, [{ id: 49, kills: 12000 }, { id: 142, kills: 10000 }, { id: 49, kills: 12000 }, { id: 777, kills: 5 }, { id: 9, kills: 10000 }], 200);
+    assert.deepStrictEqual(f, [{ id: 49, kills: 12000, value: 1, bonus: 'magicLevel' }, { id: 142, kills: 10000, value: 1, bonus: 'attack' }]);
+    assert.deepStrictEqual(M.pgFilaMarcos(hs, { 142: 10000 }, [{ id: 142, kills: 10000 }], 200), []);
+    assert.deepStrictEqual(M.pgFilaMarcos(hs, null, null, 200), []);
 });
 
 t('2.11.11 bestiário: marco rápido com ganho < 1 pt não compensa (Dwarf Bridge +9 vida máx ≈ 0,6 pt)', () => {

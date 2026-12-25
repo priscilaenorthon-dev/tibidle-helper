@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.91.1
+// @version      2.92.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.91.1';
+    const VERSAO = '2.92.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -6650,7 +6650,7 @@
             /* v2.11.10 — a venda do modo "completar bestiário" falhou: o modo para (senão voltaria a tentar a cada 5 min) */
             /* v2.11.15 — e devolve os kits de antes (antes a foto era jogada fora e o kit do bestiário ficava);
              * o bestEncerrar espera o ciclo terminar antes de mexer nos perfis */
-            if ((origem === 'bestiario' || origem === 'bestiario_troca') && BEST.ativo) bestEncerrar('modo "completar" DESLIGADO (a venda falhou) — kits devolvidos', 'erro', 'perfis').catch(e => falhou('bestiário (encerrar)', e));
+            if ((origem === 'bestiario' || origem === 'bestiario_troca') && BEST.ativo) bestEncerrar(bestMarcos() ? 'marcos DESLIGADOS (a venda falhou) — voltando à caçada de antes' : 'modo "completar" DESLIGADO (a venda falhou) — kits devolvidos', 'erro', bestMarcos() ? 'tudo' : 'perfis').catch(e => falhou('bestiário (encerrar)', e));
         };
         try {
             log(`ciclo de venda (${origem}) iniciado — mochila ${c0 ? c0.pct + '% livre' : '?'}`, 'info');
@@ -18889,6 +18889,20 @@
         const ids = Array.isArray(ordem) ? ordem : (linhas || []).map(l => l.id).filter(id => ordem && ordem.has(id));
         return ids.map(id => porId.get(id)).filter(Boolean).map(l => { const a = l.ultimo || l.alvo; return { id: l.id, kills: a.kills, value: a.value, bonus: l.bonus }; });
     }
+    /* 2.92.0 — fila de marcos da Invasão: para no marco PEDIDO, não no último. pedidos = [{id, kills}] na ordem do dono; fora o que já fechou,
+     * o que não está no catálogo e o que pede nível maior */
+    function pgFilaMarcos(hunts, contadores, pedidos, nivel) {
+        const vistos = new Set(), out = [];
+        for (const p of (pedidos || [])) {
+            const h = p && (hunts || []).find(x => x && x.id === p.id), alvo = Number(p && p.kills);
+            if (!h || !h.bestiary || !(alvo > 0) || vistos.has(h.id) || (h.levelMin || 1) > nivel) continue;
+            if ((pgNum((contadores || {})[String(h.id)]) || 0) >= alvo) continue;
+            vistos.add(h.id);
+            const st = (h.bestiary.stages || []).filter(x => x && pgNum(x.kills) <= alvo);
+            out.push({ id: h.id, kills: alvo, value: st.reduce((a, x) => Math.max(a, pgNum(x.value) || 0), 0), bonus: h.bestiary.bonus });
+        }
+        return out;
+    }
     /* @@PROGRESSO-FIM */
     /* @@INVASAO-INICIO — Invasão (2.17.0): funções puras; testes/invasao.test.js roda este trecho no node. */
     /* =========================================================================
@@ -19583,7 +19597,7 @@
             const h = id[x.t.toLowerCase()]; if (h == null) continue;
             const falta = x.n - (Number(o.best[String(h)]) || 0); if (falta <= 0) continue;
             const g = pts[x.b] = pts[x.b] || invPontosDe(P, x.b === 'ataque' ? { refino: 1 } : { id: x.b, valor: 1 }, o.boss);
-            if (g.media > 0) L.push({ titulo: x.t, premio: INV_MARCO_NOME[x.b], falta, horas: falta / x.porHora, ganho: g.media, hoje: g.hoje });
+            if (g.media > 0) L.push({ id: h, kills: x.n, titulo: x.t, premio: INV_MARCO_NOME[x.b], falta, horas: falta / x.porHora, ganho: g.media, hoje: g.hoje });
         }
         return L.sort((a, b) => b.ganho / b.horas - a.ganho / a.horas);
     }
@@ -20108,18 +20122,19 @@
      * ====================================================================== */
     /* v2.40.0 — a lista de mapas é do dono (02/11: "quero selecionar os mapas; pode retirar as suas solicitações"): `marcados` é a
      * ORDEM em que ele marcou (array de ids); cada mapa vai até o ÚLTIMO marco (bestiário completo); sem "vale/não compensa". */
+    /* @@BEST-FLUXO-INICIO — testes/bestiario-marcos.test.js roda este trecho com um jogo de mentira */
     const BEST_PADRAO = { marcados: null, modelo: 'economica', fim: 'voltar', fimHunt: null };
     const bestOrdem = (c, linhas) => { const ids = new Set((linhas || []).map(l => l.id)); return (Array.isArray(c.marcados) ? c.marcados : []).map(Number).filter(id => ids.has(id)); };
     const bestCfg = () => Object.assign({}, BEST_PADRAO, ler('best_cfg', {}));
     const guardarBestCfg = (p) => guardar('best_cfg', Object.assign(bestCfg(), p));
-    const BEST = { ativo: false, fila: [], idx: 0, foto: null, passo: false, ocupado: false, restaurando: false, entrouEm: 0, falhas: 0, vender: false }; // passo = trocando de caçada; ocupado = encerrando; vender = bestiário fechado, falta vender na cidade
+    const BEST = { ativo: false, modo: null, carregou: 0, fila: [], idx: 0, foto: null, passo: false, ocupado: false, restaurando: false, entrouEm: 0, falhas: 0, vender: false }; // passo = trocando de caçada; ocupado = encerrando; vender = bestiário fechado, falta vender na cidade
     let _bestFiltro = ''; // v2.41.0 — o que o dono digitou no campo "nome do mapa" (sobrevive ao repinte)
-    const bestSalvar = () => guardar('best_estado', BEST.ativo ? { ativo: true, fila: BEST.fila, idx: BEST.idx, foto: BEST.foto, vender: !!BEST.vender, t: Date.now() } : null);
+    const bestSalvar = () => guardar('best_estado', BEST.ativo ? { ativo: true, modo: BEST.modo || null, fila: BEST.fila, idx: BEST.idx, foto: BEST.foto, vender: !!BEST.vender, t: Date.now() } : null);
     const bestAlvoId = () => (BEST.ativo && BEST.fila[BEST.idx] ? BEST.fila[BEST.idx].id : null);
     function bestRecarregar() {
         const e = ler('best_estado', null);
         if (!e || !e.ativo || !Array.isArray(e.fila) || !(e.idx <= e.fila.length)) return; // idx == fila.length: fechou o último, falta vender e ir ao destino
-        Object.assign(BEST, { ativo: true, fila: e.fila, idx: e.idx || 0, foto: e.foto || null, vender: !!e.vender, entrouEm: Date.now() });
+        Object.assign(BEST, { ativo: true, modo: e.modo || null, carregou: Date.now(), falhas: 0, fila: e.fila, idx: e.idx || 0, foto: e.foto || null, vender: !!e.vender, entrouEm: Date.now() });
         log(`bestiário: modo "completar" continua ligado — ${BEST.fila.length - BEST.idx} caçada(s) na fila`, 'info');
     }
     /* pt por unidade de cada bônus, somado nos 4 (a capacidade é uma só, da conta) */
@@ -20149,22 +20164,27 @@
         log(`bestiário: setup do Discord para ${h.title} — ${bdResumo(r)}${r.motivo === 'xph' ? ' (maior xp/h)' : r.motivo === 'data' ? ' (o mais recente)' : ''}`, 'info');
         await aplicarEmTodos('discord', h, { dcSetup: r.setup });
     }
+    const bestMarcos = () => BEST.modo === 'marcos';
     function bestDestino() {
+        if (bestMarcos()) return null; // marcos da Invasão: volta sempre para a caçada de antes
         const c = bestCfg();
         return c.fim === 'hunt' && c.fimHunt != null ? (CAT.hunts || []).find(x => x.id === c.fimHunt) || null : null;
     }
-    function bestIniciar() {
-        const c = bestCfg(), linhas = bestLinhas();
-        const fila = pgFilaBestiario(linhas, bestOrdem(c, linhas));
+    /* pedidos (2.92.0) = marcos da Invasão [{id, kills}]: para no marco pedido, não mexe na barra e volta à caçada de antes com a mesma lure */
+    function bestIniciar(pedidos) {
+        const marcos = Array.isArray(pedidos), c = bestCfg(), linhas = marcos ? [] : bestLinhas();
+        if (BEST.ativo || BEST.restaurando) { avisar('progresso', 'bestiário: já tem uma fila em andamento — pare essa antes', 'erro'); return; }
+        const fila = marcos ? pgFilaMarcos(CAT.hunts, PROG.best, pedidos, nivelAtual()) : pgFilaBestiario(linhas, bestOrdem(c, linhas));
         if (!fila.length) { avisar('progresso', 'bestiário: marque ao menos uma caçada', 'erro'); return; }
-        if (!socketAberto() || !ESTADO_WS.perfisDoServidor) { avisar('progresso', 'bestiário: socket sem perfis — dê F5 com o helper instalado', 'erro'); return; }
+        if (marcos && !(frameFresco() && ESTADO_WS.huntId != null)) { avisar('progresso', 'marcos: entre antes na caçada para onde a party deve voltar no fim', 'erro'); return; }
+        if (!socketAberto() || (!marcos && !ESTADO_WS.perfisDoServidor)) { avisar('progresso', 'bestiário: socket sem perfis — dê F5 com o helper instalado', 'erro'); return; }
         const ocup = travaJogo();
         if (ocup || SCAN.ativo) { avisar('progresso', 'bestiário: ' + (ocup || 'Scan') + ' em andamento — espera terminar', 'erro'); return; }
         if (ESTADO_WS.boss) { avisar('progresso', 'bestiário: boss em andamento — termina o boss antes', 'erro'); return; }
         const cacando = frameFresco() && ESTADO_WS.huntId != null;
         BEST.foto = { t: Date.now(), huntId: cacando ? ESTADO_WS.huntId : null, lureTier: cacando ? ESTADO_WS.frame.lureTier : null,
-                      profiles: fotoPerfis() };
-        Object.assign(BEST, { ativo: true, fila, idx: 0, entrouEm: Date.now(), falhas: 0, vender: false });
+                      profiles: marcos ? null : fotoPerfis() };
+        Object.assign(BEST, { ativo: true, modo: marcos ? 'marcos' : null, carregou: 0, fila, idx: 0, entrouEm: Date.now(), falhas: 0, vender: false });
         bestSalvar();
         const dest = bestDestino();
         avisar('progresso', `bestiário: modo "completar" LIGADO — ${fila.map(f => ((pgHuntCat(f.id) || {}).title || f.id) + ' até ' + pgInt(f.kills)).join(' → ')} · no fim: ${dest ? 'upar em ' + dest.title : 'voltar para onde estava'}`, 'ok');
@@ -20175,7 +20195,7 @@
     /* restaurar: 'fim' (vai upar no destino), 'tudo' (volta para onde estava), 'perfis' (só os kits), 'nada' */
     async function bestEncerrar(motivo, tipo, restaurar) {
         const foto = BEST.foto;
-        Object.assign(BEST, { ativo: false, foto: null });
+        Object.assign(BEST, { ativo: false, foto: null, modo: null });
         bestSalvar();
         log('bestiário: ' + motivo, tipo || 'info');
         if (!foto || restaurar === 'nada') { renderizar(); return; }
@@ -20194,16 +20214,31 @@
         } catch (e) { falhou('bestiário (encerrar)', e); }
         finally { BEST.restaurando = false; BEST.ocupado = false; if (_travaJogo === 'Bestiário') _travaJogo = null; renderizar(); }
     }
+    /* 2.92.0 — fim dos marcos: volta à caçada de antes. O estado só é apagado DEPOIS de entrar: F5 no meio da volta continua a volta */
+    async function bestVoltarMarcos() {
+        const f = BEST.foto || {}, h = pgHuntCat(f.huntId);
+        BEST.passo = true; _travaJogo = 'Bestiário'; renderizar();
+        try {
+            const r = h ? await scanEntrar(h, { lure: f.lureTier != null ? f.lureTier : 1 }) : { erro: 'a caçada de antes não está no catálogo' };
+            if (!BEST.ativo) return; // o dono tocou em PARAR no meio
+            if (r.erro && h && ++BEST.falhas < 5) { log(`marcos: não voltei para ${h.title} (tentativa ${BEST.falhas}) — ${r.erro}`, 'erro'); return; }
+            Object.assign(BEST, { ativo: false, foto: null, modo: null }); bestSalvar();
+            log(r.erro ? 'marcos: fechados, mas NÃO voltei à caçada de antes — ' + r.erro : `marcos: todos fechados ✓ de volta a ${h.title}, lure ${r.lure}`, r.erro ? 'erro' : 'ok');
+        } finally { BEST.passo = false; if (!BEST.restaurando && _travaJogo === 'Bestiário') _travaJogo = null; renderizar(); }
+    }
     async function bestPasso() {
         if (!BEST.ativo || BEST.passo || BEST.ocupado) return;
         if (SCAN.ativo || scanOcupado() || _cicloEmCurso || _aprendendo || _aplicando || ESTADO_WS.boss || cicloTravadoPorOutraAba()) return; // espera a vez
         if (_travaJogo || !socketAberto() || !CAT.hunts) return;
+        /* 2.92.0 — página recarregada: a party segue caçando no servidor e a tela ainda está no lobby. Sem esperar o 1º frame (ou a cidade),
+         * o helper pediria para entrar, levaria 3 recusas (already_hunting) e desligaria a fila */
+        if (BEST.carregou) { if (!frameFresco() && !(tid('actionbar-hunt') && Date.now() - BEST.carregou > 15000)) return; BEST.carregou = 0; }
         /* morte ou Auto Exit por ouro depois da última entrada: para e devolve os kits
          * (não reentra sozinho depois de uma morte, igual ao Scan). 12 h (expired) e
          * mochila cheia (cap_full) só fazem entrar de novo — depois da venda. */
         const en = ESTADO_WS.ultimoEnded;
         if (en && en.t > BEST.entrouEm && /death|dead|morte|no_gold/i.test(String(en.reason || ''))) {
-            await bestEncerrar(`a caçada terminou (${PG_FIM[en.reason] || en.reason}) — modo desligado, kits devolvidos`, 'erro', 'perfis');
+            await bestEncerrar(`a caçada terminou (${PG_FIM[en.reason] || en.reason}) — modo desligado${bestMarcos() ? '; a party ficou na cidade' : ', kits devolvidos'}`, 'erro', 'perfis');
             return;
         }
         const alvo = BEST.fila[BEST.idx];
@@ -20219,6 +20254,7 @@
             finally { BEST.passo = false; renderizar(); }
             return;
         }
+        if (!alvo && bestMarcos()) { await bestVoltarMarcos(); return; }
         if (!alvo) { await bestEncerrar('todos os bestiários da lista fechados ✓', 'ok', 'fim'); return; }
         const h = pgHuntCat(alvo.id);
         if (!h) { log(`bestiário: caçada ${alvo.id} não está no catálogo — pulei`, 'erro'); BEST.idx++; bestSalvar(); return; }
@@ -20253,33 +20289,34 @@
             if (r.erro) {
                 BEST.falhas++;
                 log(`bestiário: não entrei em ${h.title} — ${r.erro}`, 'erro');
-                if (BEST.falhas >= 3) { BEST.passo = false; _travaJogo = null; await bestEncerrar('3 falhas seguidas para entrar — modo desligado', 'erro', 'perfis'); }
+                if (BEST.falhas >= 3) { BEST.passo = false; _travaJogo = null; await bestEncerrar('3 falhas seguidas para entrar — modo desligado', 'erro', bestMarcos() ? 'tudo' : 'perfis'); }
                 return;
             }
             BEST.falhas = 0; BEST.entrouEm = Date.now();
             await dorme(1500);
             try { await bestiarioHunt(h); } catch (e) { /* armadura do bestiário é só refinamento do plano */ }
-            await bestAplicarKit(h); // kit Discord: barra + formação do melhor setup do mapa (bdMelhorSetup)
+            if (!bestMarcos()) await bestAplicarKit(h); // kit Discord: barra + formação do melhor setup do mapa (bdMelhorSetup)
         } finally {
             BEST.passo = false;
             if (!BEST.restaurando && _travaJogo === 'Bestiário') _travaJogo = null;
             renderizar();
         }
     }
+    /* @@BEST-FLUXO-FIM */
     function bestCartao() {
         let linhas;
         try { linhas = bestLinhas(); } catch (e) { falhou('bestiário (plano)', e); return ''; }
         if (BEST.ativo || BEST.restaurando) {
             const alvo = BEST.fila[BEST.idx], h = alvo ? pgHuntCat(alvo.id) : null;
             const k = alvo ? pgNum(PROG.best[String(alvo.id)]) : null;
-            const l = alvo ? linhas.find(x => x.id === alvo.id) : null;
+            const l = alvo ? linhas.find(x => x.id === alvo.id) : null, foto = BEST.foto || {}, volta = bestMarcos() ? pgHuntCat(foto.huntId) : null;
             const horas = l && k != null ? Math.max(0, alvo.kills - k) / l.abatesH : null;
             const dest = bestDestino();
-            return `<div class="pg-cx"><div class="pg-lin"><b>Completar bestiários</b><span class="tb-ok">${BEST.restaurando ? 'terminando…' : 'ligado · ' + Math.min(BEST.idx + 1, BEST.fila.length) + '/' + BEST.fila.length}</span></div>` +
+            return `<div class="pg-cx"><div class="pg-lin"><b>${bestMarcos() ? 'Marcos da Invasão' : 'Completar bestiários'}</b><span class="tb-ok">${BEST.restaurando ? 'terminando…' : 'ligado · ' + Math.min(BEST.idx + 1, BEST.fila.length) + '/' + BEST.fila.length}</span></div>` +
                 (BEST.vender ? `<div>bestiário fechado — <b>${BEST.passo ? 'vendendo na cidade' : 'esperando a vez de vender na cidade'}</b>${h ? ', depois ' + escHtml(h.title) : ''}</div>` :
                 h ? `<div>${BEST.passo ? 'indo para' : 'caçando'} <b>${escHtml(h.title)}</b>: ${pgInt(k)}/${pgInt(alvo.kills)} → ${pgBonusTxt(alvo.bonus, alvo.value)}${horas != null ? ' · ~' + pgHoras(horas) : ''}</div>` : '') +
-                (h && bestCfg().modelo === 'discord' ? (r => `<div class="pg-mut pg-peq">Discord: ${r ? escHtml(bdResumo(r)) : 'sem setup — Em área'}</div>`)(bestSetupDiscord(h)) : '') +
-                `<div class="pg-mut pg-peq">depois: ${BEST.fila.slice(BEST.idx + 1).map(f => escHtml((pgHuntCat(f.id) || {}).title || f.id)).join(', ') || '—'} · no fim: ${dest ? 'upar em ' + escHtml(dest.title) : 'voltar para onde estava'}</div>` +
+                (h && !bestMarcos() && bestCfg().modelo === 'discord' ? (r => `<div class="pg-mut pg-peq">Discord: ${r ? escHtml(bdResumo(r)) : 'sem setup — Em área'}</div>`)(bestSetupDiscord(h)) : '') +
+                `<div class="pg-mut pg-peq">depois: ${BEST.fila.slice(BEST.idx + 1).map(f => escHtml((pgHuntCat(f.id) || {}).title || f.id)).join(', ') || '—'} · no fim: ${dest ? 'upar em ' + escHtml(dest.title) : volta ? 'voltar para ' + escHtml(volta.title) + ', lure ' + (foto.lureTier || 1) : 'voltar para onde estava'}</div>` +
                 `<button type="button" class="tb-bt" id="pg-best-parar" ${BEST.restaurando ? 'disabled' : ''} style="width:100%;margin-top:4px">PARAR e voltar para onde estava</button></div>`;
         }
         const c = bestCfg(), ordem = bestOrdem(c, linhas), porId = new Map(linhas.map(l => [l.id, l]));
@@ -20323,7 +20360,7 @@
         }
         const mo = $('#pg-best-modelo'); if (mo) mo.onchange = () => { guardarBestCfg({ modelo: mo.value }); renderizar(); }; // repinta: o kit Discord mostra o setup de cada mapa
         const fi = $('#pg-best-fim'); if (fi) fi.onchange = () => guardarBestCfg(fi.value ? { fim: 'hunt', fimHunt: parseInt(fi.value) } : { fim: 'voltar', fimHunt: null });
-        const ir = $('#pg-best-ir'); if (ir) ligarDoisToques(ir, 'best-ir', 'confirmar: trocar de caçada?', bestIniciar);
+        const ir = $('#pg-best-ir'); if (ir) ligarDoisToques(ir, 'best-ir', 'confirmar: trocar de caçada?', () => bestIniciar());
         const pa = $('#pg-best-parar'); if (pa) ligarDoisToques(pa, 'best-parar', 'confirmar: parar e voltar?', () => { bestEncerrar('parado por você — voltando para onde estava', 'info', 'tudo').catch(e => falhou('bestiário (parar)', e)); });
     }
 
@@ -21276,12 +21313,16 @@
         X.fase = 'feito'; X.t = Date.now(); renderizar();
     }
     /* 2.91.0 — marcos do Bestiário e refino: só informa (dono, 25/12: "verificar maneiras" de ganhar os pontos que faltam) */
+    const invMarcosSel = () => { const a = ler('inv_marcos_sel', []); return Array.isArray(a) ? a.map(Number) : []; }; // 2.92.0 — nada vem marcado: a lista e a ordem são do dono
     function invGratisTela(X) {
         const M = X.marcos || [], R = X.refino || [], pts = (x) => `+${pgInt(x.ganho)} por janela${x.hoje != null ? ' (hoje +' + pgInt(x.hoje) + ')' : ''}`; let h = '';
+        const sel = invMarcosSel(), esc = sel.map(id => M.find(x => x.id === id)).filter(Boolean);
         if (M.length) {
             h += `<div class="pg-cx pg-peq"><b>Sem gastar no Mercado: marcos do Bestiário</b><div class="pg-mut">Valem para os 4 personagens, para sempre. Enquanto caça neles a conta ganha menos XP.</div>` +
-            M.map(x => `<div>• ${escHtml(x.titulo)}: ${x.premio}, ${pts(x)}; faltam ${pgInt(x.falta)} abates, ~${pgDec(x.horas, 1)} h</div>`).join('') +
-            `<div><b>todos: +${pgInt(M.reduce((a, x) => a + x.ganho, 0))} por janela em ~${pgInt(M.reduce((a, x) => a + x.horas, 0))} h</b></div></div>`;
+            M.map(x => `<label style="display:block;cursor:pointer"><input type="checkbox" data-pg-inv-marco="${x.id}" ${sel.includes(x.id) ? 'checked' : ''} ${BEST.ativo ? 'disabled' : ''} style="margin:0 4px 0 0;vertical-align:middle">${escHtml(x.titulo)}: ${x.premio}, ${pts(x)}; faltam ${pgInt(x.falta)} abates, ~${pgDec(x.horas, 1)} h</label>`).join('') +
+            `<div><b>todos: +${pgInt(M.reduce((a, x) => a + x.ganho, 0))} por janela em ~${pgInt(M.reduce((a, x) => a + x.horas, 0))} h</b></div>` +
+            (BEST.ativo ? '' : `<div class="pg-form"><button type="button" class="tb-bt" id="pg-inv-marcos" style="flex:1" ${esc.length ? '' : 'disabled'}>${esc.length ? `CAÇAR ${esc.length} MARCO${esc.length > 1 ? 'S' : ''} E VOLTAR · ~${pgDec(esc.reduce((a, x) => a + x.horas, 0), 1)} h` : 'marque os mapas'}</button></div>` +
+            '<div class="pg-mut">A ordem em que marcar é a ordem da fila. Entre um mapa e outro a party passa na cidade: vende e guarda. A barra de magias não muda. No fim volta à caçada de agora, com a mesma lure. Morte para a fila e a party fica na cidade. O jogo precisa ficar aberto.</div>') + '</div>';
         }
         if (R.length) h += `<div class="pg-cx pg-peq"><b>Refinar a arma no Uzgod (aba Forja)</b>${R.map(x => `<div>• ${VOC_CURTO[x.voc]}: ${escHtml(x.nome)} de +${x.de} a +${x.ate}, ${pts(x)}; ~${pgDec(x.gemas, 1)} gemas de refino na média</div>`).join('')}<div class="pg-mut">Até +4 a falha só gasta a gema. O helper não refina sozinho.</div></div>`;
         return h;
@@ -21295,6 +21336,7 @@
         const X = INV.max, f = X && X.fase, ocup = f === 'lendo' || f === 'fazendo';
         const rot = ocup ? '⏳ ' + (X.txt || '…') : f === 'pronto' ? ('CONFIRMAR: montar com o que eu tenho (não gasta nada)') : '🏆 INVASÃO NO MÁXIMO';
         let h = `<div class="pg-form"><button type="button" class="tb-bt pri" id="pg-inv-max" style="flex:1" ${ocup ? 'disabled' : ''}>${escHtml(rot)}</button></div>`;
+        if ((BEST.ativo || BEST.restaurando) && bestMarcos()) h += bestCartao(); // 2.92.0 — a fila de marcos em andamento, com o PARAR
         if (!X) return h + '<div class="pg-mut pg-peq">Serve em qualquer conta: calcula com o nível, as skills e as peças dela. O 1º toque só olha: os itens, os imbuements e a formação que você já tem. O 2º toque monta os presets dos 7 dias com isso e liga o TOP 100, sem gastar. Se houver coisa melhor à venda ele avisa, e a compra tem botão próprio. Os buffs também.</div>' + invDestrancarTela();
         if (f === 'erro') h += `<div class="pg-atencao">${escHtml(X.txt)}</div>`;
         if (f === 'pronto') {
@@ -21626,6 +21668,9 @@
         return h + ajuda;
     }
     function ligarInvasao() {
+        $$('[data-pg-inv-marco]').forEach(cb => { cb.onchange = () => { const id = Number(cb.dataset.pgInvMarco), a = invMarcosSel().filter(x => x !== id); guardar('inv_marcos_sel', cb.checked ? a.concat([id]) : a); renderizar(); }; });
+        const mc = $('#pg-inv-marcos'); if (mc) ligarDoisToques(mc, 'inv-marcos', 'confirmar: sair da caçada agora?', () => { const M = (INV.max && INV.max.marcos) || []; bestIniciar(invMarcosSel().map(id => M.find(x => x.id === id)).filter(Boolean).map(x => ({ id: x.id, kills: x.kills }))); });
+        if (bestMarcos()) { const pa = $('#pg-best-parar'); if (pa) ligarDoisToques(pa, 'best-parar', 'confirmar: parar e voltar?', () => { bestEncerrar('marcos parados por você — voltando para onde estava', 'info', 'tudo').catch(e => falhou('bestiário (parar)', e)); }); }
         const bm = $('#pg-inv-max'); if (bm) bm.onclick = () => { const f = INV.max && INV.max.fase; if (f === 'lendo' || f === 'fazendo') return; (f === 'pronto' ? invMaxFazer(false) : invMaxLer()).catch(e => falhou('invasão no máximo', e)); };
         const bc = $('#pg-inv-comprar'); if (bc) bc.onclick = () => { if (INV.max && INV.max.fase === 'pronto') invMaxFazer(true).catch(e => falhou('invasão no máximo', e)); };
         const bd = $('#pg-inv-destrancar'); if (bd) bd.onclick = () => invDestrancar().catch(e => falhou('invasão (destrancar)', e));
