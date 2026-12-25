@@ -216,6 +216,11 @@ t('2.88.0 — nada de buff sem o toque: o laço do TOP 100 chama invComprarBuffs
     assert(src.includes('await invComprarBuffs(m, h, prox, simOk);'));
     assert(src.includes('if (pac && pac.comprar && !clicou)') && src.indexOf('if (pac && pac.comprar && !clicou)') < src.indexOf('if (pac) return invComprarPacote'));
 });
+t('2.90.2 — toda inscrição leva comBuff: sem o campo o servidor responde invasion_unavailable (25/12, XundaBr)', () => {
+    const envios = src.split('\n').filter(l => /enviarWS\(\{ type: 'invasion_join'|trPedir\('invasion_join'/.test(l));
+    assert.strictEqual(envios.length, 3); for (const l of envios) assert(/comBuff: (true|false)/.test(l), l.trim());
+    assert.strictEqual(envios.filter(l => /comBuff: true/.test(l)).length, 1, 'só o botão dos buffs gasta');
+});
 t('2.87.2 — jogo 1.3.7: inscrição grátis no texto do custo', () => {
     assert.strictEqual(M.invCustoTxt({ inscricao: 0, inscricaoPaga: true, pacotePorJanela: 200000 }), 'inscrição grátis + pacote de buffs 200000 por janela');
 });

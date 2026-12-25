@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.90.1
+// @version      2.90.2
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.90.1';
+    const VERSAO = '2.90.2';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -21322,7 +21322,7 @@
             else if (est === 'abertas') {
                 if (agora - INV.joinT > 5 * 60000) {
                     INV.joinT = agora;
-                    enviarWS({ type: 'invasion_join', data: { requestId: mkRid() } });
+                    enviarWS({ type: 'invasion_join', data: { requestId: mkRid(), comBuff: false } }); // 2.90.2 — sem o campo o servidor recusa (invasion_unavailable); false = grátis, sem buffs
                     await esperarQue(() => INV.meta && INV.meta.inscrito, 6000, 200);
                     const ok = !!(INV.meta && INV.meta.inscrito);
                     invPasso('inscricao', ok ? 'inscrito agora' : 'inscrição enviada sem confirmação — tento de novo em 5 min', ok ? 'ok' : 'erro');
@@ -26077,7 +26077,7 @@
             // trCasaResposta ignora o resto, menos a recusa meta_result applied:false, que volta com o notice); sem resposta, só se o
             // estado guardado passou de não-inscrito a inscrito DEPOIS do envio
             const inv0 = ESTADO_WS.tr && ESTADO_WS.tr.invasao ? Object.assign({}, ESTADO_WS.tr.invasao) : null, tEnvio = Date.now();
-            const rr = await trPedir('invasion_join', {}, ['invasion_update', 'meta_result']);
+            const rr = await trPedir('invasion_join', { comBuff: false }, ['invasion_update', 'meta_result']);
             const res = rr.erro === 'sem_resposta'
                 ? (trInscreveuDepois(inv0, ESTADO_WS.tr && ESTADO_WS.tr.invasao, tEnvio) ? { msg: 'inscrito na Invasão' } : { erro: true, code: 'nao_confirmou', msg: 'Invasão: ' + trErroTxt('nao_confirmou') })
                 : trResposta(rr, 'Invasão', 'inscrito na Invasão');

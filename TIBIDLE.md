@@ -8805,3 +8805,10 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Agora o mesmo botão (2 toques, valor como teto) manda `invasion_join {comBuff: true}` quando falta a inscrição. Se um dia a inscrição voltar a custar, ele não manda.
   A resposta sai logo abaixo do botão com o TOP 100 desligado.
 - Teste: `invasao`.
+
+## 2.90.2 (25/12) — a inscrição automática do TOP 100 era recusada
+- Ao vivo na XundaBr: `invasion_join {requestId}` sem o campo `comBuff` → erro `invasion_unavailable`; o mesmo com `comBuff: false` → `meta_result applied:true`, sem gastar ouro.
+  O cliente do jogo sempre manda o campo (aviso do servidor para cliente velho: "A inscrição mudou. Atualize a página").
+- Corrigido nos dois pontos que inscrevem de graça: agente do TOP 100 e o Progresso (treinador).
+- 2.90.1 conferida ao vivo na u2tag: INSCREVER + BUFFS tirou 600.000 (10.157.020 → 9.557.020), 3 janelas com `pacote_dia`.
+- Teste: `invasao`.
