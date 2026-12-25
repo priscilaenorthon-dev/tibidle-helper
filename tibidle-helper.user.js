@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.90.0
+// @version      2.90.1
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.90.0';
+    const VERSAO = '2.90.1';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -21424,9 +21424,13 @@
         const tent = ler('inv_buff_tent', {}) || {};
         for (const k of Object.keys(tent)) if (!k.startsWith(h.date + '|')) delete tent[k];
         if ((tent[chave] || 0) >= 2) { invPasso('buffs', jan + ': o jogo não confirmou o pacote (2 tentativas) — não tento mais nesta janela', 'erro'); return; }
-        if (invEstadoJanelas(INV.meta, invAgora()) !== 'inscrito' || invProximaIdx(INV.meta, invAgora()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — toque de novo', 'info'); return; }
+        const est = invEstadoJanelas(INV.meta, invAgora());
+        if ((est !== 'inscrito' && est !== 'abertas') || invProximaIdx(INV.meta, invAgora()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — toque de novo', 'info'); return; }
         tent[chave] = (tent[chave] || 0) + 1; guardar('inv_buff_tent', tent);
-        enviarWS({ type: 'invasion_buff_buy', data: { buffId: INV_PACOTE_ID, requestId: mkRid() } });
+        /* 2.90.1 — sem inscrição, o botão do jogo é "Inscrever + buff do dia" = invasion_join {comBuff: true}: um comando faz os dois.
+         * O invasion_buff_buy é só para quem já está inscrito. */
+        if (est === 'abertas') { INV.joinT = Date.now(); enviarWS({ type: 'invasion_join', data: { requestId: mkRid(), comBuff: true } }); }
+        else enviarWS({ type: 'invasion_buff_buy', data: { buffId: INV_PACOTE_ID, requestId: mkRid() } });
         await dorme(900);
         const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150);
         const bpj = (INV.hoje && INV.hoje.buffsPorJanela) || {};
@@ -21441,9 +21445,10 @@
         INV.buffComprando = INV.agindo = true; renderizar();
         try {
             const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150);
-            const m = INV.meta, est = invEstadoJanelas(m, invAgora()), h = INV.hoje;
+            const m = INV.meta, est = invEstadoJanelas(m, invAgora()), h = INV.hoje, ins = est === 'abertas' ? invInscricaoDecisao(m, h) : null;
             if (!h || INV.t === t0) invPasso('buffs', 'o jogo não respondeu — nada comprado; toque de novo', 'erro');
-            else if (est !== 'inscrito') invPasso('buffs', est === 'abertas' ? 'a conta não está inscrita hoje — nada comprado' : 'agora não dá (' + est + ') — nada comprado', 'erro');
+            else if (est !== 'inscrito' && est !== 'abertas') invPasso('buffs', 'agora não dá (' + est + ') — nada comprado', 'erro');
+            else if (ins && ins !== 'ir') invPasso('buffs', ins === 'cara' ? `a inscrição de hoje custa ${pgInt(h.precos.inscricao)}, fora do valor do botão — inscreva-se pela tela do jogo` : 'a conta não está inscrita e a inscrição de hoje não foi lida — nada comprado; toque de novo', 'erro');
             else if (!(invBuffsCusto() <= teto)) invPasso('buffs', `agora custa ${pgInt(invBuffsCusto())}, mais que os ${pgInt(teto)} confirmados — nada comprado; toque de novo`, 'erro'); // 2.90.0 — virou o dia ou mudou o preço
             else await invComprarBuffs(m, h, invProximaIdx(m, invAgora()), true, true);
         } catch (e) { falhou('invasão (buffs)', e); }
@@ -21454,7 +21459,10 @@
         const p = INV.hoje && INV.hoje.precos, n = invFaltamHoje(), j = Number(p && p.pacotePorJanela) || 0;
         if (!n || !j) return '';
         const conf = INV.confBuff && INV.confBuff.ate > Date.now() && INV.confBuff.n === n && INV.confBuff.j === j;
-        return `<div class="pg-form"><button type="button" class="tb-bt" id="pg-inv-buff" style="flex:1" ${INV.buffComprando ? 'disabled' : ''}>${INV.buffComprando ? '⏳ comprando…' : conf ? `CONFIRMAR: gastar ${pgInt(n * j)} em buffs` : `COMPRAR BUFFS DE HOJE — ${pgInt(n * j)} (${n} janela${n > 1 ? 's' : ''})`}</button></div>`;
+        const semInsc = invEstadoJanelas(INV.meta, invAgora()) === 'abertas'; // 2.90.1 — o mesmo toque inscreve
+        /* 2.90.1 — a resposta do toque logo abaixo do botão: com o TOP 100 desligado ela não aparecia em lugar nenhum */
+        const p3 = INV.passos.buffs, txt = p3 && !invLigado() ? `<div class="${p3.nivel === 'erro' ? 'pg-atencao' : 'pg-cx'} pg-peq">${escHtml(p3.txt)}</div>` : '';
+        return `<div class="pg-form"><button type="button" class="tb-bt" id="pg-inv-buff" style="flex:1" ${INV.buffComprando ? 'disabled' : ''}>${INV.buffComprando ? '⏳ comprando…' : conf ? `CONFIRMAR: ${semInsc ? 'inscrever e ' : ''}gastar ${pgInt(n * j)} em buffs` : `${semInsc ? 'INSCREVER + BUFFS' : 'COMPRAR BUFFS'} DE HOJE — ${pgInt(n * j)} (${n} janela${n > 1 ? 's' : ''})`}</button></div>${txt}`;
     }
     /* v2.72.0 — UM BOTÃO SÓ (dono, 30/11): TOP 100 ligado/desligado. Ligar pede 2 toques (gasta ouro com buffs); desligar, 1.
      * O resto da tela é só leitura: o que cada agente fez, a situação no ranking e o plano por personagem. */

@@ -8796,3 +8796,12 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Ao vivo (24/12, ShamanBr): `invasion_today {v:2, conjuntoId}` devolve `aberto` com peças, magias, suporte e munição daquele preset, mas a POSIÇÃO é sempre a da invasão de
   hoje. Conferir a posição dos outros dias dava "sem confirmação" falso em 5 deles; agora ela só é conferida no próprio dia. Anel de plasma não gastou na janela das 18:00.
 - Testes: `invasao`, `invsim`, `arena`, `autohunt`, `mercado`, `presets`.
+
+## 2.90.1 (25/12) — COMPRAR BUFFS com a conta sem inscrição
+- Dono, na u2tag: o botão dos buffs "não aperta" o INSCREVER + BUFF DO DIA do jogo. Sem inscrição, o helper parava em "a conta não está inscrita" e não mandava nada;
+  com o TOP 100 desligado, nem o motivo aparecia.
+- Cliente do jogo: `invasion_join {requestId, comBuff}` — `true` = "Inscrever + buff do dia" (inscreve e cobra as janelas abertas), `false` = sem buffs.
+  `invasion_buff_buy {buffId: 'pacote_dia'}` só aparece para quem já está inscrito.
+- Agora o mesmo botão (2 toques, valor como teto) manda `invasion_join {comBuff: true}` quando falta a inscrição. Se um dia a inscrição voltar a custar, ele não manda.
+  A resposta sai logo abaixo do botão com o TOP 100 desligado.
+- Teste: `invasao`.

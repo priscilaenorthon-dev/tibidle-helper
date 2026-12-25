@@ -584,6 +584,20 @@ const assinc = [
         X = novo(); await X.F.invBuffsClique(200000); assert.ok(!X.comprou); assert.ok(/600000/.test(X.INV.passos.buffs));
         X = novo(); await X.F.invBuffsClique(600000); assert.ok(X.comprou);
         X = novo(); X.INV.hoje.precos = null; await X.F.invBuffsClique(600000); assert.ok(!X.comprou, 'sem preço lido');
+    }),
+    ta('2.90.1 — buffs sem inscrição (25/12, u2tag): o toque manda UM invasion_join {comBuff: true}, como o botão do jogo; inscrito manda invasion_buff_buy', async () => {
+        const fut = Date.now() + 3600000, meta = (inscrito) => ({ date: 'd', inscrito, janelas: [0, 1, 2].map(idx => ({ idx, startAtMs: fut + idx, durNominalMs: 1 })) });
+        const novo = (inscrito, inscricao, servidor) => jogo({ INV: { hoje: { date: 'd', precos: { inscricao, pacotePorJanela: 200000 }, buffs: [], buffsPorJanela: {} }, meta: meta(inscrito) }, servidor,
+            amb: { mkRid: () => 'r1', ouroAtual: () => 9711213, INV_RESERVA_OURO: 300000, invPedirHoje: () => { X.INV.t++; }, invPasso: (k, x) => { X.INV.passos[k] = x; } } },
+            ['invBuffsClique', 'invComprarBuffs', 'invComprarPacote'], ['invAgora', 'invFaltamHoje', 'invBuffsCusto']);
+        const paga = (o, I) => { I.meta.inscrito = true; I.hoje.buffsPorJanela = { 0: ['pacote_dia'], 1: ['pacote_dia'], 2: ['pacote_dia'] }; };
+        X = novo(false, 0, paga); await X.F.invBuffsClique(600000);
+        assert.deepStrictEqual(X.env.map(o => [o.type, o.data.comBuff, o.data.buffId]), [['invasion_join', true, undefined]], X.logs.join(' | ')); assert.ok(/comprado/.test(X.INV.passos.buffs), X.INV.passos.buffs);
+        X = novo(true, 0, paga); await X.F.invBuffsClique(600000);
+        assert.deepStrictEqual(X.env.map(o => [o.type, o.data.comBuff, o.data.buffId]), [['invasion_buff_buy', undefined, 'pacote_dia']]);
+        X = novo(false, 167000, paga); await X.F.invBuffsClique(600000); assert.strictEqual(X.env.length, 0, 'inscrição paga não está no valor confirmado'); assert.ok(/inscri/.test(X.INV.passos.buffs));
+        X = novo(false, 0, paga); await X.F.invBuffsClique(400000); assert.strictEqual(X.env.length, 0, 'o teto vale também sem inscrição');
+        X = novo(false, 0, null); await X.F.invBuffsClique(600000); assert.strictEqual(X.env.length, 1); assert.ok(/sem confirma/.test(X.INV.passos.buffs));
     })
 ];
 (async () => { for (const f of assinc) await f(); console.log(`${n} testes ok` + (process.exitCode ? ' · FALHARAM' : '')); })();
