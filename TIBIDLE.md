@@ -8812,3 +8812,10 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Corrigido nos dois pontos que inscrevem de graça: agente do TOP 100 e o Progresso (treinador).
 - 2.90.1 conferida ao vivo na u2tag: INSCREVER + BUFFS tirou 600.000 (10.157.020 → 9.557.020), 3 janelas com `pacote_dia`.
 - Teste: `invasao`.
+
+## 2.90.3 (25/12) — o NO MÁXIMO imbui a peça que já está presa no preset
+- Peça comprada e presa em outro navegador não está em `inv_pinos` daqui, então contava como "pino do dono" e o espaço inteiro era pulado: ficava sem imbuement
+  (XundaBr, 25/12: jungle rod e 2 jade hats sem Epiphany). Agora o espaço continua sem compra e sem troca, mas a própria peça presa pode ser imbuída.
+  Peça vestida ou com imbuements desconhecidos continua de fora.
+- COMPRAR E MONTAR conferido ao vivo na u2tag (com a 2.90.1/2.90.2): Precision na rift crossbow e num warrior helmet de 5.000, gasto 2.999.960 = o teto confirmado.
+- Teste: `invasao`.

@@ -475,6 +475,15 @@ t('invMaximo: não compra o que a conta já tem guardado, nem duas vezes para o 
     assert.strictEqual(M.invMaximo(Object.assign({}, o, { pecas: [], copias: [venda('w', 6), venda('x', 6.1)] })).passos.length, 1);
     assert.strictEqual(M.invMaximo(Object.assign({}, o, { pecas: [], presos: { SORCERER: new Map([['necklace', 'z']]) } })).passos.length, 0);
 });
+t('2.90.3 — invMaximo imbui a peça já presa no preset (comprada noutro navegador), sem trocar nem comprar no espaço dela', () => {
+    const chapeu = (o) => Object.assign({ nome: 'jade hat', slot: 'head', attrs: { imbuementslot: 1, 'skillboost magic level': 3, magiclevelpoints: 2 }, forja: {} }, o), presos = { SORCERER: new Map([['head', 'h']]) };
+    const o = { copias: [chapeu({ orderId: 'x', preco: 1000, attrs: { imbuementslot: 1, 'skillboost magic level': 3, magiclevelpoints: 9 } })], ctx: CTX2(), pode: soFei, imb: IMB, ouro: 9e6, presos, ocupadas: ['h'] };
+    const r = M.invMaximo(Object.assign({ pecas: [chapeu({ iid: 'h', origem: 'depósito' }), chapeu({ iid: 'outro', origem: 'mochila' })] }, o));
+    assert.deepStrictEqual(r.passos.map(x => [x.iid, x.voc, x.slot, x.imb, x.orderId]), [['h', 'SORCERER', 'head', ['Epiphany'], null]]); assert(r.passos[0].ganho > 0);
+    assert.strictEqual(M.invMaximo(Object.assign({ pecas: [chapeu({ iid: 'h', origem: 'depósito', imbuements: [{ category: 16, base: 3 }] })] }, o)).passos.length, 0, 'já imbuída');
+    assert.strictEqual(M.invMaximo(Object.assign({ pecas: [chapeu({ iid: 'h', origem: 'corpo', dono: 'SORCERER' })] }, o)).passos.length, 0, 'vestida: gastaria na caçada');
+    assert.strictEqual(M.invMaximo(Object.assign({ pecas: [chapeu({ iid: 'h', origem: 'mochila', semLeitura: true })] }, o)).passos.length, 0, 'sem saber os imbuements');
+});
 t('invMaximo: uma peça guardada não serve de base para os dois magos (o 2º ainda precisa comprar)', () => {
     const hat = (o) => Object.assign({ nome: 'chapéu', slot: 'head', attrs: { magiclevelpoints: 4 }, forja: {} }, o), T = { SORCERER: 40000, DRUID: 40000 };
     const r = M.invMaximo({ pecas: [hat({ iid: 'h', origem: 'depósito' })], copias: [hat({ orderId: 'a', preco: 90000 }), hat({ orderId: 'b', preco: 90000 })], ctx: [{ c: FICHA, total: T }], pode: (p, v) => v === 'SORCERER' || v === 'DRUID', imb: IMB, ouro: 9e6 });

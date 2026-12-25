@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.90.2
+// @version      2.90.3
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.90.2';
+    const VERSAO = '2.90.3';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19364,8 +19364,9 @@
         const somaDif = (E, E2) => E2.map((e, i) => e.pontos - E[i].pontos);
         let cands = [];
         for (const [v, s] of INV_VOCS.flatMap(x => INV_SLOTS.map(y => [x, y]))) {
-            if (o.presos && o.presos[v] && o.presos[v].has(s)) continue; // pino do dono: a compra não entraria no preset
-            for (const p of o.pecas.filter(q => q.origem !== 'corpo' && q.iid && !presa.has(q.iid)).concat((o.copias || []).filter(q => !INV_MAX_NAO.has(String(q.nome).toLowerCase())))) {
+            /* pino que não é deste navegador: não se compra nem se troca ali, mas a peça presa pode ser imbuída (25/12: compradas noutro PC, ficavam sem imbuement) */
+            const pino = o.presos && o.presos[v] && o.presos[v].has(s) ? o.presos[v].get(s) : null;
+            for (const p of pino ? o.pecas.filter(q => q.origem !== 'corpo' && q.iid === pino) : o.pecas.filter(q => q.origem !== 'corpo' && q.iid && !presa.has(q.iid)).concat((o.copias || []).filter(q => !INV_MAX_NAO.has(String(q.nome).toLowerCase())))) {
                 if (!invServe(p, v, s, o.pode)) continue;
                 const cabe = invImbCabe(p, v), nomes = cabe.nomes.filter(n => custoImb(n) != null), preco = p.orderId ? Number(p.preco) || 0 : 0;
                 for (let k = p.orderId ? 0 : 1; k < 1 << nomes.length; k++) { // todas as combinações: o 2º imbuement da lista pode render mais por ouro que o 1º
