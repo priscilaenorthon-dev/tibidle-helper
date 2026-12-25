@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.90.3
+// @version      2.90.4
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.90.3';
+    const VERSAO = '2.90.4';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19411,13 +19411,13 @@
     }
     /* 2.87.0 — Train Party (+3 de distância no Paladino, +3 no Cavaleiro) × Blood Rage (corpo a corpo × 1,35 só no Cavaleiro).
      * 2.87.2 — o +3 do Train Party entra DEPOIS do Sharpshooter (× 1,4 só na skill treinada) e o × 1,35 do Blood Rage também só na treinada
-     * (motor do jogo: partyBonus soma à parte; tiro previsto 1.018 × 1.045 medido em 23/12). meleeT = a treinada. Pedido do dono (23/12, guia da TV de Souza): Train Party; o Blood Rage só volta se o
-     * simulador der a ele mais de 1 % do dano da party. o = {cav, cavSoma (parte de golpes que somam skill+ataque), palFis, melee, dist, total, perto} */
+     * (motor do jogo: partyBonus soma à parte; tiro previsto 1.018 × 1.045 medido em 23/12). meleeT = a treinada. 2.90.4 (dono, 25/12): vale o que der mais pontos; antes o Blood Rage
+     * só entrava com mais de 1 % do dano da party na frente. o = {cav, cavSoma (parte de golpes que somam skill+ataque), palFis, melee, dist, total, perto} */
     function invApoioCav(o) {
         const m = Number(o.melee) || 74, dist = Number(o.dist) || 114, mT = Number(o.meleeT) || 0, queda = 1 - (m + 3) / (mT > 0 ? m + Math.floor(mT * 1.35) - mT : m * 1.35), soma = Number(o.cavSoma) || 0;
         const perdeCav = (Math.max(0, o.cav - soma) * 0.95 + soma * 0.45) * queda, ganhaPal = o.perto === false ? 0 : (Number(o.palFis) || 0) * 0.92 * 3 / dist;
         const dif = ganhaPal - perdeCav;
-        return { suporte: o.perto !== false && dif >= -0.01 * (Number(o.total) || 0) ? 'Train Party' : 'Blood Rage', perdeCav: Math.round(perdeCav), ganhaPal: Math.round(ganhaPal), dif: Math.round(dif) };
+        return { suporte: o.perto !== false && dif >= 0 ? 'Train Party' : 'Blood Rage', perdeCav: Math.round(perdeCav), ganhaPal: Math.round(ganhaPal), dif: Math.round(dif) };
     }
     /* 'COMBAT_DEATHDAMAGE' → 'death'; sem elemento (tiro, golpe) = físico */
     const invElemCurto = (t) => String(t || '').replace(/^COMBAT_/i, '').replace(/DAMAGE$/i, '').toLowerCase() || 'physical';

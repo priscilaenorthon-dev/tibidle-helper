@@ -169,9 +169,10 @@ t('2.87.0 — o pacote do dia conta como todos os buffs da janela (sem ele a pro
     assert.deepStrictEqual(M.invBuffsDaJanela(d, 1).map(b => b.id), ['dano_10']);
     assert.strictEqual(M.invBuffsDaJanela(d, 0).length, 0);
 });
-t('2.87.0 — Train Party × Blood Rage: quase empate = Train Party (pedido do dono); Paladino longe ou Cavaleiro forte = Blood Rage', () => {
+t('2.87.0 — Train Party × Blood Rage: vale o que der mais pontos, sem folga (2.90.4, dono 25/12); Paladino longe ou Cavaleiro forte = Blood Rage', () => {
     const b = { cav: 13851, cavSoma: 3877, palFis: 55300, melee: 74, dist: 114, total: 195000 };
-    const r = M.invApoioCav(b); assert.strictEqual(r.suporte, 'Train Party'); assert(Math.abs(r.dif) < 1950, 'dif ' + r.dif);
+    const r = M.invApoioCav(b); assert(r.dif < 0 && r.dif > -1950, 'dif ' + r.dif); assert.strictEqual(r.suporte, 'Blood Rage');
+    const p = M.invApoioCav(Object.assign({}, b, { palFis: 160000 })); assert(p.dif > 0); assert.strictEqual(p.suporte, 'Train Party');
     assert.strictEqual(M.invApoioCav(Object.assign({}, b, { perto: false })).suporte, 'Blood Rage');
     assert.strictEqual(M.invApoioCav(Object.assign({}, b, { cav: 60000 })).suporte, 'Blood Rage');
 });

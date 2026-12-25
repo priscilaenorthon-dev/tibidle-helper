@@ -8819,3 +8819,10 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
   Peça vestida ou com imbuements desconhecidos continua de fora.
 - COMPRAR E MONTAR conferido ao vivo na u2tag (com a 2.90.1/2.90.2): Precision na rift crossbow e num warrior helmet de 5.000, gasto 2.999.960 = o teto confirmado.
 - Teste: `invasao`.
+
+## 2.90.4 (25/12) — suporte do Cavaleiro na Invasão: vale o que der mais pontos
+- Antes o Train Party ficava enquanto a perda fosse até 1 % do dano da party (pedido do dono em 23/12). Agora `invApoioCav` escolhe o maior, sem folga (dono, 25/12).
+- Conta com os números de 25/12 (Vozerion) e o Whirlwind Throw em 25–30 % do dano do Cavaleiro (141 replays de 24/12): Blood Rage na frente por
+  ≈ 370 pontos/janela na ShamanBr, ≈ 500 na u2tag e ≈ 300 na XundaBr. É estimativa do simulador; falta medir numa janela.
+- 93 das 141 contas dos replays de 24/12 usavam Blood Rage; 48, Train Party.
+- Teste: `invasao`.
