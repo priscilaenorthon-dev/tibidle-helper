@@ -634,7 +634,7 @@ const assinc = [
         const novo = (aceita) => { let gravado = null; const J = jogo({ INV: { hoje: JSON.parse(JSON.stringify(h)), pecas: [] },
             servidor: (o, I) => { if (o.type === 'invasion_preset_save') gravado = { id: o.data.conjuntoId, membros: o.data.preset.membros }; else if (aceita && o.data.op.t === 'ligar') I.hoje.semana[1].conjuntoId = o.data.op.id; },
             amb: { INV_BOSS_DIA: { a_horda: 'Thraw' }, invCtxSemana: async () => [{ boss: 'Thraw', d: { def: {} }, sim: { plano: PLANO() } }], clonar: x => JSON.parse(JSON.stringify(x)), invPinosDoDia: () => ({ pinos: {}, troca: {}, armas: {}, ganho: {}, c: {} }),
-                invLerConjunto: async (id) => ({ membros: gravado && gravado.id === id ? gravado.membros : MEMBROS() }), invMunicaoAlvo: () => null, invPedirHoje: () => { J.INV.t++; } } }, ['invSalvarSemana', 'invGuardarPinos', 'invPresetIgual'], []); return J; };
+                invLerConjunto: async (id) => ({ membros: gravado && gravado.id === id ? gravado.membros : MEMBROS() }), invMunicaoAlvo: () => null, invPedirHoje: () => { J.INV.t++; } } }, ['invSalvarSemana', 'invGuardarPinos', 'invPresetIgual', 'invsimAnotaGanho'], []); return J; };
         X = novo(true); assert.deepStrictEqual(await X.F.invSalvarSemana(), { n: 1, falhas: [] });
         assert.deepStrictEqual(X.env.map(o => o.data.conjuntoId || o.data.op.id), ['padrao', 'padrao']); assert.strictEqual(X.env[1].data.op.invasionId, 'a_horda');
         X = novo(false); assert.deepStrictEqual(await X.F.invSalvarSemana(), { n: 0, falhas: ['A horda'] });

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.92.0
+// @version      2.92.1
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.92.0';
+    const VERSAO = '2.92.1';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19862,6 +19862,13 @@
     /* 2.87.2 — o ganho do equipamento pinado que VALIA na janela que começou em ini. reg = {t, v, ant: [{t, v}…]} (o mais novo primeiro). Gravar o
      * preset de novo depois da janela apagava o registro, e o ganho entrava duas vezes (24/12: 71,7 mil no lugar de ~62 mil). Sem registro
      * anterior, vale o mais velho que há (o set quase nunca muda no meio do dia). */
+    /* 2.92.1 — anota o ganho do equipamento quando ele MUDA (imbuiu ou refinou a peça já presa: o preset não muda e não havia gravação). Ao vivo em
+     * 25/12 a XundaBr imbuiu às 13:28, o registro só veio às 14:56 e a janela das 14:00 contou o ganho duas vezes (+6 mil na previsão).
+     * Igual ao último: fica a hora antiga, que é a de quando passou a valer */
+    function invsimAnotaGanho(reg, v, t) {
+        if (reg && reg.v && Object.keys(Object.assign({}, reg.v, v)).every(k => Math.abs((Number(reg.v[k]) || 0) - (Number(v[k]) || 0)) < 0.1)) return reg;
+        return { t, v, ant: (reg && reg.v ? [{ t: reg.t, v: reg.v }].concat(reg.ant || []) : []).slice(0, 5) };
+    }
     function invsimGanhoNaJanela(reg, ini) {
         if (!reg || !ini) return {};
         const l = [reg].concat(reg.ant || []).filter(x => x && x.v);
@@ -21049,7 +21056,7 @@
             INV.salvoEm = Date.now(); guardar('inv_salvo_id', preset.invasionId);
             if (ok) INV.salvoOkT = Date.now();
             if (ok) invGuardarPinos(iguais, nossos); // sem confirmação ficam os velhos também
-            { const B = invSimBase(INV.hoje), eg = ler('inv_equip_ganho', {}) || {}; if (B && B.E) { for (const k of iguais) { const a0 = eg[k]; eg[k] = { t: Date.now(), v: B.E.ganho, ant: (a0 ? [{ t: a0.t, v: a0.v }].concat(a0.ant || []) : []).slice(0, 5) }; } guardar('inv_equip_ganho', eg); } } // 2.87.0
+            { const B = invSimBase(INV.hoje), eg = ler('inv_equip_ganho', {}) || {}; if (B && B.E) { for (const k of iguais) eg[k] = invsimAnotaGanho(eg[k], B.E.ganho, Date.now()); guardar('inv_equip_ganho', eg); } } // 2.87.0
             log(`invasão: preset ${ok ? 'salvo e confirmado' : 'enviado (a releitura não bateu — confira na janela Invasão do jogo)'} para ${INV.hoje.bossName || preset.invasionId} (${origem})${conj.txt} — ` +
                 INV_VOCS.map(v => VOC_CURTO[v] + ': ' + ((P.plano[v].ataques || []).map(a => a.skill).join(', ') || '—') + (P.plano[v].pos ? ' @' + P.plano[v].pos.x + ',' + P.plano[v].pos.y : '')).join(' · '), ok ? 'ok' : 'erro');
             if (!ok) INV.aviso = 'enviado, mas a releitura não mostrou o preset novo — abra a janela Invasão do jogo e confira';
@@ -21233,7 +21240,7 @@
             if (pl.acao === 'criar') enviarWS({ type: 'invasion_conjunto', data: { requestId: rq, op: { t: 'criar', nome: pl.nome, membros: preset.membros, invasionId: id } } });
             else { enviarWS({ type: 'invasion_preset_save', data: { requestId: rq, preset, conjuntoId: pl.id } }); feitos.add(pl.id); }
             if (ligar) { await dorme(1500); enviarWS({ type: 'invasion_conjunto', data: { requestId: rq + '-l', op: { t: 'ligar', invasionId: id, id: INV_CONJ_PADRAO } } }); }
-            { const eg = ler('inv_equip_ganho', {}) || {}; for (const k of iguais) eg[k] = { t: Date.now(), v: E.ganho }; guardar('inv_equip_ganho', eg); }
+            { const eg = ler('inv_equip_ganho', {}) || {}; for (const k of iguais) eg[k] = invsimAnotaGanho(eg[k], E.ganho, Date.now()); guardar('inv_equip_ganho', eg); }
             await dorme(4000); { const t0 = INV.t; invPedirHoje(true); await esperarQue(() => INV.t > t0, 6000, 150); }
             /* 2.90.0 — "gravado" só depois de ler de volta */
             const cid = pl.id || (((INV.hoje && INV.hoje.semana) || []).find(y => y && y.invasionId === id) || {}).conjuntoId, lido = cid && (pl.acao === 'padrao' || cid !== INV_CONJ_PADRAO) ? await invLerConjunto(cid) : null;
@@ -21490,6 +21497,8 @@
             if (P && !INV.salvando) {
                 const quer = invMontarPreset(h.preset, P.plano), igual = invPresetIgual(quer, h.preset.membros), dono = invPresetDoDono();
                 const pal = (quer.membros.find(x => x.vocation === 'PALADIN') || {}).ammo;
+                const E0 = igual && est !== 'rodando' && est !== 'preparando' ? invPinosDoDia(h) : null;
+                if (E0) { const eg = ler('inv_equip_ganho', {}) || {}, id = h.preset.invasionId, n = invsimAnotaGanho(eg[id], E0.ganho, Date.now()); if (n !== eg[id]) { eg[id] = n; guardar('inv_equip_ganho', eg); } } // 2.92.1
                 const travado = INV.salvoRuim === h.date + '|' + JSON.stringify(quer.membros.map(x => [x.ataques, x.pos, x.ammo, x.pinos, x.suporte])); // releitura não bateu: não repete
                 if ((!igual || ler('inv_salvo_id', null) !== h.preset.invasionId) && !travado && est !== 'rodando' && est !== 'preparando' && !dono && Date.now() - (INV.salvoEm || 0) > 10 * 60000) {
                     const res = await invSalvarPreset('top 100'), ok2 = res === 'salvo';

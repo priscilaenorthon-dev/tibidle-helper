@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVSIM-PURO-INICIO'), fim = src.indexOf('/* @@INVSIM-PURO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVSIM-PURO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, invsimAreaDoJogo, invsimOffsets, invsimDir, invsimMelhorAsync, invsimMsBase, invsimCavPerto, invsimGolpeGuardado, invsimGanhoNaJanela, INVSIM_ALCANCE, invsimDomina };')();
+const M = new Function(src.slice(ini, fim) + ' return { invsimJanela, invsimMelhor, invsimParty, invsimAlcance, invsimForma, invsimComparar, invsimAreaDoJogo, invsimOffsets, invsimDir, invsimMelhorAsync, invsimMsBase, invsimCavPerto, invsimGolpeGuardado, invsimGanhoNaJanela, invsimAnotaGanho, INVSIM_ALCANCE, invsimDomina };')();
 const FX = require('./fixtures/invasao-replays-18-12.json');
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
@@ -33,6 +33,13 @@ t('2.87.2 — invsimGanhoNaJanela: o preset regravado depois da janela não cont
     assert.strictEqual(M.invsimGanhoNaJanela({ t: 50, v: a }, 100), a);
     assert.strictEqual(M.invsimGanhoNaJanela({ t: 200, v: b }, 100), b);
     assert.deepStrictEqual(M.invsimGanhoNaJanela(null, 100), {});
+});
+t('2.92.1 — invsimAnotaGanho: imbuir a peça já presa anota na hora; sem mudança fica a hora antiga e o histórico não se perde', () => {
+    const r1 = M.invsimAnotaGanho(null, { _r: 2, DRUID: 9.52 }, 10), r2 = M.invsimAnotaGanho(r1, { _r: 2, DRUID: 19.42 }, 50);
+    assert.strictEqual(M.invsimAnotaGanho(r2, { _r: 2, DRUID: 19.44 }, 200), r2, 'igual: nada muda');
+    assert.strictEqual(M.invsimGanhoNaJanela(r2, 100).DRUID, 19.42, 'a janela das 100 já tinha o imbuement');
+    assert.strictEqual(M.invsimGanhoNaJanela(r2, 40).DRUID, 9.52);
+    let r = r2; for (let i = 0; i < 9; i++) r = M.invsimAnotaGanho(r, { DRUID: 30 + i }, 300 + i); assert.strictEqual(r.ant.length, 5);
 });
 t('lançamentos: o simulador repete, magia a magia, o que o jogo lançou no boss nos replays', () => {
     for (const c of FX.casos) {

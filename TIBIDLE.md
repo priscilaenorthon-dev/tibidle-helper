@@ -8856,3 +8856,12 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Com uma fila em andamento, outra não começa (vale para o Completar também).
 - **Sem teste ao vivo**: em 25/12 as 3 contas faziam os marcos por um script à parte e não foram recarregadas. Os números dos marcos (ritmo, contador, ouro) vêm dessas caçadas.
 - Testes: `bestiario-marcos` (novo: a fila inteira contra um jogo de mentira) e `progresso`.
+
+## 2.92.1 (25/12) — previsão da Invasão: imbuement e refino não contam mais duas vezes
+- O ganho do equipamento só era anotado ao gravar o preset. Imbuir ou refinar a peça já presa não muda o preset, então a anotação vinha horas depois e a janela já rodada
+  parecia ter sido feita sem o ganho. Em 25/12: XundaBr prevista em 184,9 mil (o certo era 178,7 mil; fez 173,2 mil); a u2tag das 22:00 ficou com ~2,4 mil a mais.
+- Agora o TOP 100 confere a cada minuto, fora de janela, e anota quando o ganho muda (`invsimAnotaGanho`). As peças são relidas a cada 30 min: melhoria feita fora do helper
+  nos últimos minutos antes da janela ainda pode ser anotada tarde.
+- Medido nos replays de 25/12 (14:00 e 18:00, 3 contas): número de lançamentos igual ao do simulador em todas as magias. O que varia é o dano de cada golpe e os críticos.
+  Em 179 contas com as duas janelas, a variação normal é de ~1,3 % por janela.
+- Teste: `invsim`. Sem teste ao vivo.
