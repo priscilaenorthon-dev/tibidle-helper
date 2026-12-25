@@ -8837,3 +8837,11 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - **Dias anteriores**: posição, pontos e corte de cada dia (`inv_historico`, por conta, 14 dias).
 - Conferida ao vivo na u2tag: 5 marcos (+2.411 em ~24 h), ritmo e previsão 196.189. O refino e a lista de dias só têm teste automático até aqui.
 - Teste: `invasao`.
+
+## 2.91.1 (25/12) — Invasão: o Padrão vira a 7ª vaga da semana
+- O jogo guarda 7 presets contando o Padrão, então o helper só cabia em 6 dias com "TB …". O dia que sobrava ficava no Padrão sem ser atualizado, ou dividia o preset de outro boss.
+- Ao vivo em 25/12: o domingo da XundaBr estava num Padrão sem as peças da Invasão (77,2 mil por janela no simulador, contra 90,9 mil); o domingo da u2tag e a terça da ShamanBr
+  usavam a barra de outro boss. Com o PC ligado o TOP 100 arruma no próprio dia; com o PC desligado, não.
+- Agora o dia que sobra passa para o Padrão (se nenhum outro dia o usa), e o botão da semana grava e confere esse dia também. Preset do dono (sem "TB ") continua intocado.
+- Gravado nas 3 contas pelo socket e relido igual; o caminho pelo botão só tem teste automático.
+- Teste: `invasao`.

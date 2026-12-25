@@ -351,6 +351,15 @@ t('invConjuntoPlano: 7 presets no jogo (com o Padrão) = fica o Padrão', () => 
     const p = M.invConjuntoPlano(hojeCom(cheio), 'a_horda');
     assert.strictEqual(p.acao, 'padrao'); assert.strictEqual(p.id, 'padrao');
 });
+t('2.91.1 — dia com o preset emprestado de outro boss passa para o Padrão, a 7ª vaga', () => {
+    const cj = [{ id: 'padrao' }].concat(SEMANA.slice(0, 6).map((s, i) => ({ id: 'c' + (i + 1), nome: 'TB ' + s.nome })));
+    const liga = Object.fromEntries(SEMANA.map((s, i) => [s.invasionId, 'c' + (i + 1)])); liga.a_horda = 'c1';
+    const acao = (l, inv, c) => { const p = M.invConjuntoPlano(hojeCom(c || cj, l), inv); return p.acao + ':' + p.id; };
+    assert.strictEqual(acao(liga, 'a_horda'), 'padrao:padrao');
+    assert.strictEqual(acao(liga, 'a_mare_vermelha'), 'salvar:c1', 'o dono do preset continua nele');
+    assert.strictEqual(acao(Object.assign({}, liga, { a_enchente: 'padrao' }), 'a_horda'), 'salvar:c1', 'Padrão já usado por outro dia');
+    assert.strictEqual(acao(liga, 'a_horda', cj.map(c => c.id === 'c1' ? { id: 'c1', nome: 'Meu boss' } : c)), 'salvar:c1', 'preset do dono não sai');
+});
 t('invSemanaResumo: conta os dias com o preset do helper, em ordem de seg a dom', () => {
     const r = M.invSemanaResumo(hojeCom([{ id: 'padrao' }, { id: 'c1', nome: 'TB A maré vermelha' }, { id: 'c2', nome: 'Meu' }], { a_mare_vermelha: 'c1', a_horda: 'c2' }));
     assert.strictEqual(r.comNosso, 1); assert.strictEqual(r.total, 7);
@@ -618,6 +627,17 @@ const assinc = [
         assert.strictEqual(await X.F.invSalvarPreset('t'), undefined); assert.strictEqual(X.env.length, 0);
         X = salvar({ INV: { difMs: 3600000, hoje: hojeSalvar('TB Sab'), meta: { janelas: [{ idx: 0, startAtMs: Date.now() + 3600000 - 1000, durNominalMs: 300000 }] } } });
         assert.strictEqual(await X.F.invSalvarPreset('t'), undefined, 'PC 1 h atrasado: vale a hora do servidor'); assert.strictEqual(X.env.length, 0);
+    }),
+    ta('2.91.1 — a semana grava também o dia do Padrão e só conta depois de ligar', async () => {
+        const nomes = ['a_mare_vermelha', 'a_horda'], h = { preset: { invasionId: 'a_mare_vermelha', membros: MEMBROS() }, conjuntos: [{ id: 'padrao' }, { id: 'c1', nome: 'TB A maré vermelha' }].concat([2, 3, 4, 5, 6].map(i => ({ id: 'c' + i, nome: 'TB x' + i }))),
+            semana: nomes.map((invasionId, i) => ({ invasionId, nome: i ? 'A horda' : 'A maré vermelha', weekday: i ? 7 : 1, conjuntoId: 'c1' })) };
+        const novo = (aceita) => { let gravado = null; const J = jogo({ INV: { hoje: JSON.parse(JSON.stringify(h)), pecas: [] },
+            servidor: (o, I) => { if (o.type === 'invasion_preset_save') gravado = { id: o.data.conjuntoId, membros: o.data.preset.membros }; else if (aceita && o.data.op.t === 'ligar') I.hoje.semana[1].conjuntoId = o.data.op.id; },
+            amb: { INV_BOSS_DIA: { a_horda: 'Thraw' }, invCtxSemana: async () => [{ boss: 'Thraw', d: { def: {} }, sim: { plano: PLANO() } }], clonar: x => JSON.parse(JSON.stringify(x)), invPinosDoDia: () => ({ pinos: {}, troca: {}, armas: {}, ganho: {}, c: {} }),
+                invLerConjunto: async (id) => ({ membros: gravado && gravado.id === id ? gravado.membros : MEMBROS() }), invMunicaoAlvo: () => null, invPedirHoje: () => { J.INV.t++; } } }, ['invSalvarSemana', 'invGuardarPinos', 'invPresetIgual'], []); return J; };
+        X = novo(true); assert.deepStrictEqual(await X.F.invSalvarSemana(), { n: 1, falhas: [] });
+        assert.deepStrictEqual(X.env.map(o => o.data.conjuntoId || o.data.op.id), ['padrao', 'padrao']); assert.strictEqual(X.env[1].data.op.invasionId, 'a_horda');
+        X = novo(false); assert.deepStrictEqual(await X.F.invSalvarSemana(), { n: 0, falhas: ['A horda'] });
     }),
     ta('2.90.0 — cadeado: só é "nosso" depois de confirmado; peça que sumiu para em 2 tentativas; o dono destrancou = não tranca de novo', async () => {
         const L = ['invAnotarTrancada', 'invAnotarSoltas', 'invNomesTxt'], fs2 = ['invTrancar', 'invPorCadeado'], h = { preset: { membros: [] } };
