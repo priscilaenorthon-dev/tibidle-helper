@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.90.4
+// @version      2.91.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.90.4';
+    const VERSAO = '2.91.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19547,7 +19547,67 @@
         const ult = lin.length >= n ? lin[n - 1] : null;
         const corte = ult ? Number(ult.bossDamage) || 0 : 0;
         const dano = m ? Number(m.bossDamage) || 0 : 0, pos = m && Number(m.pos) > 0 ? Number(m.pos) : null;
-        return { pos, dano, corte, margem: dano - corte, dentro: pos != null && pos <= n, participantes: Number(rk && rk.participantes) || lin.length, janelas: m ? Number(m.janelas) || 0 : 0, fechado: !!(rk && rk.fechado) };
+        return { pos, dano, corte, margem: dano - corte, dentro: pos != null && pos <= n, participantes: Number(rk && rk.participantes) || lin.length, janelas: m ? Number(m.janelas) || 0 : 0, rodadas: lin.reduce((a, x) => Math.max(a, Number(x && x.janelas) || 0), 0), fechado: !!(rk && rk.fechado) };
+    }
+    /* ---- 2.91.0 — pontos sem comprar peça ----
+     * Marcos do Bestiário (wiki, 25/12): +1 de ataque, distância, ML ou corpo a corpo para a CONTA toda, para sempre. Só os de 10–12 mil abates
+     * (os de 50 mil pedem dias). porHora = abates na lure máxima pelo simulador de caçadas; o Barbarian Camp foi medido (2.409 × 2.401). */
+    const INV_MARCOS = [{ t: 'Pits of Inferno Entrance', n: 12000, b: 'nivel_magico', porHora: 2400 }, { t: 'Barbarian Camp', n: 10000, b: 'ataque', porHora: 2400 },
+        { t: 'Vampire hell', n: 10000, b: 'nivel_magico', porHora: 2000 }, { t: 'Giant Spiders POH', n: 12000, b: 'ataque', porHora: 2350 }, { t: "Souleater's Canyon", n: 12000, b: 'ataque', porHora: 2740 },
+        { t: 'Thunderscar Peak', n: 12000, b: 'ataque', porHora: 1800 }, { t: 'Cults Goroma', n: 10000, b: 'distancia', porHora: 1700 }];
+    const INV_MARCO_NOME = { nivel_magico: '+1 nível mágico', ataque: '+1 ataque', distancia: '+1 distância' };
+    /* pontos por janela de uma mudança: {media (semana), hoje}. m = {refino: +N na arma do Cavaleiro e do Paladino (varinha não usa ataque)} ou
+     * {id, valor}: bônus da conta, vale com qualquer peça. planos = [{D: invDistribui, total, boss}]; so = {voc, iid}: só onde ele usa essa arma */
+    function invPontosDe(planos, m, boss, so) {
+        const g = planos.map(({ D, total }) => (so ? [so.voc] : INV_VOCS).reduce((a, v) => {
+            const w = D.set[v] && D.set[v].weapon, set = Object.assign({}, D.set[v]), f = (w && w.forja) || {};
+            if (so && (!w || w.iid !== so.iid)) return a;
+            if (m.refino) { if (!w || (v !== 'KNIGHT' && v !== 'PALADIN')) return a; set.weapon = Object.assign({}, w, { forja: Object.assign({}, f, { refino: (Number(f.refino) || 0) + m.refino }) }); }
+            return a + (D.K[v].r(Object.values(set).concat(m.id ? [{ forja: { atributos: [{ id: m.id, valor: m.valor }] } }] : [])) - D.r[v]) * (Number(total && total[v]) || 0);
+        }, 0));
+        const i = planos.findIndex(x => x.boss === boss);
+        return { media: Math.round(g.reduce((a, x) => a + x, 0) / Math.max(1, g.length)), hoje: i >= 0 ? Math.round(g[i]) : null };
+    }
+    const invPlanosSemana = (o) => (o.ctx || []).map(x => ({ boss: x.boss, total: x.total, D: invDistribui(o.pecas || [], x.c, o.pode, o.imb, o.presos, o.ocupadas, x.total) }));
+    /* o = {best: {huntId: abates}, hunts, + os campos do invMaximo}. → [{titulo, premio, falta, horas, ganho, hoje}], o que rende mais por hora primeiro */
+    function invMarcos(o) {
+        if (!o.best || !(o.ctx || []).length) return [];
+        const P = invPlanosSemana(o), id = {}; for (const h of o.hunts || []) if (h && h.title) id[String(h.title).toLowerCase()] = h.id;
+        const pts = {}, L = [];
+        for (const x of INV_MARCOS) {
+            const h = id[x.t.toLowerCase()]; if (h == null) continue;
+            const falta = x.n - (Number(o.best[String(h)]) || 0); if (falta <= 0) continue;
+            const g = pts[x.b] = pts[x.b] || invPontosDe(P, x.b === 'ataque' ? { refino: 1 } : { id: x.b, valor: 1 }, o.boss);
+            if (g.media > 0) L.push({ titulo: x.t, premio: INV_MARCO_NOME[x.b], falta, horas: falta / x.porHora, ganho: g.media, hoje: g.hoje });
+        }
+        return L.sort((a, b) => b.ganho / b.horas - a.ganho / a.horas);
+    }
+    /* Refino até +4 da arma do Paladino e do Cavaleiro: cada + é +1 de ataque e a falha até +4 não rebaixa (chances 80/70/60/50 %).
+     * → [{voc, nome, iid, de, ate, gemas (média, com as falhas), ganho, hoje, vestida}] */
+    const INV_REFINO_CH = [0.8, 0.7, 0.6, 0.5];
+    function invRefino(o) {
+        if (!(o.ctx || []).length) return [];
+        const P = invPlanosSemana(o), L = [];
+        for (const voc of ['PALADIN', 'KNIGHT']) {
+            const x = P.find(y => y.boss === o.boss) || P[0], w = x.D.set[voc] && x.D.set[voc].weapon, de = w ? Number((w.forja || {}).refino) || 0 : 4;
+            if (!w || !w.iid || de >= 4 || (w.forja || {}).selado) continue;
+            const g = invPontosDe(P, { refino: 4 - de }, o.boss, { voc, iid: w.iid });
+            if (g.media > 0) L.push({ voc, nome: w.nome, iid: w.iid, de, ate: 4, gemas: INV_REFINO_CH.slice(de).reduce((a, c) => a + 1 / c, 0), ganho: g.media, hoje: g.hoje, vestida: w.origem === 'corpo' });
+        }
+        return L;
+    }
+    /* quanto fazer em cada janela que resta para alcançar o 100º, se ele mantiver o ritmo de hoje. null sem ranking ou com o dia fechado */
+    function invRitmo(o) {
+        const n = Number(o.rodadas) || 0, restam = (Number(o.total) || 0) - n, c = Number(o.corte) || 0;
+        if (!(n > 0) || !(restam > 0) || !(c > 0)) return null;
+        const corteFinal = Math.round(c / n * o.total);
+        return { corteFinal, restam, porJanela: Math.max(0, Math.ceil((corteFinal - (Number(o.dano) || 0)) / restam)) };
+    }
+    /* um registro por dia, o mais novo primeiro; no mesmo dia vale o que tem mais janelas rodadas */
+    function invHistorico(L, x) {
+        const l = Array.isArray(L) ? L.filter(y => y && y.date) : []; if (!x || !x.date) return l;
+        const v = l.find(y => y.date === x.date); if (v && (Number(v.rodadas) || 0) > (Number(x.rodadas) || 0)) return l;
+        return [x].concat(l.filter(y => y.date !== x.date)).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 14);
     }
     /* @@INVASAO-FIM */
     /* @@INVSIM-PURO-INICIO — simulador da Invasão (2.83.0): a janela do boss lançamento a lançamento, puro (testes/invsim.test.js).
@@ -20966,6 +21026,7 @@
             if (!top) throw new Error('ranking de hoje vazio');
             INV.rankTopo = { nome: top.name, dano: Number(top.bossDamage) || 0, participantes: rk.linhas.length };
             INV.corte = Object.assign(invCorte(rk), { t: Date.now(), date }); // v2.72.0 — vigia do corte (100º)
+            if (INV.corte.corte > 0) guardar('inv_historico', invHistorico(ler('inv_historico', []), { date, boss: INV.hoje.bossName || null, pos: INV.corte.pos, dano: INV.corte.dano, corte: INV.corte.corte, rodadas: INV.corte.rodadas || invJanelasRodadas(INV.meta, invAgora()) })); // 2.91.0
             const lerUm = async (accountId, nome, recente) => {
                 const w = await invPedirResposta('invasion_windows', { accountId, date }, 'invasion_windows_data', 8000, x => x.accountId === accountId);
                 /* 2.83.5 — o 1º: a melhor janela (modelo); a conta: a mais RECENTE (real × previsto e calibração de cada janela) */
@@ -21011,7 +21072,7 @@
         if (!INV.corte || INV.corte.date !== INV.hoje.date) { try { await invLerReplays(true); } catch (e) { falhou('invasão (ranking)', e); } }
     }
     function invMaxChance() { // na hora de desenhar: sempre com a simulação mais nova
-        return invChance(INV.sim && INV.sim.total, INV.corte && INV.corte.date === INV.hoje.date && INV.corte.corte, invJanelasRodadas(INV.meta, invAgora()));
+        return invChance(INV.sim && INV.sim.total, INV.corte && INV.corte.date === INV.hoje.date && INV.corte.corte, (INV.corte && INV.corte.rodadas) || invJanelasRodadas(INV.meta, invAgora()));
     }
     const invMaxModoAgora = () => invMaxModo({ socket: socketAberto(), trava: travaJogo(), premium: mkPremiumAgora(), ouro: mlOuroNormal() });
     async function invMaxLer() {
@@ -21056,6 +21117,11 @@
             const minhas = new Set(((MK.minhas || []).map(x => x && x.id)).filter(Boolean));
             const R = invMaximo({ pecas: INV.pecas, copias: copias.filter(x => !minhas.has(x.orderId)), ctx, ouro, pode, imb: imbValor, custos, boss: bossDia, presos: dono.presos, ocupadas: dono.ocupadas });
             R.vestir = await invVestirHoje(ctx.find(x => x.boss === bossDia), pode, dono);
+            try { // 2.91.0 — pontos sem comprar peça
+                const o2 = { best: pgMesclarBestiario(ler('prog_bestiario', {}) || {}, PROG.best), hunts: CAT.hunts, pecas: INV.pecas, ctx, pode, imb: imbValor, boss: bossDia, presos: dono.presos, ocupadas: dono.ocupadas };
+                if (!Object.keys(o2.best).length) o2.best = null; // Bestiário não lido: não dizer que falta tudo
+                R.marcos = invMarcos(o2); R.refino = invRefino(o2);
+            } catch (e) { falhou('invasão (marcos e refino)', e); }
             INV.max = Object.assign({ fase: 'pronto', t: Date.now(), ouro, custos, semMat, media: Math.round(ctx.reduce((a, x) => a + x.soma, 0) / ctx.length) }, R);
             log(`invasão no máximo: ${R.passos.length ? R.passos.map(invMaxTxt).join(' · ') : 'nada à venda ou por imbuir que valha o ouro'} — ${pgInt(R.custo)} de ouro, +${pgInt(R.ganho)} por janela`, 'info');
         } catch (e) { INV.max = { fase: 'erro', txt: e.message }; log('invasão no máximo: ' + e.message, 'erro'); }
@@ -21197,6 +21263,22 @@
         } catch (e) { anota(false, e.message); }
         X.fase = 'feito'; X.t = Date.now(); renderizar();
     }
+    /* 2.91.0 — marcos do Bestiário e refino: só informa (dono, 25/12: "verificar maneiras" de ganhar os pontos que faltam) */
+    function invGratisTela(X) {
+        const M = X.marcos || [], R = X.refino || [], pts = (x) => `+${pgInt(x.ganho)} por janela${x.hoje != null ? ' (hoje +' + pgInt(x.hoje) + ')' : ''}`; let h = '';
+        if (M.length) {
+            h += `<div class="pg-cx pg-peq"><b>Sem gastar no Mercado: marcos do Bestiário</b><div class="pg-mut">Valem para os 4 personagens, para sempre. Enquanto caça neles a conta ganha menos XP.</div>` +
+            M.map(x => `<div>• ${escHtml(x.titulo)}: ${x.premio}, ${pts(x)}; faltam ${pgInt(x.falta)} abates, ~${pgDec(x.horas, 1)} h</div>`).join('') +
+            `<div><b>todos: +${pgInt(M.reduce((a, x) => a + x.ganho, 0))} por janela em ~${pgInt(M.reduce((a, x) => a + x.horas, 0))} h</b></div></div>`;
+        }
+        if (R.length) h += `<div class="pg-cx pg-peq"><b>Refinar a arma no Uzgod (aba Forja)</b>${R.map(x => `<div>• ${VOC_CURTO[x.voc]}: ${escHtml(x.nome)} de +${x.de} a +${x.ate}, ${pts(x)}; ~${pgDec(x.gemas, 1)} gemas de refino na média</div>`).join('')}<div class="pg-mut">Até +4 a falha só gasta a gema. O helper não refina sozinho.</div></div>`;
+        return h;
+    }
+    function invHistoricoTela(date) {
+        const L = (ler('inv_historico', []) || []).filter(x => x && x.date !== date).slice(0, 7); if (!L.length) return '';
+        return `<details class="pg-det" data-k="pg-inv-hist"><summary><span><b>Dias anteriores</b></span></summary><div><table><tr><th>dia</th><th>posição</th><th>seus pontos</th><th>${INV_TOP}º</th></tr>` +
+            L.map(x => `<tr><td>${escHtml(x.date.slice(8, 10) + '/' + x.date.slice(5, 7))} <span class="pg-mut pg-peq">${escHtml(x.boss || '')}${x.rodadas < 3 ? ' (' + x.rodadas + ' de 3 janelas)' : ''}</span></td><td>${x.pos ? x.pos + 'º' : '—'}</td><td>${pgInt(x.dano)}</td><td>${pgInt(x.corte)}</td></tr>`).join('') + '</table></div></details>';
+    }
     function invMaxTela() {
         const X = INV.max, f = X && X.fase, ocup = f === 'lendo' || f === 'fazendo';
         const rot = ocup ? '⏳ ' + (X.txt || '…') : f === 'pronto' ? ('CONFIRMAR: montar com o que eu tenho (não gasta nada)') : '🏆 INVASÃO NO MÁXIMO';
@@ -21213,6 +21295,7 @@
             const vd = invVereditoCompra(z && z.nivel, z && z.com && z.com.nivel, X.passos.length);
             h += `<div class="pg-cx pg-peq"><b>${X.soMontar ? 'Só montar, sem comprar peças: ' + escHtml(X.soMontar) + '.' : escHtml(vd.txt)}</b>${X.passos.map(x => `<div>• ${escHtml(invMaxTxt(x))}${x.imb.length ? ' (' + pgInt(x.custo - x.preco) + ' de imbuement)' : ''}</div>`).join('')}${X.passos.length ? `<div>+${pgInt(X.ganho)} pontos por janela na média da semana${X.ganhoHoje != null ? '; contra o boss de hoje, +' + pgInt(X.ganhoHoje) : ''}</div>` : ''}${X.semMat && X.semMat.length ? `<div class="pg-mut">Sem material à venda agora: ${escHtml(X.semMat.join(', '))} (fora da conta).</div>` : ''}${(X.vestir || []).length ? `<div class="pg-mut">Anel/colar que gasta, só se estiver VESTIDO na hora da janela (hoje): ${escHtml(X.vestir.map(x => `${VOC_CURTO[x.voc]} ${x.nome} +${pgInt(x.pts)}${x.de ? ' no lugar de ' + x.de : ''}`).join(' · '))}. O helper não compra nem veste.</div>` : ''}${X.faltaOuro ? '<div class="pg-mut">Há mais o que melhorar, mas o ouro não dá.</div>' : ''}${X.passos.length || c.buffs ? custo : ''}</div>` +
                 (vd.botao && X.passos.length ? `<div class="pg-form"><button type="button" class="tb-bt" id="pg-inv-comprar" style="flex:1">🛒 COMPRAR E MONTAR: gastar até ${pgInt(X.custo)}</button></div>` : '');
+            h += invGratisTela(X);
         }
         if (f === 'feito' || f === 'fazendo') h += `<div class="pg-cx pg-peq">${f === 'feito' ? '<b>' + (X.presetOk ? 'Pronto: preset de hoje gravado' : 'Terminei, mas o preset de hoje NÃO está gravado') + '; inscrição automática ligada. Buffs: só no botão deles.</b>' + ((X.feito || []).some(x => !x.ok) ? '<div class="pg-mut">O que tem ⚠ não foi feito: toque de novo quando der.</div>' : '') : ''}${(X.feito || []).map(x => `<div>${x.ok ? '✓' : '⚠'} ${escHtml(x.t)}</div>`).join('')}${X.gasto ? `<div><b>gasto: ${pgInt(X.gasto)}</b> de ${pgInt(X.custo)} confirmados</div>` : X.comprou ? '' : '<div>Nada foi gasto.</div>'}</div>`;
         return h + (ocup ? '' : invDestrancarTela());
@@ -21488,6 +21571,9 @@
             `<div class="pg-mut">${S.dias.map(x => `${INV_DIA_CURTO[x.weekday] || x.weekday} ${x.nosso ? '✓' : x.padrao ? '·' : '◦'}`).join(' ')} — ✓ do helper · · Padrão · ◦ seu. Cada dia ganha o seu quando o helper grava o preset daquele boss (TOP 100 ligado); depois vale mesmo com o PC desligado.</div></div>`; } }
         const c = INV.corte && INV.corte.date === d.date ? INV.corte : null;
         if (c) h += `<div class="${c.dentro ? 'pg-cx' : 'pg-atencao'}"><b>${c.pos ? c.pos + 'º' : '—'} de ${pgInt(c.participantes)}</b> com ${pgInt(c.dano)} · ${INV_TOP}º tem ${pgInt(c.corte)} → ${c.margem >= 0 ? 'folga de ' + pgInt(c.margem) : '<b>faltam ' + pgInt(-c.margem) + '</b>'}</div>`;
+        { const j = ((INV.meta && INV.meta.janelas) || []).filter(x => x && !x.cancelada).length, r = c && invRitmo({ dano: c.dano, corte: c.corte, rodadas: c.rodadas, total: j }); // 2.91.0
+            if (r) h += `<div class="pg-mut pg-peq">Se o ${INV_TOP}º mantiver o ritmo, o dia fecha perto de ${pgInt(r.corteFinal)}: ${r.porJanela > 0 ? `você precisa de ${pgInt(r.porJanela)} em cada uma das ${r.restam} janelas que faltam` : 'você já passou disso'}.</div>`; }
+        h += invHistoricoTela(d.date);
         if (on) {
             const nomes = { inscricao: '1 inscrição', preset: '2 preset', equip: 'equipamento', buffs: '3 buffs', corte: '4 corte' };
             h += `<div class="pg-tit">Agentes</div>` + Object.keys(nomes).map(k => { const p = INV.passos[k]; return `<div class="pg-peq ${p && p.nivel === 'erro' ? 'pg-alerta' : ''}"><b>${nomes[k]}:</b> ${p ? escHtml(p.txt) + ` <span class="pg-mut">(${hora(p.t)})</span>` : '<span class="pg-mut">no próximo minuto</span>'}</div>`; }).join('');

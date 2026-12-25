@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, INV_CONJ_MAX, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invParaTrancar, invParaDestrancar, invSoltas, invDiasDoConjunto, invInscricaoDecisao, invVereditoCompra, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, invImbCabe, invForma, invConta, invLegadoPct, invDistribui, invValeVestir };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, INV_CONJ_MAX, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invParaTrancar, invParaDestrancar, invSoltas, invDiasDoConjunto, invInscricaoDecisao, invVereditoCompra, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, invImbCabe, invForma, invConta, invLegadoPct, invDistribui, invValeVestir, invMarcos, invRefino, invRitmo, invHistorico };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -389,6 +389,51 @@ t('invMaximo: compra e imbui a cópia guardada, nunca a vestida, e para no ouro 
     assert.strictEqual(M.invMaximo(Object.assign({}, o, { ouro: 0 })).passos.length, 0);
 });
 
+/* 2.91.0 — o que dá ponto sem comprar peça: marcos do Bestiário e refino; ritmo do dia e histórico */
+const BESTA91 = { iid: 'b', nome: 'royal crossbow', origem: 'depósito', slot: 'weapon', attrs: { attack: 5, weaponType: 'distance', ammotype: 'bolt', slotType: 'two-handed' }, forja: { refino: 0 }, duasMaos: true };
+const CTX91 = ctxDe({}).map(x => Object.assign({ boss: 'hoje' }, x));
+const HUNTS91 = [{ id: 142, title: 'Barbarian Camp' }, { id: 49, title: 'Pits of Inferno Entrance' }, { id: 43, title: 'Cults Goroma' }];
+t('2.91.0 — invMarcos: só o que falta e existe no jogo, com horas, na ordem de ponto por hora', () => {
+    const o = { hunts: HUNTS91, pecas: [BESTA91], ctx: CTX91, pode: (p, v) => v === 'PALADIN', imb: IMB, boss: 'hoje' };
+    const L = M.invMarcos(Object.assign({ best: { 142: 10000, 49: 6000 } }, o));
+    assert.deepStrictEqual(L.map(x => x.titulo).sort(), ['Cults Goroma', 'Pits of Inferno Entrance'], 'o fechado e os mapas fora do catálogo não entram');
+    const pits = L.find(x => x.titulo.startsWith('Pits'));
+    assert.strictEqual(pits.falta, 6000); assert(pits.horas > 2 && pits.horas < 3.5, pits.horas); assert(pits.ganho > 500, pits.ganho); assert.strictEqual(pits.hoje, pits.ganho, 'um boss só: hoje = média');
+    assert.strictEqual(L[0].titulo, 'Pits of Inferno Entrance', 'rende mais por hora');
+    const tudo = M.invMarcos(Object.assign({ best: {} }, o)), barb = tudo.find(x => x.titulo === 'Barbarian Camp');
+    assert(barb.ganho > 300 && barb.ganho < 1500, barb.ganho);
+    assert.deepStrictEqual(M.invMarcos({ best: {}, hunts: HUNTS91, pecas: [], ctx: [], pode: () => true, imb: IMB }), []);
+    assert.deepStrictEqual(M.invMarcos(Object.assign({ best: null }, o)), [], 'sem o Bestiário lido não inventa que falta tudo');
+});
+t('2.91.0 — invRefino: arma do Paladino até +4, custo médio com as falhas; +4 e varinha não', () => {
+    const o = { ctx: CTX91, pode: (p, v) => v === 'PALADIN', imb: IMB, boss: 'hoje' };
+    const r = M.invRefino(Object.assign({ pecas: [BESTA91] }, o));
+    assert.strictEqual(r.length, 1); assert.strictEqual(r[0].voc, 'PALADIN'); assert.strictEqual(r[0].de, 0); assert.strictEqual(r[0].ate, 4);
+    assert(Math.abs(r[0].gemas - (1 / 0.8 + 1 / 0.7 + 1 / 0.6 + 1 / 0.5)) < 1e-9); assert(r[0].ganho > 1000, r[0].ganho);
+    assert.strictEqual(M.invRefino(Object.assign({ pecas: [Object.assign({}, BESTA91, { forja: { refino: 4 } })] }, o)).length, 0);
+    assert.strictEqual(M.invRefino(Object.assign({ pecas: [Object.assign({}, BESTA91, { forja: { refino: 0, selado: true } })] }, o)).length, 0, 'selada não refina');
+    assert.strictEqual(M.invRefino({ ctx: CTX91, pode: (p, v) => v === 'SORCERER', imb: IMB, pecas: [Object.assign({}, PF, { iid: 'w', nome: 'wand', origem: 'depósito' })] }).length, 0);
+});
+t('2.91.0 — invRitmo: quanto falta fazer em cada janela que resta', () => {
+    assert.deepStrictEqual(M.invRitmo({ dano: 192375, corte: 193693, rodadas: 1, total: 3 }), { corteFinal: 581079, restam: 2, porJanela: 194352 });
+    assert.strictEqual(M.invRitmo({ dano: 600000, corte: 193693, rodadas: 1, total: 3 }).porJanela, 0);
+    assert.strictEqual(M.invRitmo({ dano: 5, corte: 9, rodadas: 3, total: 3 }), null, 'dia fechado');
+    assert.strictEqual(M.invRitmo({ dano: 5, corte: 0, rodadas: 1, total: 3 }), null);
+});
+t('2.91.0 — invHistorico: um registro por dia, o mais novo vale, sem voltar atrás, no máximo 14', () => {
+    let L = M.invHistorico(null, { date: '2026-12-25', boss: 'V', pos: 103, dano: 192375, corte: 193693, rodadas: 1 });
+    L = M.invHistorico(L, { date: '2026-12-25', boss: 'V', pos: 99, dano: 390000, corte: 389000, rodadas: 2 });
+    assert.strictEqual(L.length, 1); assert.strictEqual(L[0].pos, 99);
+    assert.strictEqual(M.invHistorico(L, { date: '2026-12-25', boss: 'V', pos: 103, dano: 192375, corte: 193693, rodadas: 1 })[0].pos, 99, 'leitura velha não apaga a nova');
+    for (let i = 1; i <= 20; i++) L = M.invHistorico(L, { date: '2027-01-' + String(i).padStart(2, '0'), boss: 'x', pos: i, dano: 1, corte: 1, rodadas: 1 });
+    assert.strictEqual(L.length, 14); assert.strictEqual(L[0].date, '2027-01-20');
+    assert.strictEqual(M.invHistorico(L, { date: null }).length, 14);
+});
+
+t('2.91.0 — invCorte: janelas rodadas pelo próprio ranking (ele sai uns 8 min depois do início)', () => {
+    assert.strictEqual(M.invCorte({ linhas: [{ bossDamage: 5, janelas: 2 }, { bossDamage: 4, janelas: 1 }], minha: { pos: 3, bossDamage: 1, janelas: 1 } }).rodadas, 2);
+    assert.strictEqual(M.invCorte({ linhas: [{ bossDamage: 5 }] }).rodadas, 0);
+});
 t('2.88.3 — invParaTrancar: só a peça presa, guardada e sem cadeado; vestida, já trancada e repetida ficam de fora', () => {
     const p = (iid, origem) => ({ iid, nome: 'peça ' + iid, origem });
     const pecas = [p('a', 'depósito'), p('a', 'mochila'), p('b', 'mochila'), p('c', 'corpo'), p('d', 'depósito'), p('e', 'depósito'), p('f', 'depósito'), null];

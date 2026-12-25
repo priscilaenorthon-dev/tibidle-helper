@@ -8826,3 +8826,14 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
   ≈ 370 pontos/janela na ShamanBr, ≈ 500 na u2tag e ≈ 300 na XundaBr. É estimativa do simulador; falta medir numa janela.
 - 93 das 141 contas dos replays de 24/12 usavam Blood Rage; 48, Train Party.
 - Teste: `invasao`.
+
+## 2.91.0 (25/12) — Invasão: os pontos que não dependem de comprar peça
+- **Marcos do Bestiário** no INVASÃO NO MÁXIMO (1º toque): os mapas de 10–12 mil abates que dão +1 de ataque, distância ou nível mágico para a conta toda e que ainda faltam,
+  com abates, horas e pontos por janela (média da semana e boss de hoje), o que rende mais por hora primeiro. Só informa.
+- Valor de cada +1 pelo simulador (25/12, 3 contas): ataque ≈ 500 pontos por janela, nível mágico ≈ 900, distância ≈ 340, corpo a corpo ≈ 75 (fora da lista). No Vozerion, ~40 % a mais.
+- Ritmo: simulador de caçadas na lure máxima. Barbarian Camp medido ao vivo por 5 min: 2.409 abates/h, contra 2.401 do simulador.
+- **Refino** da arma do Paladino e do Cavaleiro até +4: pontos e gemas na média com as falhas. O helper não refina sozinho.
+- **Ritmo do dia**: quanto fazer em cada janela que resta se o 100º mantiver o ritmo. As janelas rodadas vêm do próprio ranking (ele sai uns 8 min depois do início da janela).
+- **Dias anteriores**: posição, pontos e corte de cada dia (`inv_historico`, por conta, 14 dias).
+- Conferida ao vivo na u2tag: 5 marcos (+2.411 em ~24 h), ritmo e previsão 196.189. O refino e a lista de dias só têm teste automático até aqui.
+- Teste: `invasao`.
