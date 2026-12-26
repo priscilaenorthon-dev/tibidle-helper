@@ -419,4 +419,13 @@ teste('thunderstorm usa formula (2,8/17), não formulaRaw (2,6/16)', () => {
     assert.ok(Math.abs(obs.erro) < 0.03 && Math.abs(obs.mo - s / 2000) / obs.mo > 0.05);
 });
 
+teste('26/12: regeneração da peça (managain/healthgain) entra na conta — o jogo devolve uma lista, uma entrada por peça', () => {
+    const m = JSON.parse(JSON.stringify(fichasDoFrame[0].party[2]));
+    m.equipment.boots = { name: 'teste a', attrs: { slot: 'feet' } }; m.equipment.ring = { name: 'teste b', attrs: { slot: 'ring' } };
+    const antes = J.regen(J.fichaDe(m));
+    Object.assign(m.equipment.boots.attrs, { managain: 12, manaticks: 6000 }); Object.assign(m.equipment.ring.attrs, { managain: 3, manaticks: 1000, healthgain: 4, healthticks: 2000 });
+    const depois = J.regen(J.fichaDe(m));
+    assert.ok(Math.abs(depois.mana - antes.mana - 5) < 1e-9 && Math.abs(depois.vida - antes.vida - 2) < 1e-9, JSON.stringify([antes, depois]));
+});
+
 console.log('jogo.test: ' + passou + ' ok (' + resumo.reduce((a, r) => a + r.n, 0) + ' golpes da gravação em ' + resumo.length + ' categorias)');
