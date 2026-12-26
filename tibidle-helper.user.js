@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.96.0
+// @version      2.97.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.96.0';
+    const VERSAO = '2.97.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -15868,6 +15868,7 @@
         'Front Sweep': 'Haste', 'Groundshaker': 'Área', 'Inflict Wound': 'Recovery', 'Lâminas do Céu': 'Sorte' };
     const SV_PAR_INV = Object.fromEntries(Object.entries(SV_PAR).map(([m, p]) => [p, m]));
     const SV_CFG = {
+        novaPrimeiro: 190, // 2.97.0 — com trocas ligadas, magia da build que falta vale mais que subir nível: 4 ultimates = 89 % vivas aos 15:00; 3 = 27 % (simulador)
         raioPerigo2: 16, raioLonge2: 81, pesoAlvo: 1.2, pesoAlvoVidaBaixa: 0.5, vidaBaixa: 0.35, pesoAviso: 12,
         pesoPerigoAlvo: 0.3, valorFogueira: 25, divCristal: 25,
         pesoMoer: 0.8, raioMoer: 3, vidaMoer: 0.3, densMax: 12,
@@ -16236,6 +16237,7 @@
              * (ao vivo 26/11: Groundshaker + Annihilation, sem Front Sweep). Agora magia fora da build e passiva que não é par da build ficam
              * negativas — o robô troca a oferta (se houver troca) e, sem troca, prefere subir nível a ocupar vaga. */
             case 'magia-nova':
+                if (C.novaPrimeiro && (C.trocas || 0) > 0 && pref.includes(m) && mags.length < 4) return C.novaPrimeiro - pref.indexOf(m);
                 if (estrita && !pref.includes(m)) return -80;
                 return mags.length < 4 ? 90 + (pass.includes(SV_PAR[m]) ? 40 : 0) + bonusPref(m) : 0;
             case 'passiva-nova': {
@@ -26563,7 +26565,7 @@
         const bt = svBotaoUnico(svEntradaDoBotao());
         let h = `<div id="tb-arena"><div class="tb-eq-bts"><button type="button" class="tb-bt tb-larga ${bt.pri ? 'pri' : ''}" id="tb-sv-ligar" data-acao="${bt.acao}" title="${escHtml(bt.titulo)}">${bt.rotulo}</button></div>`;
         h += `<div class="tb-linha" style="margin-top:4px"><label class="tb-l"><input type="checkbox" id="tb-sv-recomecar" ${ARENA.recomecar ? 'checked' : ''}> recomeçar sozinho ao acabar</label> <label class="tb-l"><input type="checkbox" id="tb-sv-mapa" ${ARENA.mapa ? 'checked' : ''}> minimapa</label></div>`;
-        h += `<div class="tb-linha" style="margin-top:2px"><label class="tb-l" title="quando a oferta só tem passiva que toma a vaga do par (a magia 8 ficaria sem ultimate), o robô aperta Trocar cartas. Custa 100 mil, 150 mil, 200 mil… de ouro (sobe 50 mil a cada troca na mesma partida). Simulador: média 133,0 → 134,7; 0,8 troca por partida">Trocar cartas ruins: até <select id="tb-sv-trocas">${[0, 1, 2, 3].map(n => `<option value="${n}" ${ARENA.trocas === n ? 'selected' : ''}>${n ? n + ' por partida' : 'nunca'}</option>`).join('')}</select></label></div>`;
+        h += `<div class="tb-linha" style="margin-top:2px"><label class="tb-l" title="quando a oferta só tem passiva que toma a vaga do par (a magia 8 ficaria sem ultimate), o robô aperta Trocar cartas. Custa 100 mil, 150 mil, 200 mil… de ouro (sobe 50 mil a cada troca na mesma partida). Só troca oferta ruim. Simulador com os 5 buffs: até 3 trocas chega vivo aos 15:00 em 66 % das partidas; até 6, em mais de 90 % (≈ 470 mil em trocas na média, 1,35 mi no máximo)">Trocar cartas ruins: até <select id="tb-sv-trocas">${[0, 1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${ARENA.trocas === n ? 'selected' : ''}>${n ? n + ' por partida' : 'nunca'}</option>`).join('')}</select></label></div>`;
         {
             const qb = ler('sv_buffs', []), tot = SV_BUFFS.filter(b => qb.includes(b.id)).reduce((x, b) => x + b.preco, 0);
             h += `<div class="tb-linha" style="margin-top:2px;flex-wrap:wrap"><span class="tb-mut">Buffs a cada partida:</span> ` + SV_BUFFS.map(b => `<label class="tb-l" title="${numBR(b.preco)} de ouro por partida"><input type="checkbox" data-sv-buff="${b.id}" ${qb.includes(b.id) ? 'checked' : ''}> ${escHtml(b.nome)}</label>`).join(' ') +

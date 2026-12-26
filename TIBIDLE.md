@@ -8895,3 +8895,12 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 
 - O plano levava o Cavaleiro para perto do Paladino (aceitando perder até 1 % da party) antes de escolher o apoio; com Blood Rage, que não depende de distância, a troca só tirava pontos. `invEscolheCav` compara as duas casas já com o apoio de cada uma.
 - Estimado (não medido ao vivo): Necropharus (terça) ≈ +1.000 pontos por janela em cada conta, casa (5,7) em vez de (9,7). Nos outros bosses a diferença é pequena ou zero.
+
+## 2.97.0 (26/12) — Sobrevivência: até 6 trocas de carta e a magia da build primeiro
+
+- O que decide a partida é fechar as 4 ultimates: no simulador, com 4 chega viva aos 15:00 em 89 % das partidas, com 3 em 27 %. Com até 3 trocas a build fecha em 61 %; com 6, em 92 %.
+- Seletor "Trocar cartas ruins" vai de "nunca" a 6. O padrão não muda; quem liga é o dono. Custo máximo com os 5 buffs: 1,6 mi (média ≈ 720 mil). Os 2 toques e o valor à vista continuam.
+- Com trocas ligadas, magia da build que falta (`SV_CFG.novaPrimeiro` = 190) vem antes de subir nível; o par da magia que já veio (200) continua na frente.
+- Prova (47 partidas pareadas por conta, sementes novas, 5 buffs, 6 × 3 trocas): ameaça média +7,0 ± 4,6 (ShamanBr), +5,7 ± 2,7 (u2tag), +4,3 ± 2,3 (XundaBr). Sem teste ao vivo: falta ver o servidor aceitar a 4ª troca.
+- Não ajudaram: fuga olhando à frente, recuar com vida baixa, buscar mais item, boots of haste.
+- Teste: `arena`.

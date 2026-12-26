@@ -274,6 +274,15 @@ t('2.79.0 suportes ainda não lidos: não acusa magia faltando nem diz que está
     const r = A.svChecarInicio({ cacando: true, supports: null });
     assert.strictEqual(r.lido, false); assert.strictEqual(r.pronto, false); assert.deepStrictEqual(r.falta, []);
 });
+t('2.97.0: até 6 trocas (teto 1,6 mi) e magia da build que falta antes de subir nível; sem trocas, regra antiga', () => {
+    assert.strictEqual(A.svCustoPartida(A.SV_BUFFS.map(b => b.id), 6), 1600000);
+    const st = estado({ baralho: { magias: [{ nome: 'Front Sweep', nivel: 3 }], passivas: [{ nome: 'Haste', nivel: 1 }], oferta: [] } }); st.rerolls = 0;
+    const nova = { especie: 'magia-nova', magia: 'Inflict Wound' }, sobe = { especie: 'nivel-de-magia', magia: 'Front Sweep' };
+    const C6 = Object.assign({}, A.SV_CFG, { trocas: 6 });
+    assert.ok(A.svNotaCarta(st, nova, C6) > A.svNotaCarta(st, sobe, C6), 'com trocas: magia nova na frente');
+    assert.ok(A.svNotaCarta(st, nova, C6) < 200, 'o par da magia que já veio continua na frente');
+    assert.ok(A.svNotaCarta(st, nova, A.SV_CFG) < 186, 'sem trocas: nota antiga');
+});
 t('2.79.0 custo máximo da partida: 5 buffs + 3 trocas = 700 mil; nada marcado = 0', () => {
     assert.strictEqual(A.svCustoPartida(A.SV_BUFFS.map(b => b.id), 3), 700000);
     assert.strictEqual(A.svCustoPartida([], 0), 0); assert.strictEqual(A.svCustoPartida(null, 1), 100000);
