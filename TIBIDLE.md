@@ -8876,3 +8876,11 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Conferido com a leitura real do Mercado das 3 contas em 25/12: golden armor 95.685 e 106.205 → 60.000; spellbook Raro 111.250 → 63.229 e 54.999 → 39.900; plate legs Rara
   113.579 → 100.000. O × 3 por raridade vem desses anúncios (pedidos, não vendas).
 - Testes: `mercado`. Sem teste ao vivo dentro do helper.
+
+## 2.94.0 (25/12) — Mercado: lote minúsculo não faz o preço
+- Dono, 25/12: "nossa automação não pode errar nisso". Ao vivo: order fragment t2 com 10 unidades a 10.900 e 918 a 15.950. A regra do menor −1 anunciou 24 a 10.899, ~115 mil a menos.
+- `mkDegrau`: se as unidades mais baratas são até 50 e até 5 % das do degrau seguinte, e ele fica 10 % ou mais acima com 100+ unidades, a referência é o degrau (−1). Não pula para mais
+  do dobro do mais barato. O piso da média de 30 dias continua valendo. A linha diz quantas unidades foram ignoradas.
+- Vale para empilhável com 2+ anúncios e 100+ unidades à venda (`sellUnits` do catálogo): a fila de anúncios passa a ser lida antes de sugerir. Se a leitura falha, vale a regra antiga.
+- REVISAR aponta o anúncio que ficou nesse caso ("barato demais") quando o ganho paga 5× a taxa nova. Nada é refeito sozinho.
+- Testes: `mercado`.

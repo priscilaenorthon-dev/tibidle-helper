@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.93.0
+// @version      2.94.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.93.0';
+    const VERSAO = '2.94.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -21827,6 +21827,27 @@
     /* Regra do dono. ref = {outros:[preços de OUTROS vendedores], meus:[meus
      * preços do mesmo item], media: média 30 d}. Empate com o meu menor não é
      * "o menor é meu": o comprador escolhe qualquer um — vai −1. */
+    /* v2.94.0 — LOTE MINÚSCULO NÃO FAZ O PREÇO (dono, 25/12: "nossa automação não pode errar nisso"). Ao vivo: order fragment t2 com 10
+     * unidades a 10.900 e 918 a 15.950 → a regra do menor −1 punha as 24 da conta a 10.899, ~115 mil a menos. Se as unidades mais baratas
+     * são poucas (até 50 e até 5 % das que estão no degrau seguinte), o degrau fica 10 % ou mais acima e tem 100+ unidades, a referência é
+     * o degrau. Acima do dobro do mais barato não se pula (parede fantasiosa).
+     * ordens = [{unitPrice, quantityRemaining}] de OUTROS vendedores → {ref, menor, un, unDegrau} | null */
+    const MKD_SALTO = 1.1, MKD_UN = 50, MKD_FRACAO = 0.05, MKD_PAREDE = 100, MKD_MAX = 2;
+    function mkDegrau(ordens) {
+        const v = (ordens || []).map(o => ({ p: Number(o && o.unitPrice), q: Number(o && o.quantityRemaining) || 0 })).filter(o => o.p > 0 && o.q > 0).sort((a, b) => a.p - b.p);
+        let un = 0, achado = null;
+        for (let i = 1; i < v.length; i++) {
+            un += v[i - 1].q;
+            if (un > MKD_UN || v[i].p > v[0].p * MKD_MAX) break;
+            if (v[i].p < v[i - 1].p * MKD_SALTO) continue;
+            const parede = v.filter(o => o.p >= v[i].p && o.p <= v[i].p * 1.05).reduce((t, o) => t + o.q, 0);
+            if (parede >= MKD_PAREDE && un <= parede * MKD_FRACAO) achado = { ref: v[i].p, menor: v[0].p, un, unDegrau: parede };
+        }
+        return achado;
+    }
+    /* só vale abrir a fila de anúncios quando pode haver degrau: 2+ ordens e 100+ unidades à venda */
+    const mkPodeDegrau = (c) => !!(c && Number(c.sellOrders) >= 2 && Number(c.sellUnits) >= MKD_PAREDE);
+    const mkPendLivro = (nome, n, l) => ({ tipo: 'market_list', data: { asset: 'ITEM', itemName: nome }, chave: 'livro:' + n, cache: 'livros', alvo: n, rotulo: 'livro de ' + nome, erro: l ? l.erro : null });
     function mkSugerir(ref) {
         ref = ref || {};
         const nums = (a) => (a || []).map(Number).filter(x => Number.isFinite(x) && x > 0);
@@ -22272,14 +22293,17 @@
         const mine = minhas.filter(o => mkMin(o.itemName) === n && !o.forja);
         const meus = mine.map(o => o.unitPrice);
         const nVenda = c ? Number(c.sellOrders) || 0 : 0;
-        let outros = [], pendente = null;
+        let outros = [], pendente = null, degrau = null;
         if (c && nVenda > 0 && c.minSell != null) {
-            if (!mine.length || c.minSell < Math.min(...meus)) outros = [c.minSell];
-            else if (nVenda > mine.length) {
-                const l = e.livros && e.livros[n];
-                if (l && !l.erro) outros = (l.orders || []).filter(o => o && o.side === 'SELL' && !meusIds.has(o.id)).map(o => o.unitPrice);
-                else pendente = { tipo: 'market_list', data: { asset: 'ITEM', itemName: p.nome }, chave: 'livro:' + n, cache: 'livros', alvo: n, rotulo: 'livro de ' + p.nome, erro: l ? l.erro : null };
-            }
+            const l = e.livros && e.livros[n], temOutro = nVenda > mine.length;
+            const fila = l && !l.erro ? (l.orders || []).filter(o => o && o.side === 'SELL' && !meusIds.has(o.id)) : null;
+            const abaixoDoMeu = !mine.length || c.minSell < Math.min(...meus);
+            if (temOutro && mkPodeDegrau(c) && fila && fila.length) { // v2.94.0
+                degrau = mkDegrau(fila);
+                outros = degrau ? [degrau.ref] : fila.map(o => o.unitPrice);
+            } else if (temOutro && mkPodeDegrau(c) && !l) pendente = mkPendLivro(p.nome, n, l);
+            else if (abaixoDoMeu) outros = [c.minSell];
+            else if (temOutro) { if (fila) outros = fila.map(o => o.unitPrice); else pendente = mkPendLivro(p.nome, n, l); }
         }
         let media = null, pendenteMedia = null;
         /* v2.27.0 — a média de 30 dias é lida sempre (piso do menor −1): com outro vendedor à vista ela NÃO segura o preço (vem na
@@ -22287,7 +22311,8 @@
         if (!pendente) { const pm = mkPendMedia(p.nome, n, c, e); media = pm.media; if (pm.pendente) { if (!outros.length && !meus.length) pendente = pm.pendente; else pendenteMedia = pm.pendente; } }
         /* o mercado não cruza ordens: anunciar a ≤ uma COMPRA aberta só deixa a
          * ordem parada — aceitar a compra no jogo é na hora e sem taxa (wiki) */
-        return { ref: { outros, meus, media }, pendente, pendenteMedia, compra: c && c.maxBuy != null ? mkNum(c.maxBuy) : null };
+        const nota = degrau ? `só ${mkFmt(degrau.un)} un. mais barata${degrau.un === 1 ? '' : 's'} (a partir de ${mkFmt(degrau.menor)}): segui o preço das ${mkFmt(degrau.unDegrau)} seguintes, a ${mkFmt(degrau.ref)}` : null;
+        return { ref: { outros, meus, media }, pendente, pendenteMedia, nota, compra: c && c.maxBuy != null ? mkNum(c.maxBuy) : null };
     }
     /* Referência de uma CÓPIA forjada: cópias do mesmo corte (raridade, refino
      * e encaixe), tirando as minhas (orderId nas minhas ordens); sem cópia igual,
@@ -22572,7 +22597,7 @@
             const b = { id: o.id, nome: o.itemName || '?', n, lado: o.side, preco: o.unitPrice, qtd: Number(o.quantityRemaining) || 0, total: o.quantityTotal,
                         taxaPaga: o.creationFeePaid != null ? o.creationFeePaid : null, expira: o.expiresAt || null, forja: o.forja || null };
             if (!mkAbertaVenda(o)) return Object.assign(b, { situacao: o.side === 'BUY' ? 'compra' : 'vazia', menor: null, novo: null, taxaNova: null });
-            let outros = null, pendente = null, inferior = null, justo = null, justoOrigem = null, media = null, tetoRev = null;
+            let degrau = null, outros = null, pendente = null, inferior = null, justo = null, justoOrigem = null, media = null, tetoRev = null;
             const c = e.catalogo ? e.catalogo[n] || null : undefined;
             if (c === undefined) pendente = { tipo: null, chave: 'catalogo' };
             else if (o.forja) {
@@ -22599,7 +22624,10 @@
                 }
             } else {
                 const mine = vendas.filter(x => mkMin(x.itemName) === n && !x.forja), nV = c ? Number(c.sellOrders) || 0 : 0;
+                const lv = e.livros && e.livros[n], fila = lv && !lv.erro ? (lv.orders || []).filter(y => y && y.side === 'SELL' && !meusIds.has(y.id)) : null;
                 if (!c || c.minSell == null || nV <= mine.length) outros = [];
+                else if (mkPodeDegrau(c) && fila && fila.length) { degrau = mkDegrau(fila); outros = degrau ? [degrau.ref] : fila.map(y => y.unitPrice); } // v2.94.0
+                else if (mkPodeDegrau(c) && !lv) pendente = mkPendLivro(o.itemName, n, lv);
                 else if (c.minSell < Math.min(...mine.map(x => x.unitPrice))) outros = [c.minSell];
                 else {
                     const l = e.livros && e.livros[n];
@@ -22618,6 +22646,11 @@
             let novo = menor != null && situacao !== 'menor' ? Math.max(1, menor - 1) : null;
             /* v2.27.0 — empilhável: o menor −1 não desce abaixo da média de 30 dias; se o meu já está no piso, não é 'barato' */
             if (!o.forja && media != null && novo != null && novo < media) { novo = Math.round(media); if (o.unitPrice <= novo) { situacao = 'piso'; novo = null; } }
+            /* v2.94.0 — o meu acompanhou um lote minúsculo: refazer no degrau, só se o ganho líquido pagar 5× a taxa nova */
+            if (degrau && situacao === 'menor' && o.unitPrice * MKD_SALTO <= degrau.ref) {
+                const alvo = Math.max(degrau.ref - 1, media != null ? Math.round(media) : 0), taxaAlvo = mkTaxa(alvo, b.qtd, e.taxa);
+                if ((alvo - o.unitPrice) * b.qtd >= 5 * taxaAlvo) { situacao = 'degrau'; novo = alvo; }
+            }
             /* v2.16.5 — sem concorrente igual, mas 30 % acima do preço justo pelo valor da linha: 'acima' (ninguém compra) */
             if ((situacao === 'sozinho' || situacao === 'menor') && justo != null && justoOrigem !== 'faixa' && o.unitPrice > justo * 1.3) { situacao = 'acima'; novo = justo; }
             /* v2.27.0 — ABAIXO DO VALOR DA PEÇA: o meu está mais de 30 % abaixo do preço justo pelas linhas/potência → refazer mais caro
@@ -23308,7 +23341,7 @@
             <span class="tb-mut" style="font-size:10.5px">${MK.minhas ? rv.length + ' aberta(s)' + (MK.revisao ? ' · revisado ' + mkHora(MK.revisao.t) : '') : 'ainda não lido'}</span></div>`;
         if (!MK.minhas) return h + `<div class="tb-cx tb-mut">REVISAR lê suas ordens abertas e, para cada uma, o menor preço de outro vendedor (mesmo item; forjado, mesma raridade, mesmo refino, os MESMOS atributos e valor igual ou melhor — o encaixe e o valor fazem o preço) e quanto custaria refazer; lê também o que você vendeu nos últimos 30 dias. Nada é refeito sozinho: cancelar pede 2 toques, e anunciar de novo é pela lista.</div>`;
         const SIT = { menor: '<span class="tb-ok">você é o menor</span>', sozinho: '<span class="tb-ok">sem concorrente</span>', empate: '<span class="tb-av">empatado com outro</span>',
-                      barato: '<span class="tb-ruim">alguém está mais barato</span>', acima: '<span class="tb-av">acima do preço justo pelo valor da linha</span>', baixo: '<span class="tb-ruim">ABAIXO do valor da sua peça (linhas/potência) — refaça mais caro</span>', piso: '<span class="tb-ok">no piso da média de 30 d (quem está abaixo vende abaixo da média)</span>', pendente: '<span class="tb-mut">não revisado — REVISAR</span>', erro: '<span class="tb-ruim">não consegui ler o livro</span>',
+                      degrau: '<span class="tb-av">barato demais: só um lote minúsculo está perto do seu preço</span>', barato: '<span class="tb-ruim">alguém está mais barato</span>', acima: '<span class="tb-av">acima do preço justo pelo valor da linha</span>', baixo: '<span class="tb-ruim">ABAIXO do valor da sua peça (linhas/potência) — refaça mais caro</span>', piso: '<span class="tb-ok">no piso da média de 30 d (quem está abaixo vende abaixo da média)</span>', pendente: '<span class="tb-mut">não revisado — REVISAR</span>', erro: '<span class="tb-ruim">não consegui ler o livro</span>',
                       compra: '<span class="tb-mut">ordem de compra</span>', vazia: '<span class="tb-mut">—</span>' };
         rv.forEach((l, i) => {
             const conf = mkConfAtiva('cancelar:' + l.id);

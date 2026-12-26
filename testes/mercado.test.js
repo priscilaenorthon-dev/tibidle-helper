@@ -40,7 +40,7 @@ const ordem = (id, item, preco, x) => Object.assign({ id, side: 'SELL', asset: '
 
 /* ======================================================= 1) funções puras */
 const P = new Function(`${trecho('/* @@MERCADO-INICIO', '/* @@MERCADO-PURO-FIM */')}
-    return { mkTaxa, mkSugerir, mkMontar, mkRevisao, mkAbaixoDoNpc, mkEsperaNecessaria, mkMesmoCorte, mkPremium, mkAcoesNoMinuto, mkVendas, MK_ESPACO_MS, precoReferencia };`)();
+    return { mkTaxa, mkSugerir, mkMontar, mkRevisao, mkAbaixoDoNpc, mkEsperaNecessaria, mkMesmoCorte, mkPremium, mkAcoesNoMinuto, mkVendas, MK_ESPACO_MS, precoReferencia, mkDegrau };`)();
 const base = (x) => Object.assign({ tradeable: TRAD, npc: NPC, taxa: 0.05, catalogo: {}, minhas: [], livros: {}, copias: {}, stats: {},
     prot: { nomes: [], iids: [] }, nunca: [], equip: { usadas: [], reservas: [] }, naCidade: true, digitados: {}, marcados: [] }, x || {});
 const linha = (r, chave) => r.linhas.find(l => l.chave === chave);
@@ -115,6 +115,31 @@ t('minhas ordens não contam: livro só quando o menor pode ser meu; o menor já
     assert(r.pendencias.every(x => x.tipo === 'market_stats'), 'sem livro (2.27.0: só a média entra na fila)'); assert.strictEqual(linha(r, 'n:small ruby').preco, 900);
 });
 
+t('2.94.0 — lote minúsculo não faz o preço: segue o degrau seguinte (order fragment t2 ao vivo em 25/12)', () => {
+    const o = (id, p, q) => ({ id, side: 'SELL', unitPrice: p, quantityRemaining: q });
+    const fila = [o('a', 10900, 10), o('b', 15950, 918), o('c', 15999, 128)];
+    igual(P.mkDegrau(fila), { ref: 15950, menor: 10900, un: 10, unDegrau: 1046 });
+    igual(P.mkDegrau([o('a', 399, 6), o('b', 494, 16542), o('c', 495, 7583)]).ref, 494, 'cleansing fragment t1');
+    // os outros do mesmo dia NÃO pulam
+    assert.strictEqual(P.mkDegrau([o('a', 33999, 100), o('b', 34000, 500), o('c', 48000, 500)]), null, 'cleansing t2: 600 un. no preço baixo é preço de verdade');
+    assert.strictEqual(P.mkDegrau([o('a', 7389, 47), o('b', 7390, 2937)]), null, 'sem salto');
+    assert.strictEqual(P.mkDegrau([o('a', 3400, 10)]), null, 'sozinho');
+    assert.strictEqual(P.mkDegrau([o('a', 100, 5), o('b', 5000, 9000)]), null, 'parede fantasiosa: acima do dobro não pula');
+    assert.strictEqual(P.mkDegrau([o('a', 100, 5), o('b', 150, 20)]), null, 'poucas unidades em cima não são parede');
+    igual(P.mkDegrau([o('a', 100, 5), o('b', 130, 5), o('c', 160, 3000)]), { ref: 160, menor: 100, un: 10, unDegrau: 3000 }, 'dois lotes minúsculos seguidos');
+    const n = 'small ruby', cat = { [n]: { name: n, sellOrders: 3, sellUnits: 1056, minSell: 10900, trades30d: 846 } }, stats = { [n]: { stats: { avg: 9781 } } };
+    let r = P.mkMontar(base({ bag: { [n]: 24 }, catalogo: cat, stats }));
+    igual(r.pendencias.filter(p => p.tipo === 'market_list').length, 1, 'com 100+ un. à venda a fila é lida'); assert(/falta ler o preço/.test(linha(r, 'n:' + n).bloqueio), 'sem ler, não anuncia no escuro');
+    r = P.mkMontar(base({ bag: { [n]: 24 }, catalogo: cat, stats, livros: { [n]: { orders: fila } } }));
+    let l = linha(r, 'n:' + n); assert.strictEqual(l.preco, 15949); assert(/só 10 un\./.test(l.nota), l.nota);
+    r = P.mkMontar(base({ bag: { [n]: 24 }, catalogo: cat, stats, livros: { [n]: { erro: 'rate' } } }));
+    assert.strictEqual(linha(r, 'n:' + n).preco, 10899, 'fila com erro: volta à regra antiga');
+    // REVISAR: o anúncio que saiu a 10.899 é apontado; o de ganho pequeno não
+    const rev = (preco, q) => P.mkRevisao({ minhas: [ordem('m', n, preco, { quantityRemaining: q, quantityTotal: q })], catalogo: { [n]: Object.assign({}, cat[n], { sellOrders: 4, minSell: preco }) }, tradeable: TRAD, taxa: 0.05, livros: { [n]: { orders: fila.concat([o('m', preco, q)]) } }, copias: {}, stats }).linhas[0];
+    l = rev(10899, 24); assert.strictEqual(l.situacao, 'degrau'); assert.strictEqual(l.novo, 15949);
+    l = rev(14000, 24); assert.strictEqual(l.situacao, 'menor', 'o ganho não paga 5× a taxa nova'); assert.strictEqual(l.novo, null);
+    l = rev(15949, 24); assert.strictEqual(l.situacao, 'menor'); assert.strictEqual(l.novo, null);
+});
 t('sem concorrente: média de 30 dias (arredondada); sem histórico: vazio, sem pedido; digitado vale', () => {
     const cat = (tr) => ({ 'orc tooth': { name: 'orc tooth', sellOrders: 0, minSell: null, trades30d: tr } });
     let r = P.mkMontar(base({ bag: { 'orc tooth': 4 }, catalogo: cat(5) }));
