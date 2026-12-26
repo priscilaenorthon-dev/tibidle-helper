@@ -5,7 +5,7 @@ const raiz = path.join(__dirname, '..');
 const src = fs.readFileSync(path.join(raiz, 'tibidle-helper.user.js'), 'utf8');
 const ini = src.indexOf('/* @@INVASAO-INICIO'), fim = src.indexOf('/* @@INVASAO-FIM */');
 assert(ini > 0 && fim > ini, 'marcadores @@INVASAO não encontrados');
-const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, INV_CONJ_MAX, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invParaTrancar, invParaDestrancar, invSoltas, invDiasDoConjunto, invInscricaoDecisao, invVereditoCompra, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, invImbCabe, invForma, invConta, invLegadoPct, invDistribui, invValeVestir, invMarcos, invRefino, invRitmo, invHistorico };')();
+const M = new Function(src.slice(ini, fim) + ' return { INV_VOCS, INV_CONJ_MAX, invHuntDoBoss, invCobertura, invPosicoes, invMontarPreset, invResumoReplay, invTemplateDoReplay, invAplicarTemplate, invHuntGenerica, INV_BOSSES, invMunicaoAlvo, invNotaPeca, invEquipDano, invSemImbuement, invImbFalta, invImbCustos, invParaTrancar, invParaDestrancar, invSoltas, invDiasDoConjunto, invInscricaoDecisao, invVereditoCompra, invMaximo, invMaxModo, invMaxConta, invChance, invChanceTxt, invJanelasRodadas, invBuffsDaJanela, invApoioCav, invEscolheCav, invFatiaDoSim, invEstadoJanelas, invBuffsParaComprar, invCorte, invElemCurto, invProximaIdx, INV_PACOTE_ID, invPacoteTem, invJanelasAbertas, invPacoteDecisao, invDiaPago, invCustoTxt, invConjuntoPlano, invNomeConjunto, invSemanaResumo, invImbCabe, invForma, invConta, invLegadoPct, invDistribui, invValeVestir, invMarcos, invRefino, invRitmo, invHistorico };')();
 let n = 0;
 const t = (nome, fn) => { try { fn(); n++; console.log('ok  ', nome); } catch (e) { console.log('FAIL', nome, '\n   ', e.message); process.exitCode = 1; } };
 /* o caminho e os tiles de party de "A maré vermelha" (invasion_today_data.def, 13/10) */
@@ -175,6 +175,17 @@ t('2.87.0 — Train Party × Blood Rage: vale o que der mais pontos, sem folga (
     const p = M.invApoioCav(Object.assign({}, b, { palFis: 160000 })); assert(p.dif > 0); assert.strictEqual(p.suporte, 'Train Party');
     assert.strictEqual(M.invApoioCav(Object.assign({}, b, { perto: false })).suporte, 'Blood Rage');
     assert.strictEqual(M.invApoioCav(Object.assign({}, b, { cav: 60000 })).suporte, 'Blood Rage');
+});
+t('2.96.0 — casa do Cavaleiro e apoio decididos juntos: Blood Rage fica na melhor casa; só vai para perto se o Train Party pagar a troca', () => {
+    const base = { palFis: 55300, melee: 74, meleeT: 66, dist: 114, total: 158000 }, lim = 25;
+    const longe = { e: { dano: 13000, porSkill: {} }, dx: 6, dy: 3 }, perto = { e: { dano: 12000, porSkill: {} }, dx: 2, dy: 3 };
+    let r = M.invEscolheCav([longe, perto], base, 'Blood Rage', lim, true);
+    assert.strictEqual(r.e, longe.e); assert.strictEqual(r.apoio.suporte, 'Blood Rage'); assert.strictEqual(r.s, 0);
+    r = M.invEscolheCav([longe, perto], Object.assign({}, base, { palFis: 260000 }), 'Blood Rage', lim, true);
+    assert.strictEqual(r.e, perto.e); assert.strictEqual(r.apoio.suporte, 'Train Party'); assert.strictEqual(r.s, 1);
+    assert.strictEqual(M.invEscolheCav([longe, perto], Object.assign({}, base, { palFis: 260000 }), 'Blood Rage', lim, false).e, longe.e, 'sem a magia no nível');
+    r = M.invEscolheCav([longe, perto], Object.assign({}, base, { palFis: 260000 }), 'Train Party', lim, true);
+    assert.strictEqual(r.e, perto.e, 'medido com Train Party: sair de perto custa o tiro do Paladino'); assert.strictEqual(r.s, 0);
 });
 t('2.87.2 — Train Party soma +3 sem o × 1,4 do Sharpshooter; Blood Rage × 1,35 só na skill treinada', () => {
     const b = { cav: 12950, cavSoma: 0, palFis: 55300, melee: 74, meleeT: 66, dist: 114, total: 158000 }, r = M.invApoioCav(b);

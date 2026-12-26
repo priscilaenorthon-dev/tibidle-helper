@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.95.0
+// @version      2.96.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.95.0';
+    const VERSAO = '2.96.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -19433,6 +19433,21 @@
         const dif = ganhaPal - perdeCav;
         return { suporte: o.perto !== false && dif >= 0 ? 'Train Party' : 'Blood Rage', perdeCav: Math.round(perdeCav), ganhaPal: Math.round(ganhaPal), dif: Math.round(dif) };
     }
+    /* 2.96.0 — a casa do Cavaleiro e o apoio saem JUNTOS. Antes ele ia para perto do Paladino (perdendo até 1 % da party) e só depois se escolhia o
+     * apoio: quase sempre Blood Rage, que não precisa de ninguém perto (Necropharus: −1.000 pontos/janela nas 3 contas). cands = [{e (plano do
+     * Cavaleiro), dx, dy}], apoioRep = apoio com que o dano foi medido, lim = círculo do Train Party. Devolve {e, apoio, s} da de mais pontos. */
+    function invEscolheCav(cands, base, apoioRep, lim, temTrain) {
+        let m = null;
+        for (const c of cands) {
+            const o = Object.assign({}, base, { cav: c.e.dano, cavSoma: (c.e.porSkill || {})['Whirlwind Throw'] || 0, perto: c.dx * c.dx + c.dy * c.dy <= lim }), apoio = invApoioCav(o);
+            if (!temTrain) apoio.suporte = 'Blood Rage';
+            const s = apoio.suporte === apoioRep ? 0 : apoio.suporte === 'Train Party' ? 1 : -1;
+            if (s < 0) apoio.ganhaPal = invApoioCav(Object.assign({}, o, { perto: true })).ganhaPal; // medido com Train Party: longe, o Paladino perde o que ganhava
+            const pts = c.e.dano + s * (apoio.ganhaPal - apoio.perdeCav);
+            if (!m || pts > m.pts + 1e-9) m = { e: c.e, apoio, s, pts };
+        }
+        return m;
+    }
     /* 'COMBAT_DEATHDAMAGE' → 'death'; sem elemento (tiro, golpe) = físico */
     const invElemCurto = (t) => String(t || '').replace(/^COMBAT_/i, '').replace(/DAMAGE$/i, '').toLowerCase() || 'physical';
     /* a próxima janela pelos horários (revisão 2.72.0): o proximaIdx do meta.invasao só se atualiza no welcome/resume/meta_result/
@@ -20740,10 +20755,10 @@
             info[v] = { k: cal.k, medido: cal.medido, ataque: ataque ? Math.round(ataque.dano) : 0, cands: cands.map(c => c.nome) };
         }
         const party = invsimParty(porVoc);
-        /* 2.87.2 — o Train Party só vale perto: entre casas quase iguais (perda ≤ 1 % da party) o Cavaleiro fica ao alcance do Paladino */
+        /* 2.87.2 — o Train Party só vale perto: a melhor casa ao alcance do Paladino concorre com a melhor de todas (2.96.0: decidido junto com o apoio) */
+        let cavPerto = null;
         if (party.KNIGHT && party.PALADIN) {
-            const perto = invsimCavPerto({ path: def.path, ms, casas: B.casas, ocupadas: INV_VOCS.filter(v => v !== 'KNIGHT' && party[v]).map(v => party[v].pos.x + ',' + party[v].pos.y), alvo: party.PALADIN.pos, lim: INVSIM_CIRCULOS.AREA_CIRCLE5X5.lim, kit: party.KNIGHT.kit, ataque: atqCav, atual: party.KNIGHT.pos });
-            if (perto && party.KNIGHT.dano - perto.dano <= 0.01 * INV_VOCS.reduce((a, v) => a + (party[v] ? party[v].dano : 0), 0)) party.KNIGHT = perto;
+            cavPerto = invsimCavPerto({ path: def.path, ms, casas: B.casas, ocupadas: INV_VOCS.filter(v => v !== 'KNIGHT' && party[v]).map(v => party[v].pos.x + ',' + party[v].pos.y), alvo: party.PALADIN.pos, lim: INVSIM_CIRCULOS.AREA_CIRCLE5X5.lim, kit: party.KNIGHT.kit, ataque: atqCav, atual: party.KNIGHT.pos });
         }
         const plano = {}, porElem = {}, equip = {}, fatia = {};
         for (const v of INV_VOCS) if (party[v]) fatia[v] = invFatiaDoSim(v, party[v].porSkill, (n) => n === 'Ataque' ? porVoc[v].elemAtaque : (porNomeMag[n] || {}).combatType, (n) => invForma(porNomeMag[n], lvl, valorFormula)) || INV_FATIA[v];
@@ -20753,18 +20768,17 @@
             const e = party[v]; if (!e) continue;
             const f = ganhoRep._r !== INV_REGUA && Object.keys(ganhoRep).length ? 1 : (1 + ((E && E.ganho[v]) || 0) / 100) / (1 + (Number(ganhoRep[v]) || 0) / 100); // ganho gravado com a régua antiga não se compara com o de agora: o set do replay é o de hoje
             equip[v] = Math.round(e.dano * (f - 1));
-            party[v] = Object.assign({}, e, { dano: e.dano * f, porSkill: Object.fromEntries(Object.entries(e.porSkill).map(([n, x]) => [n, x * f])) });
+            const comF = (q) => Object.assign({}, q, { dano: q.dano * f, porSkill: Object.fromEntries(Object.entries(q.porSkill).map(([n, x]) => [n, x * f])) });
+            party[v] = comF(e); if (v === 'KNIGHT' && cavPerto) cavPerto = comF(cavPerto);
         }
         /* Train Party × Blood Rage, com os números desta party */
         let apoio = null;
         if (party.KNIGHT && party.PALADIN) {
             const K = party.KNIGHT, Pa = party.PALADIN, fis = Object.entries(Pa.porSkill).reduce((a, [n, x]) => a + (n === 'Ataque' || / Spear$/.test(n) ? x : 0), 0);
-            const dx = Math.abs(K.pos.x - Pa.pos.x), dy = Math.abs(K.pos.y - Pa.pos.y);
-            const base = { melee: E && E.c.melee, meleeT: E && E.c.meleeT, dist: E && E.c.dist, palFis: fis, perto: dx * dx + dy * dy <= INVSIM_CIRCULOS.AREA_CIRCLE5X5.lim, total: INV_VOCS.reduce((a, v) => a + (party[v] ? party[v].dano : 0), 0) };
-            apoio = invApoioCav(Object.assign({ cav: K.dano, cavSoma: K.porSkill['Whirlwind Throw'] || 0 }, base));
-            if (!temMagia('Train Party', 'KNIGHT', lvl)) apoio.suporte = 'Blood Rage';
-            const s = apoio.suporte === apoioRep ? 0 : apoio.suporte === 'Train Party' ? 1 : -1;
-            party.KNIGHT = Object.assign({}, K, { dano: K.dano - s * apoio.perdeCav }); party.PALADIN = Object.assign({}, Pa, { dano: Pa.dano + s * apoio.ganhaPal });
+            const base = { melee: E && E.c.melee, meleeT: E && E.c.meleeT, dist: E && E.c.dist, palFis: fis, total: INV_VOCS.reduce((a, v) => a + (party[v] ? party[v].dano : 0), 0) };
+            const m = invEscolheCav([K, cavPerto].filter(Boolean).map(e => ({ e, dx: e.pos.x - Pa.pos.x, dy: e.pos.y - Pa.pos.y })), base, apoioRep, INVSIM_CIRCULOS.AREA_CIRCLE5X5.lim, temMagia('Train Party', 'KNIGHT', lvl));
+            apoio = m.apoio;
+            party.KNIGHT = Object.assign({}, m.e, { dano: m.e.dano - m.s * apoio.perdeCav }); party.PALADIN = Object.assign({}, Pa, { dano: Pa.dano + m.s * apoio.ganhaPal });
         }
         for (const v of INV_VOCS) {
             const e = party[v]; if (!e) continue;

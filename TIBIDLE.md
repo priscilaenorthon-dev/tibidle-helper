@@ -8890,3 +8890,8 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Ligado com a party já dentro do 1º mapa da fila, o modo não aplicava o setup do mapa e a barra da outra caçada ficava até o fim. Agora aplica uma vez por mapa (`BEST.kit`, guardado em `best_estado`); página recarregada não repete e os marcos da Invasão continuam sem mexer na barra.
 - Visto em 25/12 na XundaBr: Barbarian Camp com o Palawar da Shadow Nexus gastava ~63 mil/h na simulação; com o setup do mapa, quase zero, no mesmo ritmo de abates.
 - Teste novo em `testes/bestiario-marcos.test.js`.
+
+## 2.96.0 (26/12) — Invasão: casa do Cavaleiro e apoio decididos juntos
+
+- O plano levava o Cavaleiro para perto do Paladino (aceitando perder até 1 % da party) antes de escolher o apoio; com Blood Rage, que não depende de distância, a troca só tirava pontos. `invEscolheCav` compara as duas casas já com o apoio de cada uma.
+- Estimado (não medido ao vivo): Necropharus (terça) ≈ +1.000 pontos por janela em cada conta, casa (5,7) em vez de (9,7). Nos outros bosses a diferença é pequena ou zero.
