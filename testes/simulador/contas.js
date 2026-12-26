@@ -73,6 +73,18 @@ function resumoDaGravacao(arq) {
 /* ===================================================================== montagem da party */
 
 /* membro do frame com a ficha do roster (equipamento, skills com bônus, vida/mana máximas) — o roster é mais novo que a gravação */
+/* 26/12 — o roster é uma foto de OUTRO momento: a da ShamanBr e a da u2tag de 25/12 vieram com o Sharpshooter ligado (71+43) e o frame não (71+15).
+ * Os suportes ativos saem do frame, então o motor somava o Sharpshooter de novo e o dano do Paladino inflava. Se a diferença de bônus entre
+ * os dois é a de um buff próprio (só a skill treinada multiplica; folga de 4 para peça ou Train Party), o roster fica com o estado do frame. */
+const BUFF_PROPRIO = { distance: 1.4, melee: 1.35, shielding: 2.2 };
+function igualarBuffProprio(sk, doFrame) {
+    for (const [s, x] of Object.entries(BUFF_PROPRIO)) {
+        const r = sk[s], f = doFrame && doFrame[s];
+        if (!r || !f || typeof r.bonus !== 'number' || typeof f.bonus !== 'number') continue;
+        const buff = Math.floor(r.value * x + 1e-9) - r.value, dif = r.bonus - f.bonus;
+        if (buff > 8 && Math.abs(Math.abs(dif) - buff) <= 4) r.bonus -= Math.sign(dif) * buff;
+    }
+}
 function membroComRoster(frame, roster) {
     const m = JSON.parse(JSON.stringify(frame));
     if (!roster) return m;
@@ -80,6 +92,7 @@ function membroComRoster(frame, roster) {
     if (roster.skillsProgress) {
         const sk = JSON.parse(JSON.stringify(roster.skillsProgress));
         if (m.skills && m.skills.level) sk.level = m.skills.level;
+        igualarBuffProprio(sk, m.skills);
         m.skills = sk;
     }
     for (const k of ['level', 'maxHp', 'maxMana']) if (roster[k] > 0) m[k] = roster[k];

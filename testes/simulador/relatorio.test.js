@@ -66,6 +66,21 @@ teste('A. relatório mínimo (sem frame): party pelo roster, preset ativo, premi
     process.env.SIM_FONTE = 'antiga';
 });
 
+teste('A2. roster fotografado com o Sharpshooter ligado e o frame sem ele (ShamanBr, 25/12): vale o estado do frame, nos dois sentidos', () => {
+    const caso = (doFrame, doRoster) => {
+        const ro = rosterSintetico(); ro[1].skillsProgress.distance = { value: 71, pct: 92, bonus: doRoster };
+        const party = rosterSintetico().map((r) => ({ name: r.name, vocation: r.vocation, level: 300, maxHp: r.maxHp, maxMana: r.maxMana, skills: r.skillsProgress, equipment: r.equipment, cds: { supports: [] } }));
+        party[1].skills.distance = { value: 71, pct: 92, bonus: doFrame };
+        const arq = path.join(TMP, `tibidle-sim-Buff${doFrame}x${doRoster}-2026-12-26-0100.json`);
+        fs.writeFileSync(arq, JSON.stringify({ relatorio: 'tibidle-helper simulador', formato: 1, versao: 'teste', geradoEm: '2026-12-26T01:00:00.000Z', conta: { nome: 'Buff' }, shell: { character: { level: 300 }, roster: ro }, frameParty: { party }, gravacao: gravacaoSintetica() }));
+        return K.montarDeRelatorio(arq).party[1].skills.distance.bonus;
+    };
+    assert.strictEqual(caso(15, 43), 15);
+    assert.strictEqual(caso(43, 15), 43);
+    assert.strictEqual(caso(12, 43), 15); // Train Party (+3) à parte
+    assert.strictEqual(caso(15, 20), 20); // peça nova: vale o roster
+});
+
 const GRAV = path.join(PW, 'grav-sn-l2-noite-09-12.json');
 const SHELL = path.join(PW, 'shell-xunda-09-12-noite.json');
 if (fs.existsSync(GRAV) && fs.existsSync(SHELL)) teste('B. relatório da XundaBr montado com o mesmo frame/shell/preset = carregar("xunda") (party e simulação)', () => {
