@@ -8884,3 +8884,9 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Vale para empilhável com 2+ anúncios e 100+ unidades à venda (`sellUnits` do catálogo): a fila de anúncios passa a ser lida antes de sugerir. Se a leitura falha, vale a regra antiga.
 - REVISAR aponta o anúncio que ficou nesse caso ("barato demais") quando o ganho paga 5× a taxa nova. Nada é refeito sozinho.
 - Testes: `mercado`.
+
+## 2.95.0 (26/12) — Completar bestiários: o setup do 1º mapa também entra
+
+- Ligado com a party já dentro do 1º mapa da fila, o modo não aplicava o setup do mapa e a barra da outra caçada ficava até o fim. Agora aplica uma vez por mapa (`BEST.kit`, guardado em `best_estado`); página recarregada não repete e os marcos da Invasão continuam sem mexer na barra.
+- Visto em 25/12 na XundaBr: Barbarian Camp com o Palawar da Shadow Nexus gastava ~63 mil/h na simulação; com o setup do mapa, quase zero, no mesmo ritmo de abates.
+- Teste novo em `testes/bestiario-marcos.test.js`.

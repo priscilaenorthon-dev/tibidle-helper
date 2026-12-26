@@ -76,6 +76,14 @@ const t = async (nome, fn) => { try { await fn(); n++; console.log('ok  ', nome)
         j.best[105] = 50000; await passos(p, 4);
         assert.deepStrictEqual([p.BEST.ativo, j.huntId, p.restaurou], [false, 222, 'tudo']); assert(p.fotoPerfis);
     });
+    await t('Completar ligado já dentro do 1º mapa: aplica o setup do mapa uma vez; F5 não repete; marcos não mexem', async () => {
+        const [d, j] = novo(); j.huntId = 105; d.best_cfg = JSON.stringify({ marcados: [105] }); let p = pagina(d, j);
+        p.bestIniciar(); await passos(p, 5); assert.deepStrictEqual([p.kits, p.entradas.length, p.BEST.kit], [1, 0, 105]);
+        p = pagina(d, j); p.bestRecarregar(); await passos(p, 3); assert.strictEqual(p.kits, 0, 'página recarregada não aplica de novo');
+        const e = JSON.parse(d.best_estado); delete e.kit; d.best_estado = JSON.stringify(e);
+        p = pagina(d, j); p.bestRecarregar(); await passos(p, 3); assert.strictEqual(p.kits, 0, 'estado de versão antiga');
+        const [d2, j2] = novo(); j2.huntId = 105; p = pagina(d2, j2); p.bestIniciar([PEDIDOS[0]]); await passos(p, 3); assert.strictEqual(p.kits, 0);
+    });
     await t('tela: nada vem marcado; marcados, o botão conta mapas e horas; com a fila andando some o botão', async () => {
         const i = src.indexOf('    const invMarcosSel ='), f = src.indexOf('    function invHistoricoTela', i); assert(i > 0 && f > i);
         const tela = (sel, ativo) => new Function('ler', 'pgInt', 'pgDec', 'escHtml', 'VOC_CURTO', 'BEST', src.slice(i, f) + 'return invGratisTela;')(() => sel, String, (x) => Number(x).toFixed(1), String, {}, { ativo })(

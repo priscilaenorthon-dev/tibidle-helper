@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.94.0
+// @version      2.95.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.94.0';
+    const VERSAO = '2.95.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -20134,14 +20134,15 @@
     const bestOrdem = (c, linhas) => { const ids = new Set((linhas || []).map(l => l.id)); return (Array.isArray(c.marcados) ? c.marcados : []).map(Number).filter(id => ids.has(id)); };
     const bestCfg = () => Object.assign({}, BEST_PADRAO, ler('best_cfg', {}));
     const guardarBestCfg = (p) => guardar('best_cfg', Object.assign(bestCfg(), p));
-    const BEST = { ativo: false, modo: null, carregou: 0, fila: [], idx: 0, foto: null, passo: false, ocupado: false, restaurando: false, entrouEm: 0, falhas: 0, vender: false }; // passo = trocando de caçada; ocupado = encerrando; vender = bestiário fechado, falta vender na cidade
+    const BEST = { ativo: false, modo: null, carregou: 0, fila: [], idx: 0, foto: null, passo: false, ocupado: false, restaurando: false, entrouEm: 0, falhas: 0, vender: false, kit: null }; // passo = trocando de caçada; ocupado = encerrando; vender = bestiário fechado, falta vender na cidade
     let _bestFiltro = ''; // v2.41.0 — o que o dono digitou no campo "nome do mapa" (sobrevive ao repinte)
-    const bestSalvar = () => guardar('best_estado', BEST.ativo ? { ativo: true, modo: BEST.modo || null, fila: BEST.fila, idx: BEST.idx, foto: BEST.foto, vender: !!BEST.vender, t: Date.now() } : null);
+    const bestSalvar = () => guardar('best_estado', BEST.ativo ? { ativo: true, modo: BEST.modo || null, fila: BEST.fila, idx: BEST.idx, foto: BEST.foto, vender: !!BEST.vender, kit: BEST.kit, t: Date.now() } : null);
     const bestAlvoId = () => (BEST.ativo && BEST.fila[BEST.idx] ? BEST.fila[BEST.idx].id : null);
     function bestRecarregar() {
         const e = ler('best_estado', null);
         if (!e || !e.ativo || !Array.isArray(e.fila) || !(e.idx <= e.fila.length)) return; // idx == fila.length: fechou o último, falta vender e ir ao destino
-        Object.assign(BEST, { ativo: true, modo: e.modo || null, carregou: Date.now(), falhas: 0, fila: e.fila, idx: e.idx || 0, foto: e.foto || null, vender: !!e.vender, entrouEm: Date.now() });
+        Object.assign(BEST, { ativo: true, modo: e.modo || null, carregou: Date.now(), falhas: 0, fila: e.fila, idx: e.idx || 0, foto: e.foto || null, vender: !!e.vender, entrouEm: Date.now(),
+            kit: e.kit !== undefined ? e.kit : (e.fila[e.idx || 0] || {}).id }); // estado de antes da 2.95.0: o kit do mapa atual conta como aplicado
         log(`bestiário: modo "completar" continua ligado — ${BEST.fila.length - BEST.idx} caçada(s) na fila`, 'info');
     }
     /* pt por unidade de cada bônus, somado nos 4 (a capacidade é uma só, da conta) */
@@ -20191,7 +20192,7 @@
         const cacando = frameFresco() && ESTADO_WS.huntId != null;
         BEST.foto = { t: Date.now(), huntId: cacando ? ESTADO_WS.huntId : null, lureTier: cacando ? ESTADO_WS.frame.lureTier : null,
                       profiles: marcos ? null : fotoPerfis() };
-        Object.assign(BEST, { ativo: true, modo: marcos ? 'marcos' : null, carregou: 0, fila, idx: 0, entrouEm: Date.now(), falhas: 0, vender: false });
+        Object.assign(BEST, { ativo: true, modo: marcos ? 'marcos' : null, carregou: 0, fila, idx: 0, entrouEm: Date.now(), falhas: 0, vender: false, kit: null });
         bestSalvar();
         const dest = bestDestino();
         avisar('progresso', `bestiário: modo "completar" LIGADO — ${fila.map(f => ((pgHuntCat(f.id) || {}).title || f.id) + ' até ' + pgInt(f.kills)).join(' → ')} · no fim: ${dest ? 'upar em ' + dest.title : 'voltar para onde estava'}`, 'ok');
@@ -20284,7 +20285,16 @@
          * cidade. Antes caía no "entrar" e a party reentrava com a mochila cheia — o Auto Exit a
          * tirava de novo, em laço, até a trava liberar. */
         if (mochilaCheia && !autoHunt().on && !aqui) return;
-        if (aqui) return;
+        if (aqui) {
+            /* 2.95.0 — ligado com a party já no 1º mapa da fila, o setup do mapa não entrava e a barra da outra caçada ficava até o fim
+             * (25/12: Palawar da Shadow Nexus gastando 63 mil/h no Barbarian Camp). Uma vez por mapa; depois a barra é do dono. */
+            if (bestMarcos() || BEST.kit === h.id) return;
+            BEST.passo = true; _travaJogo = 'Bestiário'; renderizar();
+            BEST.kit = h.id; bestSalvar(); // antes de aplicar: se falhar, não repete a cada segundo
+            try { await bestAplicarKit(h); }
+            finally { BEST.passo = false; if (!BEST.restaurando && _travaJogo === 'Bestiário') _travaJogo = null; renderizar(); }
+            return;
+        }
         BEST.passo = true; _travaJogo = 'Bestiário';
         renderizar();
         try {
@@ -20302,7 +20312,7 @@
             BEST.falhas = 0; BEST.entrouEm = Date.now();
             await dorme(1500);
             try { await bestiarioHunt(h); } catch (e) { /* armadura do bestiário é só refinamento do plano */ }
-            if (!bestMarcos()) await bestAplicarKit(h); // kit Discord: barra + formação do melhor setup do mapa (bdMelhorSetup)
+            if (!bestMarcos()) { await bestAplicarKit(h); BEST.kit = h.id; bestSalvar(); } // kit Discord: barra + formação do melhor setup do mapa (bdMelhorSetup)
         } finally {
             BEST.passo = false;
             if (!BEST.restaurando && _travaJogo === 'Bestiário') _travaJogo = null;
