@@ -8865,3 +8865,14 @@ Pedidos do dono em 24/12, para usar o botão nas outras contas ("é só me infor
 - Medido nos replays de 25/12 (14:00 e 18:00, 3 contas): número de lançamentos igual ao do simulador em todas as magias. O que varia é o dano de cada golpe e os críticos.
   Em 179 contas com as duas janelas, a variação normal é de ~1,3 % por janela.
 - Teste: `invsim`. Sem teste ao vivo.
+
+## 2.93.0 (25/12) — Mercado: preço fora da realidade
+- Dono, 25/12: "preços fora da realidade; tem que ajustar nossa automação para isso não acontecer mais". Ao vivo: golden armor Incomum (resist. energia 2, potência 403) ia a
+  95.685 com uma Comum de potência 415 a 20 mil; spellbook of enlightenment Raro ia a 111 mil com os Raros a partir de 40 mil.
+- **Teto da equivalente** (`mkTetoEquivalente`): peça com linha não passa da mediana das cópias equivalentes de outros (mesmo item, refino ≥, potência ≥ 90 % e no mesmo lado do
+  degrau de 400, linhas nobres ≥). Sem equivalente da mesma raridade, vale a de baixo × 3 por raridade. Com cópia do mesmo encaixe à venda, ela continua mandando.
+- **Piso da sem linha** (`mkPisoSemLinha`): a mediana × 1,25 das peças sem linha não passa da mediana das com linha da mesma raridade (2+ cópias).
+- Vale para o anúncio e para o REVISAR. Preço digitado não é mexido.
+- Conferido com a leitura real do Mercado das 3 contas em 25/12: golden armor 95.685 e 106.205 → 60.000; spellbook Raro 111.250 → 63.229 e 54.999 → 39.900; plate legs Rara
+  113.579 → 100.000. O × 3 por raridade vem desses anúncios (pedidos, não vendas).
+- Testes: `mercado`. Sem teste ao vivo dentro do helper.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tibidle Helper (Northon)
 // @namespace    northon.tibidle
-// @version      2.92.1
+// @version      2.93.0
 // @description  Magia (Econômica / Equilibrado / Área / Mana / Boss / Discord, com simulador da fila e da party) + Equip (melhor peça por vocação) + Auto Hunt (mochila cheia → vender sem tocar em equipamento, depot, voltar) + Scan de mapas + Progresso (treinador: 10 especialistas e os 3 próximos passos para upar) + Rotina (bestiário, prey, plano offline, invasão) + Mercado (anunciar do baú: menor anúncio − 1 ou média de 30 dias, nunca abaixo do NPC) + Radar (ranking de mapas, loot ao vivo, alertas de preço, pechinchas de keys e itens de quest, relatório do dia) + Diagnóstico. Tudo que envia comando ao jogo só roda por botão, exceto Auto Hunt e Scan quando ligados.
 // @author       Northon
 // @homepageURL  https://github.com/priscilaenorthon-dev/tibidle-helper
@@ -27,7 +27,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.92.1';
+    const VERSAO = '2.93.0';
     /* v2.25.0 — UMA CÓPIA POR PÁGINA. Duas cópias do helper (Tampermonkey + uma injetada, ou o script instalado duas vezes) dividiam o
      * mesmo painel e cada uma repintava a gaveta com o SEU estado (visto em 19/10: a aba Forja apagava o ranking a cada frame). A primeira
      * que sobe fica; a outra avisa no console e não faz nada. */
@@ -21895,6 +21895,44 @@
     const mkInferior = (minha, outra) => mkMesmoEncaixe(minha, outra) && !mkNaoInferior(minha, outra);
     /* v2.84.3 — TETO: igual ou melhor E potência maior ou igual (a de potência menor fica com o piso da potência, v2.64.1) */
     const mkTetoDe = (minha, outra) => { const pm = mkPot(minha), po = mkPot(outra); return mkMesmoCorte(minha, outra) && (pm == null || (po != null && po >= pm)); };
+    /* v2.93.0 — TETO DA EQUIVALENTE (dono, 25/12: "preços fora da realidade; tem que ajustar nossa automação"). Ao vivo: golden armor
+     * Incomum resist. energia 2, potência 403, ia a 95 mil com uma Comum de potência 415 a 20 mil e uma Incomum de 357 a 50 mil: o teto
+     * da 2.84.3 só olhava cópia com o MESMO encaixe. Vale para peça com linha. Equivalente = mesmo item, refino ≥, potência ≥ 90 % da
+     * sua (e ≥ 400 se a sua é ≥ 400: esse degrau tem preço próprio) e com as suas linhas nobres em valor ≥. Da mesma raridade ou maior,
+     * com linha: a sua não passa da MEDIANA delas (1,5× se a linha em comum da sua é mais alta). Cada raridade a menos, ou sem linha nenhuma, a sua pode
+     * valer 3× (medido nos anúncios de 25/12: plate legs 7,5 mil → Rara 50 mil; platinum amulet 48 → 145 mil; spellbook 4,4 → 14 → 40 mil).
+     * Manda a mesma raridade (sem ela, a maior; depois a de baixo); com só 1 ou 2 cópias pedindo mais de 5× o que a de baixo indica, é pedido absurdo: vale a de baixo.
+     * Com cópia do MESMO encaixe à venda quem manda é ela (regra de 06/10: o encaixe faz o preço). copias [{p, f}] (sem as minhas ordens) → {limite, ref, vezes, degraus} | null */
+    function mkTetoEquivalente(minha, copias) {
+        if (!minha || !mkAtrIds(minha).length) return null;
+        if ((copias || []).some(y => y && y.p > 0 && mkMesmoEncaixe(minha, y.f))) return null;
+        const pm = mkPot(minha), ids = mkAtrIds(minha), nob = ids.filter(id => MK_ATR_NOBRES.includes(id));
+        const niveis = {};
+        for (const y of (copias || [])) {
+            if (!y || !(y.p > 0) || !y.f || mkRef(y.f, 0) < mkRef(minha, 0)) continue;
+            const po = mkPot(y.f); if (pm && (!po || po < pm * 0.9 || (pm >= 400 && po < 400))) continue;
+            if (!nob.every(id => (mkValorDe(y.f, id) || 0) >= (mkValorDe(minha, id) || 0))) continue;
+            const degraus = Math.max(0, mkRar(minha, 0) - mkRar(y.f, 0)) || (mkAtrIds(y.f).length ? 0 : 1);
+            const acima = !degraus && mkAtrIds(y.f).some(id => ids.includes(id) && (mkValorDe(y.f, id) || 0) < (mkValorDe(minha, id) || 0));
+            const vezes = degraus ? Math.pow(3, degraus) : acima ? 1.5 : 1, limite = Math.max(1, Math.round(y.p * vezes));
+            (niveis[degraus] = niveis[degraus] || []).push({ limite, ref: y.p, vezes, degraus, mesma: mkRar(y.f, 0) === mkRar(minha, 0) });
+        }
+        let m = null;
+        for (const d of Object.keys(niveis).map(Number).sort((a, b) => a - b)) {
+            const da = niveis[d].filter(q => q.mesma), l = (da.length ? da : niveis[d]).sort((a, b) => a.limite - b.limite), md = l[Math.floor((l.length - 1) / 2)];
+            if (!m || (m.n < 3 && m.limite > 5 * md.limite)) m = Object.assign({ n: l.length }, md);
+        }
+        return m;
+    }
+    /* v2.93.0 — piso da peça com linha: mediana das sem linha × 1,25, mas pedido absurdo em peça sem linha não é piso (spellbook of
+     * enlightenment Raro a 111 mil com as Raras a 40–55 mil): com 2+ cópias COM linha da mesma raridade e refino, não passa da mediana
+     * delas; nunca abaixo da sem linha mais barata × 1,25 */
+    function mkPisoSemLinha(semLinha, comLinha) {
+        const o = (l) => l.slice().sort((a, b) => a - b), md = (l) => l[Math.floor((l.length - 1) / 2)], s = o(semLinha), c = o(comLinha || []);
+        if (!s.length) return null;
+        const p = md(s) * MK_FAIXA_ABAIXO;
+        return Math.round(c.length >= 2 ? Math.max(s[0] * MK_FAIXA_ABAIXO, Math.min(p, md(c))) : p);
+    }
     const MK_RAR = ['comum', 'incomum', 'raro', 'épico', 'lendário', 'mítico'];
     const mkCorteTxt = (f) => (MK_RAR[mkRar(f, 0)] || 'raridade ' + mkRar(f, 0)) + ' +' + mkRef(f, 0);
     /* "regen mana 1,3 + resist gelo 0,8" — o que a peça tem escrito nos encaixes ('' = nenhum) */
@@ -21957,7 +21995,7 @@
         /* v2.27.0 — PEÇA COM LINHA NUNCA VALE MENOS QUE A SEM LINHA (dono, 20/10: "todos os itens com status sempre vão ser mais caros
          * comparados com item que não tem status"): piso = mediana das cópias sem atributo do item (qualquer raridade) × 1,25 */
         const semLinha = doItem.filter(y => !mkAtrIds(y.f).length).map(y => y.p).sort((a, b) => a - b);
-        let piso = ids.length && semLinha.length ? Math.round(semLinha[Math.floor((semLinha.length - 1) / 2)] * MK_FAIXA_ABAIXO) : null;
+        let piso = ids.length ? mkPisoSemLinha(semLinha, doItem.filter(y => mkAtrIds(y.f).length && mkRar(y.f, -1) === mkRar(x.forja, 0) && mkRef(y.f, -1) === mkRef(x.forja, 0)).map(y => y.p)) : null; // v2.93.0
         /* dono, 20/10: "item inferior vendido com regen 1,5 e o nosso é mais forte com status um pouco menor → o nosso tem que ser mais
          * caro": cópia de raridade MENOR (ou mesma raridade e refino menor) cujas nobres são as minhas (ou nenhuma) e cujas linhas não
          * passam das minhas em mais de 15 % → piso = a mais cara dessas × 1,1 */
@@ -22132,7 +22170,7 @@
         /* regra do dono: peça com linha nunca abaixo das cópias sem linha do item (mediana × 1,25) — só as que a sua domina em raridade
          * e refino (tower shield Incomum +0 regen. de mana 1,8 contra uma +1 sem linha a 900 mil: o +1 vale ×2, não é piso) */
         const semLinha = mkAtrIds(f).length ? di.filter(c => !mkAtrIds(c.f).length && mkRar(c.f, 0) <= mkRar(f, 0) && mkRef(c.f, 0) <= mkRef(f, 0)).map(c => c.p) : [];
-        if (semLinha.length) piso = Math.max(piso || 0, Math.round(mkjMed(semLinha) * MK_FAIXA_ABAIXO));
+        if (semLinha.length) piso = Math.max(piso || 0, mkPisoSemLinha(semLinha, di.filter(c => mkAtrIds(c.f).length && mkRar(c.f, 0) === mkRar(f, 0) && mkRef(c.f, 0) === mkRef(f, 0)).map(c => c.p))); // v2.93.0
         if (teto != null && piso != null && piso > teto) piso = null;
         if (teto != null) preco = Math.min(preco, teto);
         if (piso != null) preco = Math.max(preco, piso);
@@ -22266,7 +22304,7 @@
         const c = e.catalogo[n] || null;
         const minhasDoItem = minhas.filter(o => mkMin(o.itemName) === n && o.forja);
         const meus = minhasDoItem.filter(o => mkIgualLinhas(x.forja, o.forja)).map(o => o.unitPrice); // v2.27.0 — o meu anúncio da mesma peça, sem olhar potência
-        let outros = [], parecidas = [], inferiores = [], pendente = null, justo = null, pisoPot = null, tetoMelhor = null;
+        let outros = [], parecidas = [], inferiores = [], pendente = null, justo = null, pisoPot = null, tetoMelhor = null, tetoEq = null;
         /* v2.64.0 — com a categoria conhecida, as cópias da categoria inteira são lidas mesmo sem cópia do item: são os vizinhos
          * (itens melhores e inferiores) do preço justo medido */
         if ((c && (Number(c.copyOrders) || 0) > minhasDoItem.length) || cat) {
@@ -22282,6 +22320,7 @@
                  * seu (a régua da revisão) e potência maior ou igual é o teto — ninguém paga mais pela sua */
                 const melhores = doItem.filter(y => mkTetoDe(x.forja, y.instance && y.instance.forja)).map(y => Number(y.unitPrice)).filter(v => v > 0);
                 if (melhores.length) tetoMelhor = Math.min(...melhores);
+                tetoEq = mkTetoEquivalente(x.forja, doItem.map(y => ({ p: Number(y.unitPrice), f: y.instance && y.instance.forja }))); // v2.93.0
                 /* mesma raridade e refino com OUTROS encaixes: para a nota */
                 parecidas = doItem.filter(y => mkMesmoCorteSemEncaixe(x.forja, y.instance && y.instance.forja)).map(y => Number(y.unitPrice)).filter(v => v > 0);
                 /* sem cópia igual: o preço justo (ajustado pelo valor), a parecida, ou a faixa da raridade — todo item sai com preço */
@@ -22348,7 +22387,7 @@
         const nota = pendente || outros.length || meus.length ? null
             : temSug ? (partes.join(' · ') || null)
             : nobreTxt || `nenhuma cópia de ${x.nome} à venda — digite o preço (a média de 30 dias mistura todas as raridades)`;
-        return { ref: { outros, meus, media: null }, pendente, nota, encaixe: encaixe || null, justo: temSug ? justo : null, inferior: inferiores.length ? Math.min(...inferiores) : null, pisoPot, tetoMelhor };
+        return { ref: { outros, meus, media: null }, pendente, nota, encaixe: encaixe || null, justo: temSug ? justo : null, inferior: inferiores.length ? Math.min(...inferiores) : null, pisoPot, tetoMelhor, tetoEq };
     }
     function mkLinha(b, r, e, marcados) {
         const dig = e.digitados ? e.digitados[b.chave] : undefined;
@@ -22378,6 +22417,11 @@
             const teto = Math.max(1, r.tetoMelhor - 1);
             tetoNota = `teto: uma cópia de outro vendedor com o mesmo encaixe e valor igual ou melhor está a ${mkFmt(r.tetoMelhor)} — a sua não passa de ${mkFmt(teto)}` + (sug.origem !== 'menor' ? ` (a regra dava ${mkFmt(sug.preco)})` : '');
             sug = { preco: teto, origem: 'teto', ref: r.tetoMelhor, antes: sug.origem };
+        }
+        /* v2.93.0 — teto da equivalente: outro encaixe, mesma força */
+        if (r.tetoEq && sug.preco != null && sug.preco > r.tetoEq.limite) {
+            tetoNota = `teto: uma cópia equivalente de outro vendedor está a ${mkFmt(r.tetoEq.ref)}` + (r.tetoEq.vezes > 1 ? ` (mais simples que a sua: até ×${(Math.round(r.tetoEq.vezes * 100) / 100).toLocaleString('pt-BR')})` : '') + ` — a sua não passa de ${mkFmt(r.tetoEq.limite)} (a regra dava ${mkFmt(sug.preco)})`;
+            sug = { preco: r.tetoEq.limite, origem: 'teto', ref: r.tetoEq.ref, antes: sug.origem };
         }
         const bruto = temDig ? Math.floor(Number(dig)) : sug.preco;
         const preco = Number.isFinite(bruto) ? bruto : null;
@@ -22542,6 +22586,8 @@
                         outros = doItem.filter(y => mkMesmoCorte(o.forja, y.instance && y.instance.forja)).map(y => y.unitPrice); // igual ou melhor
                         const tt = doItem.filter(y => mkTetoDe(o.forja, y.instance && y.instance.forja)).map(y => Number(y.unitPrice)).filter(v => v > 0);
                         if (tt.length) tetoRev = Math.min(...tt);
+                        const te = mkTetoEquivalente(o.forja, doItem.map(y => ({ p: Number(y.unitPrice), f: y.instance && y.instance.forja }))); // v2.93.0
+                        if (te) tetoRev = tetoRev == null ? te.limite + 1 : Math.min(tetoRev, te.limite + 1);
                         /* v2.16.5 — a inferior (mesmo encaixe, valor menor) não diz que a minha está cara: fica como piso */
                         const inf = doItem.filter(y => mkInferior(o.forja, y.instance && y.instance.forja)).map(y => Number(y.unitPrice)).filter(v => v > 0);
                         if (inf.length) inferior = Math.min(...inf);

@@ -1281,4 +1281,37 @@ t('2.84.3 revisão: régua de um lado só (extrapolou mais de 2× da única cóp
     assert.strictEqual(l.situacao, 'baixo', JSON.stringify(l)); assert(l.novo <= 29999 && l.novo > 9000 / 0.7, String(l.novo));
 });
 
+t('2.93.0 teto da equivalente: golden armor Incomum potência 403 não sai a 95 mil com uma Comum de 415 a 20 mil', () => {
+    const fj = (rar, pot, at) => ({ raridade: rar, refino: 0, potenciaBase: pot, atributos: (at || []).map(([id, valor]) => ({ id, valor })) });
+    const cp = (id, preco, forja) => ({ orderId: id, itemName: 'plate armor', unitPrice: preco, instance: { iid: 'i' + id, name: 'plate armor', forja } });
+    const roda = (forja, copies, x) => linha(P2.mkMontar(base(Object.assign({ catalogo: { 'plate armor': { name: 'plate armor', copyOrders: copies.length, trades30d: 5 } }, copias: { 'cat:armaduras': { copies } },
+        depot: [{ itemName: 'plate armor', count: 1, iid: 'k1', forja }], equip: { usadas: [], reservas: [], sobras: ['k1'] } }, x || {}))), 'i:k1');
+    const minha = fj(1, 403, [['resist_energia', 2]]), eu = (p) => ({ minhas: [ordem('m1', 'plate armor', p, { forja: minha })] });
+    /* Comum mais potente a 20 mil: até 3× */
+    let l = roda(minha, [cp('a', 20000, fj(0, 415)), cp('b', 50000, fj(1, 357, [['resist_gelo', 1.7]])), cp('c', 250000, fj(2, 184, [['max_mana', 36], ['capacidade', 56]]))], eu(95685));
+    assert.strictEqual(l.preco, 60000, JSON.stringify(l.sug) + l.nota); assert.strictEqual(l.origem, 'teto'); assert(/equivalente/.test(l.nota), l.nota);
+    /* mesma raridade, outra linha comum: não passa dela */
+    l = roda(minha, [cp('b', 50000, fj(1, 410, [['resist_gelo', 1.7]]))], eu(95685)); assert.strictEqual(l.preco, 50000, l.nota);
+    /* a da mesma raridade a 400 mil (absurda) não esconde a Comum de 20 mil */
+    l = roda(minha, [cp('a', 20000, fj(0, 415)), cp('g', 400000, fj(1, 420, [['resist_gelo', 1]]))], eu(95685)); assert.strictEqual(l.preco, 60000, l.nota);
+    /* potência menor que 400 não é equivalente de uma ≥ 400 (degrau com preço próprio) */
+    l = roda(minha, [cp('d', 20000, fj(0, 395))], eu(95685)); assert.strictEqual(l.preco, 95685, l.nota);
+    /* cópia com o MESMO encaixe à venda: ela é a referência, não a equivalente */
+    l = roda(minha, [cp('a', 20000, fj(0, 415)), cp('f', 99000, fj(1, 380, [['resist_energia', 2]]))], eu(95685)); assert.strictEqual(l.preco, 95685, l.nota);
+    /* linha nobre: cópia sem ela não segura o preço */
+    const nobre = fj(1, 300, [['regen_mana', 1.6]]);
+    l = roda(nobre, [cp('e', 20000, fj(1, 320, [['resist_gelo', 1.7]]))], { minhas: [ordem('m1', 'plate armor', 80000, { forja: nobre })] }); assert.strictEqual(l.preco, 80000, l.nota);
+    /* o digitado fica */
+    l = roda(minha, [cp('a', 20000, fj(0, 415))], { digitados: { 'i:k1': '60000' } }); assert.strictEqual(l.preco, 60000);
+});
+
+t('2.93.0 piso da sem linha: pedido absurdo em peça sem linha não passa da mediana das com linha da mesma raridade', () => {
+    const cp = (id, preco, rar, at) => ({ orderId: id, itemName: 'plate armor', unitPrice: preco, instance: { name: 'plate armor', forja: { raridade: rar, refino: 0, potenciaBase: 100, atributos: at || [] } } });
+    const raras = [cp('r1', 39900, 2, [{ id: 'resist_fogo', valor: 1 }]), cp('r2', 55000, 2, [{ id: 'resist_fogo', valor: 1.2 }])];
+    const caras = [cp('s1', 4400, 0), cp('s2', 89000, 0), cp('s3', 89000, 0), cp('s4', 1000000, 0)];
+    const x = { nome: 'plate armor', forja: { raridade: 2, refino: 0, potenciaBase: 100, atributos: [{ id: 'resist_fogo', valor: 1.1 }] } };
+    const j = P.precoReferencia(x, { c: { copies: raras.concat(caras) } }, new Set());
+    assert(j.preco >= 39900 && j.preco < 55000, JSON.stringify(j));
+});
+
 rodar();
