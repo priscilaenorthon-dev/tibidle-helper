@@ -476,8 +476,8 @@ function regen(ficha) {
     const best = ficha.bestiaryBonus || {};
     const porSeg = (q, ms) => (q > 0 && ms > 0 ? (1000 * q) / ms : 0);
     return {
-        vida: porSeg(base.hp, base.hpMs) + Math.round(J.atributoDaForja(ficha, 'regen_vida')) + num(best.hpRegen) + (it.hp ? porSeg(it.hp.amount, it.hp.ms) : 0),
-        mana: porSeg(base.mana, base.manaMs) + Math.round(J.atributoDaForja(ficha, 'regen_mana')) + num(best.manaRegen) + (it.mana ? porSeg(it.mana.amount, it.mana.ms) : 0),
+        vida: porSeg(base.hp, base.hpMs) + Math.round(J.atributoDaForja(ficha, 'regen_vida')) + num(best.hpRegen) + [].concat(it.hp || []).reduce((a, x) => a + porSeg(x.amount, x.ms), 0),
+        mana: porSeg(base.mana, base.manaMs) + Math.round(J.atributoDaForja(ficha, 'regen_mana')) + num(best.manaRegen) + [].concat(it.mana || []).reduce((a, x) => a + porSeg(x.amount, x.ms), 0),
     };
 }
 
