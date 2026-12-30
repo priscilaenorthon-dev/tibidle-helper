@@ -57,7 +57,7 @@ Imagens feitas numa página de demonstração, com dados de exemplo.
 ## Como instalar o Tibidle Helper
 
 1. Instale o Tampermonkey.
-2. Abra [`tibidle-helper.user.js`](tibidle-helper.user.js) e clique em **Raw**.
+2. Abra o [Tibidle Helper no Greasy Fork](https://greasyfork.org/pt-BR/scripts/613719-tibidle-helper) e clique em **Instalar este script**.
 3. Confirme a instalação e abra o jogo.
 
 ## Perguntas frequentes
