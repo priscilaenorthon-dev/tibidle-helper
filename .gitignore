@@ -1,0 +1,9 @@
+node_modules/
+.env*
+*.har
+*.log
+data/
+.playwright-mcp/
+.claude/
+estado-*.json
+ws-*.json
