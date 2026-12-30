@@ -13,7 +13,7 @@
 // @run-at       document-start
 // ==/UserScript==
 
-/* ⚠ ESTILO, não defeito, e de propósito: "if (x) return;" numa linha (guardas de entrada) e "catch (e) { }" em leitura de DOM que pode não existir ainda. */
+/* ⚠ ESTILO, não defeito, e de propósito: "if (x) return;" numa linha (guardas de entrada) e "catch (e)  " em leitura de DOM que pode não existir ainda. */
 
 (function () {
     'use strict';
@@ -26,7 +26,7 @@
     /* ⚠ POR QUE document-start E NÃO document-idle O jogo fala por UM WebSocket. */
     /* ⭐ O QUE SAI IMPORTA MAIS QUE O QUE CHEGA. Objetivo declarado pelo Helper. */
     const WS = { tipos: {}, amostras: {}, bin: {}, enviados: {}, socket: null, frames: 0, desde: Date.now() };
-    /* v2.11 — SEGREDOS FORA DO DIAGNÓSTICO. `amostras` e `enviados` saem no "copiar JSON" do Analisador, e esse JSON é colado em conversa. */
+    /* v2.11 — SEGREDOS FORA DO DIAGNÓSTICO. amostras e enviados saem no "copiar JSON" do Analisador, e esse JSON é colado em conversa. */
     const CHAVE_SEGREDO = /(token|ticket|password|senha)$/i;
     const semSegredos = (o) => JSON.stringify(o, (k, v) => (typeof v === 'string' && CHAVE_SEGREDO.test(k)) ? '***' : v);
     /* @@NOMES-PURO-INICIO — 2.77.0: CÓDIGO ↔ NOME DO ITEM; testes/nomes.test.js roda este trecho no node.
@@ -277,7 +277,7 @@
         try { anterior = JSON.parse(localStorage.getItem(LS + 'era') || 'null'); } catch (e) { }
         if (anterior === ERA) return false;
 
-        /* medido = morre. escolhido = fica. v2.11 — `cat_` aqui é a cópia ANTIGA por gaveta (até a 2.10). */
+        /* medido = morre. escolhido = fica. v2.11 — cat_ aqui é a cópia ANTIGA por gaveta (até a 2.10). */
         const morre = new RegExp('^' + LS + '(danos_|loot_|sessoes$|cat_|hunt_id$|hunt_manual$|regime$|skills_vistas$)');
         const mortos = Object.keys(localStorage).filter(k => morre.test(k));
         if (lerChave(LS_COMUM + 'cat_era', null) !== ERA) mortos.push(...Object.keys(localStorage).filter(k => k.startsWith(LS_COMUM + 'cat_') || k.startsWith(LS_COMUM + 'loot_tab_'))); // v2.13.2: a tabela de loot do Radar também morre na virada de era
@@ -411,7 +411,7 @@
     const guardarComum = (k, v) => gravar(LS_COMUM + k, v);
     const lerComum = (k, padrao) => lerChave(LS_COMUM + k, padrao);
 
-    /* ⭐ v2.11 — ERROS À VISTA (auditoria de 29/09: "catch (e) { }" em volta do grampo, do amostrador e do gatilho do Auto Hunt escondia defeito real por dias). */
+    /* ⭐ v2.11 — ERROS À VISTA (auditoria de 29/09: "catch (e)  " em volta do grampo, do amostrador e do gatilho do Auto Hunt escondia defeito real por dias). */
     const ERROS = { naoLidos: 0, total: 0, porLugar: {} };
     const FALHA_LOG_MS = 60000, FALHAS_SEGUIDAS_AUTO_HUNT = 5;
     function falhou(onde, e) {
@@ -646,7 +646,7 @@
     }
 
     /* ⭐ DETECÇÃO AUTOMÁTICA DA HUNT — pelos MONSTROS na tela O jogo não expõe o id da hunt em lugar nenhum do DOM, e o TÍTULO dela só aparece no resumo pós-caçada — inútil enquanto se está caçando. */
-    /* ⚠⚠ ERRO CORRIGIDO EM 30/08: a primeira versão varria `div,span` atrás dos nomes das criaturas. */
+    /* ⚠⚠ ERRO CORRIGIDO EM 30/08: a primeira versão varria div,span atrás dos nomes das criaturas. */
     let _huntCache = { t: 0, val: null };
 
     function _huntPorFiber() {
@@ -817,7 +817,7 @@
     }
 
     /* @@MAGIA-INICIO — o planejador de magias; testes/magia.test.js roda este trecho no node com stubs para o DOM e o estado. */
-    /* CÉREBRO 1 — NOTA DE ELEMENTO POR HUNT (com veto de imunidade) No catálogo, `percent` é quanto o monstro ABSORVE. */
+    /* CÉREBRO 1 — NOTA DE ELEMENTO POR HUNT (com veto de imunidade) No catálogo, percent é quanto o monstro ABSORVE. */
     const ELEMENTOS = [
         'COMBAT_PHYSICALDAMAGE', 'COMBAT_ENERGYDAMAGE', 'COMBAT_FIREDAMAGE',
         'COMBAT_ICEDAMAGE', 'COMBAT_EARTHDAMAGE', 'COMBAT_HOLYDAMAGE', 'COMBAT_DEATHDAMAGE'
@@ -910,7 +910,7 @@
     /* v2.10 — SEMENTE DA RUNA 3×3 MEDIDA (plano 2.11, item 9). A de 36–60 veio de uma conta no painel do grupo (22/09, nível 39). */
     const RUNA_SEMENTE = { min: 27, max: 49, nivel: 62, ml: 7, semente: true };
 
-    /* v2.10 — FÓRMULA DE /spells SEM eval. O catálogo traz `formula.min/max` como texto ("((level / 5) + (maglevel * 1.2) + 7)"). */
+    /* v2.10 — FÓRMULA DE /spells SEM eval. O catálogo traz formula.min/max como texto ("((level / 5) + (maglevel * 1.2) + 7)"). */
     const _formulas = new Map();
     function compilarFormula(expr) {
         const toks = String(expr).match(/\d+(?:\.\d+)?|[a-z_]+|\S/gi) || [];
@@ -965,7 +965,7 @@
         const dMax = f(m.formula.max, lvl, mlAgora) - f(m.formula.max, x.nivel, mlAntes);
         return Number.isFinite(dMin) && Number.isFinite(dMax) ? { min: x.min + dMin, max: x.max + dMax } : null;
     }
-    /* v2.10 — `dBruto` opcional: montarPlano já leu a tabela uma vez (antes cada avaliar() relia e reparseava o localStorage, ~20× por vocação). */
+    /* v2.10 — dBruto opcional: montarPlano já leu a tabela uma vez (antes cada avaliar() relia e reparseava o localStorage, ~20× por vocação). */
     function danosConhecidos(vocForcada, dBruto, comSemente) {
         const d = dBruto || ler(chaveDano(vocForcada), {});
         const lvl = nivelAtual();
@@ -1048,7 +1048,7 @@
         return 1;
     }
 
-    /* v1.8.0 — PREÇO POR CARGA. O catálogo dá o preço da RUNA (32) e a runa tem `charges` (4). */
+    /* v1.8.0 — PREÇO POR CARGA. O catálogo dá o preço da RUNA (32) e a runa tem charges (4). */
     function precoRuna(m) {
         const nome = (m.name || '').toLowerCase();
         let preco = null;
@@ -1114,7 +1114,7 @@
             knight: ['knight', 'elite knight'], paladin: ['paladin', 'royal paladin'],
             sorcerer: ['sorcerer', 'master sorcerer'], druid: ['druid', 'elder druid']
         }[voc] || [voc];
-        /* ⚠ RUNA TAMBÉM É RESTRITA POR VOCAÇÃO. Eu tinha escrito `m.isRune ||`, liberando toda runa pra todo personagem. */
+        /* ⚠ RUNA TAMBÉM É RESTRITA POR VOCAÇÃO. Eu tinha escrito m.isRune ||, liberando toda runa pra todo personagem. */
         return (CAT.magias || []).filter(m =>
             m.available !== false &&
             (m.group === 'attack' || m.category === 'dano_direto') &&
@@ -1206,10 +1206,10 @@
         const p = CAT.precos && !Array.isArray(CAT.precos) ? CAT.precos[nome] : null;
         return p != null ? Number(p) || 0 : 0;
     }
-    /* `notas` é a nota de elemento da hunt (notasElementos): vale a de FÍSICO (2.99.4. */
+    /* notas é a nota de elemento da hunt (notasElementos): vale a de FÍSICO (2.99.4. */
     function melhorMunicao(tipo, lvl, lure, reducao, skillDist, notas) {
         const sk = skillDist || 30, red = reducao || 0;
-        /* 2.99.4 — TODA munição é FÍSICA: o /ammo do jogo traz `element. */
+        /* 2.99.4 — TODA munição é FÍSICA: o /ammo do jogo traz element. */
         const nota = notas && notas.COMBAT_PHYSICALDAMAGE != null ? Math.max(0, notas.COMBAT_PHYSICALDAMAGE / 100) : 1;
         const dano = a => Math.max(1, lvl / 5 + 0.045 * sk * a.atk - red) * nota * (a.area ? Math.max(1, Math.min(1.4, lure || 1)) : 1);
         const lista = (MUNICAO[tipo] || MUNICAO.arrow).filter(a => a.lvl <= lvl);
@@ -1274,7 +1274,7 @@
         return r;
     }
 
-    /* v2.6.6 — índice voc|magia → {porCast, casts, hits} do que já foi medido neste mapa. */
+    /* v2.6.6 — índice voc|magia → porCast, casts, hits do que já foi medido neste mapa. */
     function indiceMedicoes(hunt) {
         const idx = {};
         if (!hunt || hunt.boss) return idx;
@@ -1334,7 +1334,7 @@
         const ciclo = matar + espera, porBicho = matar / L;
         const vivos = t => { const x = t % ciclo; return x >= matar ? 0 : L - Math.floor(x / porBicho); };
         const pocao = !!o.pocao, max = Math.max(0, o.manaMax || 0), regen = Math.max(0, o.regen || 0) / 1000, fAlvos = o.fatorAlvos || 1;
-        /* v2.12.0 — `regenSempre`: com poção a regeneração continua (desligado. */
+        /* v2.12.0 — regenSempre: com poção a regeneração continua (desligado. */
         const regenSempre = !!o.regenSempre;
         const pronto = slots.map(() => 0), sec = {}, disparos = slots.map(() => 0);
         let t = 0, ult = 0, grupo = 0, mana = max, dano = 0, manaGasta = 0, runas = 0, ouroRuna = 0, voltas = 0;
@@ -1673,7 +1673,7 @@
         return r;
     }
 
-    /* A RÉGUA ÚNICA. `a` é o que avaliar() devolve; aqui ganha dAlvo dano por alvo = cartão (×fator da fórmula) × nota × armadura × K (K da magia medida neste mapa. */
+    /* A RÉGUA ÚNICA. a é o que avaliar() devolve; aqui ganha dAlvo dano por alvo = cartão (×fator da fórmula) × nota × armadura × K (K da magia medida neste mapa. */
     function danoCartaoInt(a) {
         const formula = a.fonte === 'formula';
         return q5pct(a.danoMedio) * (formula ? fatorDanoClasse(a.m) : 1) * (a.nota / 100) * a.fatorArm;
@@ -1790,7 +1790,7 @@
         }
         return out;
     }
-    /* C. variações de uma barra: mínimos {1, 2, 3} ≤ L nas de área, e a runa/ preenchimento de área na FRENTE das de recarga longa quando o mínimo dela é maior (runa ≥3 > Caldera ≥1. */
+    /* C. variações de uma barra: mínimos 1, 2, 3 ≤ L nas de área, e a runa/ preenchimento de área na FRENTE das de recarga longa quando o mínimo dela é maior (runa ≥3 > Caldera ≥1. */
     function variacoesMinimos(plano, L) {
         const opc = plano.map(p => p.av.classe === 'unico' ? [1] : [1, 2, 3].filter(x => x <= L));
         const out = [], idx = opc.map(() => 0);
@@ -1964,7 +1964,7 @@
             return d || (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0);
         });
     }
-    /* os `nObj` primeiros pelo objetivo + os `nDano` de mais dano/s do próprio personagem (sem repetir. */
+    /* os nObj primeiros pelo objetivo + os nDano de mais dano/s do próprio personagem (sem repetir. */
     function misturarTop(lista, eps, nObj, nDano, voc) {
         const vistos = new Set(), r = [];
         const por = (x) => { if (!vistos.has(x.sig)) { vistos.add(x.sig); r.push(x); } };
@@ -1980,7 +1980,7 @@
     /* v2.14.11 — A MEDIDA VALE MAIS QUE A SIMULAÇÃO. Vampire hell, 04/10, nível 83. */
     /* a assinatura ignora RUNAS: uma runa com mínimo 2 pode não ser lançada num Scan de 4 min e a mesma party sairia com outra assinatura (ao vivo o Em área medido não casou com o Em área simulado por… */
     const sigNomesInt = (esc) => VOCS_INT.map(v => { const n = esc[v] ? esc[v].plano.filter(p => !p.av.m.isRune).map(p => String(p.av.m.name).toLowerCase()).sort() : []; return v[0] + ':' + (n.length ? n.join(',') : '-'); }).join(';');
-    /* v2.14.17 — SÓ MAGIAS DE ATAQUE. O livro-razão anota todo `cast`, inclusive suporte e cura (Train Party, Enchant Party, Magic Shield, Heal Party, Heal Friend…). */
+    /* v2.14.17 — SÓ MAGIAS DE ATAQUE. O livro-razão anota todo cast, inclusive suporte e cura (Train Party, Enchant Party, Magic Shield, Heal Party, Heal Friend…). */
     const _ehAtaqueCat = (nome) => { const c = (CAT.magias || []).find(x => x.name === nome); return !c || !c.group || c.group === 'attack'; };
     function sigNomesScan(r) {
         const por = {};
@@ -2048,7 +2048,7 @@
         ctx.memo.set(chave, r);
         return r;
     }
-    /* triagem (passos B e C): a party inteira, com os outros 3 fixos como estão em `ref`, em SIM_TRIAGEM_SEG (120 s). */
+    /* triagem (passos B e C): a party inteira, com os outros 3 fixos como estão em ref, em SIM_TRIAGEM_SEG (120 s). */
     function triagemInt(ctx, voc, plano, pocao, sups, ref, cont) {
         const esc = { plano, pocao, sups: sups || [] };
         /* memória por party de referência (chave curta; a assinatura da party é longa) */
@@ -2073,7 +2073,7 @@
         return r;
     }
 
-    /* buscarParty — a busca inteira, com orçamento por CONTAGEM A candidatas · B barras × poção {não, 30 %} (triagem, as 16 melhores) C mínimos {1,2,3} (as 6 melhores) · D descida por coordenadas, 2… */
+    /* buscarParty — a busca inteira, com orçamento por CONTAGEM A candidatas · B barras × poção não, 30 % (triagem, as 16 melhores) C mínimos 1,2,3 (as 6 melhores) · D descida por coordenadas, 2… */
     function buscarParty(ctx) {
         const cont = { sim: 0, party: 0 }, eps = ctx.eps;
         const atual = {};
@@ -2092,7 +2092,7 @@
             const rc = avaliarPartyInt(ctx, ctx.comunidade, cont);
             if (rc !== ref && ordenarInt([ref, rc], eps)[0] === rc) ref = rc;
         }
-        /* B + C de um personagem contra a party de referência `ref` (a atual). */
+        /* B + C de um personagem contra a party de referência ref (a atual). */
         const vistosC = {};
         const triar = (voc) => {
             const cands = ctx.cands[voc] || [];
@@ -2364,7 +2364,7 @@
         if (curaTotH > 0 && vivo > 0 && ondasH > 0) ctx.curaPorVivo = Math.round(curaTotH / (vivo * ondasH) * 100) / 100;
     }
 
-    /* v2.13.5 — o kit mostrado guardado como nomes ({voc: {plano: [[nome, mínimo]], pocao, sups}}) e de volta para o contexto atual (null se alguma magia saiu do contexto. */
+    /* v2.13.5 — o kit mostrado guardado como nomes (voc: plano: [[nome, mínimo]], pocao, sups) e de volta para o contexto atual (null se alguma magia saiu do contexto. */
     function guardavelInt(esc) {
         const g = {};
         for (const v of VOCS_INT) { const e = esc && esc[v]; if (e) g[v] = Object.assign({ plano: e.plano.map(p => [p.av.m.name, p.minimo]), pocao: e.pocao || 0, sups: (e.sups || []).slice() }, e.com != null ? { com: e.com } : {}); }
@@ -2631,7 +2631,7 @@
             const x = avaliarPartyInt(ctx, Object.assign({}, esc, { [v]: atual[v] }), null);
             sugestoes.push(montarSg(v, atual[v].plano, x, passos[v].join('; '), passos[v].slice()));
         }
-        /* v2.19.2 — HISTERESE: a sugestão que já estava na tela (mesmo mapa, `opc.preferir` = [{voc, nomes, desc}]) só sai se a nova ganhar dela por > 1 % de XP (ou +3k/h com o mesmo XP) ou se ela deixou de passar no corte. */
+        /* v2.19.2 — HISTERESE: a sugestão que já estava na tela (mesmo mapa, opc.preferir = [voc, nomes, desc]) só sai se a nova ganhar dela por > 1 % de XP (ou +3k/h com o mesmo XP) ou se ela deixou de passar no corte. */
         const sig = (pl) => pl.map(q => nome(q) + '≥' + q.minimo).join('|');
         let mantidas = 0;
         for (const p of (Array.isArray(opc.preferir) ? opc.preferir : [])) {
@@ -2772,7 +2772,7 @@
         if (!r || r.erro) return r;
         return Object.assign({}, r, { plano: r.plano.map(p => Object.assign({}, p)), extras: r.extras ? JSON.parse(JSON.stringify(r.extras)) : r.extras });
     }
-    /* v2.12.0 — `opcoes.buscar`: o Inteligente só CALCULA quando o chamador é um clique (CALCULAR, APLICAR, Scan ligado). */
+    /* v2.12.0 — opcoes.buscar: o Inteligente só CALCULA quando o chamador é um clique (CALCULAR, APLICAR, Scan ligado). */
     function montarPlano(modelo, hunt, vocForcada, opcoes) {
         const voc = vocForcada || vocacaoAtual();
         if (!hunt) return { erro: 'não achei as resistências dessa hunt no catálogo' };
@@ -2837,7 +2837,7 @@
         /* ⚠ Só danoPorOuro (dano × alvos / custo). danoPorOuroReal depende do loot da hunt já ter baixado. */
         const porEfic = arr => arr.slice().sort((a, b) => (b.danoPorOuro - a.danoPorOuro) || (b.porLancamento - a.porLancamento));
         const magias = conf.filter(a => !ehRuna(a)), runas = conf.filter(ehRuna);
-        /* ⭐ v2.10 — UMA POR GRUPO SECUNDÁRIO (plano 2.11, item 2). /spells traz `secondaryGroup`. */
+        /* ⭐ v2.10 — UMA POR GRUPO SECUNDÁRIO (plano 2.11, item 2). /spells traz secondaryGroup. */
         const usados = new Set(), gruposUsados = new Set();
         const pega = (lista, n) => {
             const r = [];
@@ -3180,7 +3180,7 @@
     let SESSAO = null;
 
     /* ⭐ v2.0.0 — ESTADO PELO WEBSOCKET (só leitura) Mapeado em 27/09 (TIBIDLE.md §13). */
-    /* v2.11 — perfisDoServidor: `profiles` veio INTEIRO de um welcome/resume. */
+    /* v2.11 — perfisDoServidor: profiles veio INTEIRO de um welcome/resume. */
     const ESTADO_WS = { huntId: null, boss: null, ultimoStart: null, frame: null, hunt_t: 0,
                         worldToken: null, profiles: null, perfisDoServidor: false, battleConfigs: null, roster: [], party: [], eco: {},
                         rosterFull: null, rosterFull_t: 0, depot: null, depot_t: 0, conta: null, ultimoEnded: null,
@@ -3270,7 +3270,7 @@
     const indiceDaVoc = (v) => { const i = ordemParty().indexOf(v); return i >= 0 ? i : null; };
     const clonar = (x) => JSON.parse(JSON.stringify(x));
     /* ⚠ v2.11 — PERFIL REAL. profiles_set SUBSTITUI os 4 presets da vocação inteiros. */
-    /* v2.32.1 — CONTA NOVA (ContaC, nível 8, 27/10): o welcome veio com `profiles` sem nenhuma vocação — ninguém salvou preset ainda. */
+    /* v2.32.1 — CONTA NOVA (ContaC, nível 8, 27/10): o welcome veio com profiles sem nenhuma vocação — ninguém salvou preset ainda. */
     const perfilReal = (v) => !!(ESTADO_WS.profiles && ESTADO_WS.profiles[v] && typeof ESTADO_WS.profiles[v] === 'object' && Array.isArray(ESTADO_WS.profiles[v].list))
         || !!(ESTADO_WS.perfisDoServidor && Array.isArray(ESTADO_WS.semPresetNoServidor) && ESTADO_WS.semPresetNoServidor.includes(v));
     function perfilDaVoc(v) { // mesmo preenchimento que o cliente faz (4 perfis)
@@ -3477,7 +3477,7 @@
         log(`aplicando o setup "${s.titulo}" nos 4 personagens em ${hunt.title} — pelo socket, sem abrir janela…`);
         /* foto do perfil dos 4 ANTES do Discord: o botão "voltar ao que eu tinha" devolve tudo (dono, 19/10. */
         /* no Scan, quem guarda e devolve a foto é o próprio Scan (v2.28.3) */
-        /* 2.69.0 — foto de antes dos presets da conta (sem `_presets`) é velha. */
+        /* 2.69.0 — foto de antes dos presets da conta (sem _presets) é velha. */
         const fotoDc = ler('dc_foto', null), fotoVelha = !!(fotoDc && temPresetsConta() && !(fotoDc.profiles && fotoDc.profiles._presets));
         if (!SCAN.ativo && !SCAN.ocupado && (!fotoDc || fotoVelha) && (ESTADO_WS.profiles || temPresetsConta())) guardar('dc_foto', { t: Date.now(), hunt: hunt.title, setup: s.titulo, profiles: fotoPerfis() });
         /* v2.38.3 — sem poção guardada (era da 2.29.7): o "Helper - <mapa>" fica com as poções que estão. */
@@ -3757,7 +3757,7 @@
     }
 
     /* ⭐ v2.6.4 — LIVRO-RAZÃO DE COMBATE (pedido do dono, 28/09: "olha os dados estatísticos do grupo — o que estão gastando, o maior dano e o que estão levando"). */
-    /* v2.14.13 — tFim (o `ended`) e tUlt (último frame): o relógio do livro PARA quando a caçada para. */
+    /* v2.14.13 — tFim (o ended) e tUlt (último frame): o relógio do livro PARA quando a caçada para. */
     /* @@RAZAO-INICIO — testes/razao.test.js roda este trecho no node (stubs: vocDoIndice, CAT, precoRuna, FRAME_FRESCO_MS) */
     /* v2.21.0 — POR CRIATURA E POR ELEMENTO (dono, 16/10: "quero saber o dano que a gente recebe, sem achismo"). */
     const razaoNovo = () => ({ t0: Date.now(), tFim: 0, tUlt: 0, magias: {}, auto: {}, tomado: { total: 0, golpes: 0, corpo: 0, golpesCorpo: 0 }, kills: 0, ondas: { n: 0, tam: 0, timer: 0, matar: 0, tOnda: 0 }, vitais: {}, hpAntes: {},
@@ -3860,7 +3860,7 @@
         if (!_regenJan[voc] && !mexeu && p.mana < p.maxMana) _regenJan[voc] = { t0: agora, m0: p.mana, t1: agora, m1: p.mana, gol };
         else if (_regenJan[voc]) { _regenJan[voc].t1 = agora; _regenJan[voc].m1 = p.mana; }
     }
-    /* v2.12.0 — kit novo não APAGA a mana/vida medida (a 2.11 fazia `delete RAZAO.vitais[v]` a cada APLICAR e o Inteligente decidia sem medida). */
+    /* v2.12.0 — kit novo não APAGA a mana/vida medida (a 2.11 fazia delete RAZAO.vitais[v] a cada APLICAR e o Inteligente decidia sem medida). */
     /* v2.14.0 — as curas por magia entram no kit (degraus 0–2 do kit enxuto só mudam as curas) */
     const kitHashConfig = (c) => _hash(JSON.stringify(c ? [c.skills || [], c.minCreatures || {}, c.supports || [], c.manaPotion ? c.manaPotion.percent : 0,
         (c.heals || []).filter(h => h && h.name && !/potion/i.test(h.name)).map(h => h.name + h.percent)] : null));
@@ -3958,7 +3958,7 @@
             c[k] = (c[k] || 0) + 1;
         }
     }
-    /* → { seg, danoTotal, porVoc{VOC:{dano,pct,dps,mana,ouro,manaMedia,hpMedia,hpMin}}, magias[por dano], ondas{n,tam,timer,matar,ciclo,spawnLimita}, tomado, tomadoH, kills… */
+    /* →  seg, danoTotal, porVocVOC:dano,pct,dps,mana,ouro,manaMedia,hpMedia,hpMin, magias[por dano], ondasn,tam,timer,matar,ciclo,spawnLimita, tomado, tomadoH, kills… */
     function razaoResumo(L) {
         const seg = Math.max(1, (razaoFim(L) - L.t0) / 1000);
         const porVoc = {}; let danoTotal = 0;
@@ -4035,7 +4035,7 @@
         for (const x of ss) { for (const [v, m] of Object.entries(x.alcance || {})) { for (const [k, a] of Object.entries(m || {})) { const z = (alcance[v] || (alcance[v] = {}))[k] || (alcance[v][k] = { casts: 0, hits: 0 }); z.casts += a.casts || 0; z.hits += a.hits || 0; } } }
         return { seg, sessoes: ss.length, t: Math.max(...ss.map(x => x.t || 0)), tomadoH: Math.round(ss.reduce((t, x) => t + (x.tomadoH || 0) * w(x), 0)), mortes: ss.reduce((t, x) => t + (x.mortes || 0), 0), elemPorVoc, crias: lista, posMob, alcance };
     }
-    /* 2.45.0 — a CURA que entrou: `hp` é a vida depois (capada no máximo), a de antes vem de hpEv (frame anterior + golpes deste). */
+    /* 2.45.0 — a CURA que entrou: hp é a vida depois (capada no máximo), a de antes vem de hpEv (frame anterior + golpes deste). */
     const CURAS_DE_GRUPO = new Set(['Mass Healing', 'Heal Party', 'Heal Friend']); // 2.45.1: visto ao vivo — Mass Healing "1.234" num Druida de 1.200 de vida
     function razaoCura(L, e) {
         const who = Number(e.who), voc = vocDoIndice(who) || ('#' + who), nome = e.spell || 'poção', grupo = CURAS_DE_GRUPO.has(nome);
@@ -4077,7 +4077,7 @@
         } }
         return out.sort((a, b) => b.paradoPct - a.paradoPct);
     }
-    /* → [{voc, nome, n, mediaCura, desperdicioPct, atrasadas, gatilho, sugestao}] — sugestão = gatilho em que o desperdício esperado fica em ~10 %. */
+    /* → [voc, nome, n, mediaCura, desperdicioPct, atrasadas, gatilho, sugestao] — sugestão = gatilho em que o desperdício esperado fica em ~10 %. */
     function razaoCuras(L) {
         return Object.values(L.curas || {}).map(c => {
             const grupo = CURAS_DE_GRUPO.has(c.nome), media = c.n ? c.amount / c.n : 0, despPct = grupo ? null : c.amount ? Math.round(c.desperdicio / c.amount * 100) : 0;
@@ -4092,7 +4092,7 @@
             return { voc: c.voc, nome: c.nome, n: c.n, mediaCura: Math.round(media), desperdicioPct: despPct, atrasadas: c.atrasadas, gatilho, sugestao, grupo };
         }).sort((a, b) => b.n - a.n);
     }
-    /* AUTÓPSIA: os 10 s antes de `fim` para o personagem `who` — quem bateu (por criatura e elemento), a rajada de 2 s mais pesada, a curva da vida e, para cada cura configurada (ou das recargas do frame),… */
+    /* AUTÓPSIA: os 10 s antes de fim para o personagem who — quem bateu (por criatura e elemento), a rajada de 2 s mais pesada, a curva da vida e, para cada cura configurada (ou das recargas do frame),… */
     function razaoAutopsia(L, who, fim, tipo, agora) {
         const voc = vocDoIndice(who) || ('#' + who), regs = (L.fita || []).filter(r => r.t <= fim && fim - r.t <= AUTOPSIA_JANELA_MS);
         const tomado = {}, golpes = [], curva = []; let maior = null;
@@ -4474,7 +4474,7 @@
                 /* 2.33.4 — entrando pela Elite o servidor manda ended → welcome → hunt_started 800 (visto ao vivo em 27/10). */
                 const st = ESTADO_WS.ultimoStart, guardaStart = !!(st && !st.usado && Date.now() - st.t < 60000);
                 Object.assign(ESTADO_WS, { boss: null, huntId: null, party: [], ultimoStart: guardaStart ? st : null, eco: {}, frame: null });
-                /* 2.99.17 — o welcome traz city {pos}: a party está na cidade (caçando vem resume). */
+                /* 2.99.17 — o welcome traz city pos: a party está na cidade (caçando vem resume). */
                 if (d.city && typeof d.city === 'object') ESTADO_WS.cidade = true;
                 if (d.account && typeof d.account === 'object' && d.account.name) {
                     ESTADO_WS.conta = { nome: String(d.account.name), main: d.account.mainVocation || null };
@@ -4552,11 +4552,11 @@
         if (o.type === 'ended' || o.type === 'exit_pending') {
             if (o.type === 'ended') {
                 const sm = (d.summary && typeof d.summary === 'object') ? d.summary : {};
-                /* v2.11 — `ended` = fora da caçada: huntId zera junto (o Scan e o Auto Hunt viam "ainda na hunt X" depois de uma morte). */
+                /* v2.11 — ended = fora da caçada: huntId zera junto (o Scan e o Auto Hunt viam "ainda na hunt X" depois de uma morte). */
                 ESTADO_WS.ultimoEnded = { t: Date.now(), huntId: sm.huntId != null ? sm.huntId : ESTADO_WS.huntId, reason: sm.reason || null, boss: ESTADO_WS.boss };
                 if (RAZAO && !RAZAO.tFim) RAZAO.tFim = Date.now(); // v2.14.13 — o relógio do livro-razão para aqui
                 try { danoMapaGuardar(); } catch (e) { falhou('dano por mapa', e); } // v2.21.0 — antes de zerar o huntId
-                /* 2.33.1 — o cliente manda stop + start_hunt {bossId} e o `ended` da caçada velha chega no meio. */
+                /* 2.33.1 — o cliente manda stop + start_hunt bossId e o ended da caçada velha chega no meio. */
                 if (!ESTADO_WS.ultimoStart || ESTADO_WS.ultimoStart.usado) ESTADO_WS.ultimoStart = null;
                 ESTADO_WS.boss = null; ESTADO_WS.frame = null; ESTADO_WS.party = []; ESTADO_WS.huntId = null; ESTADO_WS.cidade = true;
                 if (sm.huntId != null && sm.huntId !== HUNT_ID_BOSS && huntNoCatalogo(sm.huntId)) { guardar('hunt_id', sm.huntId); guardar('hunt_manual', sm.huntId); }
@@ -4625,7 +4625,7 @@
     }
     /* materiais de imbuement = todo item pedido em /assets/<versão>/imbuements.json (buscarAsset) */
     const materiaisDoCatalogo = j => [...new Set(((j && j.imbuements) || []).flatMap(i => (i.items || []).map(x => normNomeItem(x && x.name))).filter(Boolean))];
-    /* O que DESMARCAR no painel de venda. linhas: [{nome, ...}] (nome = o que vem depois de "sell-check-"). */
+    /* O que DESMARCAR no painel de venda. linhas: [nome, ...] (nome = o que vem depois de "sell-check-"). */
     /* v2.35.8 — ITENS DE OUTFIT E MONTARIA (dono, 30/10: "não vender itens de outfit"). */
     const NUNCA_VENDER_OUTFIT = ['bunch of troll hair', 'wolf paw', 'bola', 'bonelord eye', 'brown piece of cloth', 'blue piece of cloth', 'yalahari relic',
                                  'draken crest', "wayfarer's map", 'deepling scale', 'insectoid carapace', 'stuffed dragon',
@@ -5133,7 +5133,7 @@
             if (b && b.sell === 0) { guardados.push(Object.assign({}, l, { motivo: 'o NPC paga 0' })); continue; }
             if (estaProtegida({ nome: l.nome })) { guardados.push(Object.assign({}, l, { motivo: 'cadeado (Proteger)' })); continue; }
             const inst = m.inst.filter(x => x && x.iid && mkMin(x.name) === mkMin(l.nome));
-            /* nas sobras do Equip (`apenas`) a decisão já foi do Equip: só cadeado e peça usada ficam. */
+            /* nas sobras do Equip (apenas) a decisão já foi do Equip: só cadeado e peça usada ficam. */
             const mot = (x) => opts.apenas ? (estaProtegida({ iid: x.iid, nome: x.name }) ? 'cadeado (Proteger)' : pecaPresa(x) || (usadas.has(x.iid) ? 'o Equip usa' : null)) : motivoGuardarCopia(x, prot.equip, usadas);
             if (inst.length) { for (const x of inst) { const mt = mot(x); if (mt) { guardados.push({ nome: l.nome, motivo: mt }); continue; } itens.push({ name: l.nome, count: 1, iid: x.iid }); } }
             else if (b && ehEquipamento(b)) guardados.push(Object.assign({}, l, { motivo: 'equipamento sem a cópia na mochila — guardado por segurança' }));
@@ -5471,7 +5471,7 @@
         cicloDeVenda('auto');
     }
 
-    /* v2.11 — `ended` OUVIDO À PARTE. O observador do socket (outra área) zera o frame no `ended` mas não o huntId. */
+    /* v2.11 — ended OUVIDO À PARTE. O observador do socket (outra área) zera o frame no ended mas não o huntId. */
     function ouvirEncerramentos() {
         const ws = WS.socket;
         if (!ws || ws.__tbEncerramentos || !ws.addEventListener) return;
@@ -5733,7 +5733,7 @@
         await esperarQue(() => frameFresco() && ESTADO_WS.frame.an, 8000, 250);
         return { ok: true, lure };
     }
-    /* v2.11 — morte / `ended` por fora: grava a parcial (SCAN.vivo) como falha, sem apagar resultado bom anterior, e para o Scan devolvendo os kits (não reentra em caçada sozinho depois de uma… */
+    /* v2.11 — morte / ended por fora: grava a parcial (SCAN.vivo) como falha, sem apagar resultado bom anterior, e para o Scan devolvendo os kits (não reentra em caçada sozinho depois de uma… */
     function scanFalhaEncerrou() {
         const f = SCAN.encerrou, h = scanHuntAtual();
         SCAN.encerrou = null;
@@ -6093,7 +6093,7 @@
     }
     /* mochila com forja: shell.bagInstances [{iid, name, forja}] (visto em 28/09 ao equipar) */
     function mochilaEquip() { const sh = lerShellFibra(); return sh && Array.isArray(sh.bagInstances) ? clonar(sh.bagInstances) : []; }
-    /* Pelo socket (depot_get → depot_state). Se o socket não estiver à mão (helper injetado depois do jogo abrir), cai no `shell.depot` da fibra — é o mesmo depot_state que o cliente guardou da última… */
+    /* Pelo socket (depot_get → depot_state). Se o socket não estiver à mão (helper injetado depois do jogo abrir), cai no shell.depot da fibra — é o mesmo depot_state que o cliente guardou da última… */
     async function lerDepot() {
         let erro = null;
         if (socketAberto()) {
@@ -6239,7 +6239,7 @@
     const REF_SK = { nivel: 67, melee: 33, atkArma: 33, dist: 36, ml: 25, escudo: 33 };
     /* ⭐ v2.20.0 — FÓRMULAS OFICIAIS DO COMBATE (dono, 16/10: "quero um simulador fiel, não achismo"). */
     const COMBATE_VOC = { KNIGHT: { mit: 1.3, escudo: 2.05 }, PALADIN: { mit: 1.28, escudo: 2.08 }, SORCERER: { mit: 1.26, escudo: 2 }, DRUID: { mit: 1.26, escudo: 2 } };
-    /* v2.22.0 — LEGADO (código do cliente, c14 `d/c/f/g/y`, 16/10). */
+    /* v2.22.0 — LEGADO (código do cliente, c14 d/c/f/g/y, 16/10). */
     const LEGADO_LIMIAR = { KNIGHT: 60, PALADIN: 60, SORCERER: 40, DRUID: 40 }, LEGADO_PASSO = 5;
     const legadoBonusPct = (marco) => (marco > 0 ? marco * (marco + 3) / 2 : 0);
     function legadoDe(voc, skillTreinada) {
@@ -6247,7 +6247,7 @@
         const s = Number(skillTreinada) || 0, marco = s >= lim ? Math.floor((s - lim) / LEGADO_PASSO) + 1 : 0;
         return { voc, skill: s, limiar: lim, marco, bonusPct: legadoBonusPct(marco), proximoMarco: marco + 1, proximaSkill: lim + marco * LEGADO_PASSO, proximoBonusPct: legadoBonusPct(marco + 1) };
     }
-    /* Loyalty (cliente, c14 `v/x`): pontos ≥ 1/3/6/9/15 → +1/+2/+3/+4/+5 de skill (Knight. */
+    /* Loyalty (cliente, c14 v/x): pontos ≥ 1/3/6/9/15 → +1/+2/+3/+4/+5 de skill (Knight. */
     const loyaltyBonus = (pontos) => { const p = Number(pontos) || 0; return p >= 15 ? 5 : p >= 9 ? 4 : p >= 6 ? 3 : p >= 3 ? 2 : p >= 1 ? 1 : 0; };
     const MODO_ATAQUE = 0.8; // fator do modo de luta "ataque" (o único no Tibidle); na defesa do bloqueio vale 0,5 (atacando)
     const SUPORTE_OFICIAL = { protector: { escudo: 2.2, danoCausado: 0.65, danoRecebido: 0.85 }, bloodRage: { corpoACorpo: 1.35, danoRecebido: 1.15, semDefesa: true }, sharpshooter: { distancia: 1.4, semDefesa: true } };
@@ -6287,7 +6287,7 @@
         x = Math.max(0, x);
         return Math.max(0, x - x * mitigacaoPct(d.voc || 'KNIGHT', d.skEscudo, d.defEscudo) / 100);
     }
-    /* v2.20.1 — O QUE MUDA NO JOGO ao vestir `nova` no lugar de `atual` (dono, 16/10. */
+    /* v2.20.1 — O QUE MUDA NO JOGO ao vestir nova no lugar de atual (dono, 16/10. */
     const _refino = (p) => Number(p && p.forja && p.forja.refino) || 0;
     const _fx = (a, b) => `${a.min}–${a.max} → ${b.min}–${b.max}`;
     function efeitoOficial(nova, atual, voc, ctx) {
@@ -6611,7 +6611,7 @@
         if (w === 'shield') return voc !== 'PALADIN';
         return true;
     }
-    /* peça = {nome, slot, attrs (base), forja{raridade, atributos[]}, equipPreview?} → {pontos, motivos[≤2], contam[], mortos[], temporario, detalhe[{id, valor,… */
+    /* peça = nome, slot, attrs (base), forjararidade, atributos[], equipPreview? → pontos, motivos[≤2], contam[], mortos[], temporario, detalhe[id, valor,… */
     const ATTR_IGNORAR = new Set(['weight', 'level', 'range', 'mana', 'fromDamage', 'toDamage', 'imbuementslot', 'duration', 'charges', 'speed',
                                   'transformequipto', 'transformdeequipto', 'decayTo', 'showduration', 'showAttributes', 'stopduration',
                                   'manaticks', 'healthticks', 'showCharges', 'containersize', 'augments', 'value', 'id']);
@@ -6699,7 +6699,7 @@
         const motivos = contam.slice(0, 2).map(d => `${rotulo(d.id)} +${d.valor} (${d.pt} pt)`);
         return { pontos, motivos, contam: contam.map(d => d.id), mortos, temporario, cargas, duracaoS, detalhe };
     }
-    /* roster (welcome/fibra) + depot_state.entries + base{nome:{attrs,sell,equipPreview}} → peças {iid, nome, slot, attrs, forja, equipPreview, sell, origem:'corpo'|'depósito', dono?:voc,… */
+    /* roster (welcome/fibra) + depot_state.entries + basenome:attrs,sell,equipPreview → peças iid, nome, slot, attrs, forja, equipPreview, sell, origem:'corpo'|'depósito', dono?:voc,… */
     /* v2.11.20 — encaixe da forja normalizado: id em minúsculas com _ ("Regen-Mana" → regen_mana) e valor numérico ("1,1" → 1.1). */
     function normForja(f) {
         if (!f || typeof f !== 'object') return { raridade: 0, atributos: [] };
@@ -6829,11 +6829,11 @@
         for (const [id, w] of pool) { x -= w; if (x < 0) return id; }
         return pool.length ? pool[pool.length - 1][0] : null;
     }
-    /* peca = {slot, forja{raridade, refino, potenciaBase, atributos}}. */
+    /* peca = slot, forjararidade, refino, potenciaBase, atributos. */
     function forjaSimular(peca, alvo, opc) {
         opc = opc || {}; alvo = alvo || {};
         const f = normForja(peca && peca.forja), slot = normalizarSlot(peca && peca.slot);
-        /* v2.25.0 — opc.custos (ouro por gema, por cima de precos), opc.limite ({gema. */
+        /* v2.25.0 — opc.custos (ouro por gema, por cima de precos), opc.limite (gema. */
         const precos = Object.assign({}, FORJA_GEMA_OURO, opc.precos || {}, opc.custos || {}), n = Math.max(1, Math.min(20000, opc.n || 2000)), maxG = opc.maxGemas || 400;
         const lim = opc.limite && typeof opc.limite === 'object' ? opc.limite : null;
         const refAlvo = Math.max(Number(f.refino) || 0, Math.min(10, Number(alvo.refino) || 0));
@@ -6984,7 +6984,7 @@
                 'dano de GELO/TERRA no colar e na rod; crítico conta; a cura dele é o que segura o Knight — ML também cura',
                 'regen. de mana vale como poção economizada (ele bebe), mas ML vem antes: +1 ML (forja ou de fábrica) vale 3 regen. de mana (17/10; antes 2,0); max mana não serve a ninguém']
     };
-    /* peca = {slot, attrs, forja{raridade, refino, potenciaBase, atributos}}. */
+    /* peca = slot, attrs, forjararidade, refino, potenciaBase, atributos. */
     function planoForja(peca, vocs, ctx, porVoc) {
         const f = (peca && peca.forja) || {}, slot = normalizarSlot(peca.slot);
         const ataque = slot === 'weapon' || slot === 'necklace';
@@ -7238,7 +7238,7 @@
      * item, para eu mandar os 3 arquivos e você comparar as contas e decidir qual item vale em qual conta"). Função pura; o impuro só
      * junta EQUIP.pecas/res/ctx/base, as suas ordens do Mercado e a conta. testes/relatorio.test.js roda EQUIP-PURO + este trecho. */
     /* v2.39.1 — formato 2 (02/11, para o Painel das 3 contas): itemId por peça (figura do jogo em /assets/v<ver>/items/<id/1000>/<id>.webp), assetsVer, lotação do depósito (usado/total), ouro da conta e mapa atual mesmo fora da caçada. */
-    /* v2.42.0 — formato 4: `figuras` {itemId: webp em base64} — a página das 3 contas no claude.ai não carrega imagem de fora, e um item novo exigia copiar o webp e republicar a página. */
+    /* v2.42.0 — formato 4: figuras itemId: webp em base64 — a página das 3 contas no claude.ai não carrega imagem de fora, e um item novo exigia copiar o webp e republicar a página. */
     const REL_VERSAO = 4; // v2.41.0 — formato 3: `pesos` (a tabela de pesos do Equip desta conta, por vocação); v2.42.0 — formato 4: `figuras`
     function relSlotDaFicha(a) {
         a = a || {};
@@ -7291,7 +7291,7 @@
         };
         const itens = pecas.map(p => item(p));
         const mercado = (Array.isArray(ent.ordens) ? ent.ordens : []).filter(o => o && (o.side == null || o.side === 'SELL') && (o.status == null || /open/i.test(String(o.status)))).map(o => {
-            /* v2.39.2 — `market_my_orders` traz a forja da cópia no topo da ordem (`o.forja`, como a revisão do Mercado lê), não em `o.instance`. */
+            /* v2.39.2 — market_my_orders traz a forja da cópia no topo da ordem (o.forja, como a revisão do Mercado lê), não em o.instance. */
             const inst = o.instance || (o.forja ? { iid: o.iid || null, name: o.itemName, forja: o.forja } : null), k = base[o.itemName] || (inst && base[inst.name]) || null;
             const iidOrdem = (inst && inst.iid) || o.iid || (o.id != null ? 'm:' + o.id : null);
             const peca = inst && (k || inst.forja) ? item({ iid: iidOrdem, nome: inst.name || o.itemName, slot: relSlotDaFicha(k && k.attrs), attrs: (k && k.attrs) || {}, forja: inst.forja, origem: 'mercado', sell: k ? k.sell : null }) : null;
@@ -7363,7 +7363,7 @@
         const espalha = (base, peso) => { const f = {}; let tot = 0; for (const e of ELEM) tot += Number(base[e]) || 0; if (!(tot > 0)) return null; for (const e of ELEM) f[e] = Math.round(((Number(base[e]) || 0) / tot * peso + (1 - peso) / ELEM.length) * 1000) / 1000; return f; };
         const com = SB_ELEM_COMUNIDADE[alvo.boss ? 'boss:' + alvo.boss : alvo.id];
         if (com) { const frac = espalha(com, 0.88); return { frac, fonte: 'comunidade', elems: Object.keys(com) }; }
-        /* v2.67.8 — OS ATAQUES DO JOGO (monsters[].damage = [{type, min, max}], público). */
+        /* v2.67.8 — OS ATAQUES DO JOGO (monsters[].damage = [type, min, max], público). */
         const atk = sbElemDosAtaques(alvo.monsters || []);
         if (atk) return atk;
         const peso = {};
@@ -7482,7 +7482,7 @@
     };
     const SB_VOC_PT = { KNIGHT: 'Cavaleiro', PALADIN: 'Paladino', SORCERER: 'Feiticeiro', DRUID: 'Druida' };
     const SB_ELEM_PT = { fisico: 'físico', fogo: 'fogo', gelo: 'gelo', energia: 'energia', terra: 'terra', morte: 'morte', sagrado: 'sagrado', drenovida: 'dreno de vida', drenomana: 'dreno de mana', afogamento: 'afogamento' };
-    /* O PLANO em palavras e números. ent = { nivel, party (do alvo), medido, mortes, hpMinK, prey. */
+    /* O PLANO em palavras e números. ent =  nivel, party (do alvo), medido, mortes, hpMinK, prey. */
     function sbPlano(ent) {
         ent = ent || {};
         const P = ent.party || {}, nivel = Number(ent.nivel) || 0, out = [], alvo = ent.alvo || {};
@@ -7583,7 +7583,7 @@
         if (w) return 'weapon';
         return (cat && ML_CAT_SLOT[cat]) || null;
     };
-    /* copias = {cat: [{orderId, unitPrice, sellerName?, itemName?, instance:{iid,name,forja}}]}. */
+    /* copias = cat: [orderId, unitPrice, sellerName?, itemName?, instance:iid,name,forja]. */
     /* v2.67.7 — OS SEUS ANÚNCIOS (dono, 28/11: "quando eu colocar um mapa, verifica também, além dos itens à venda, se eu anunciei no mercado um item bom. */
     function mlCandidatosMeusAnuncios(minhas, base) {
         const out = [], b = (nome) => (base && (base[nome] || base[String(nome).toLowerCase()])) || null;
@@ -8076,7 +8076,7 @@
         }
         return out.sort((x, y) => (y.ptPorMilhao || 0) - (x.ptPorMilhao || 0) || y.ganhoPt - x.ganhoPt);
     }
-    /* RANKING: pecasPorVoc = {VOC: [{peca, origem: 'bis'|'base'|'reserva', slot}]}. */
+    /* RANKING: pecasPorVoc = VOC: [peca, origem: 'bis'|'base'|'reserva', slot]. */
     function fjRanking(pecasPorVoc, ctx, custos, ouro, estoque, opc) {
         opc = opc || {};
         const linhas = [];
@@ -8132,7 +8132,7 @@
         const dif = (a, b) => (Math.abs(a - b) <= 0.05 * Math.max(Math.abs(a), Math.abs(b)) ? 0 : b - a);
         return final.sort((a, b) => ordem[a.selo] - ordem[b.selo] || dif(ppm(a), ppm(b)) || dif(ganho(a), ganho(b)) || (a.origem === 'bis' ? 0 : 1) - (b.origem === 'bis' ? 0 : 1) || base(b) - base(a) || pot(b) - pot(a));
     }
-    /* A MÁQUINA DE DECISÃO do botão FORJAR (pura): dado o plano {alvo:{refino, raridade, linhas, valorMin}, garantia}, a peça como está (forja ou instância) e o estado {estoque:{gemas, fragmentos}, gasto,… */
+    /* A MÁQUINA DE DECISÃO do botão FORJAR (pura): dado o plano alvo:refino, raridade, linhas, valorMin, garantia, a peça como está (forja ou instância) e o estado estoque:gemas, fragmentos, gasto,… */
     function fjProximoPasso(plano, inst, estado) {
         plano = plano || {}; const a = plano.alvo || {}, est = estado || {};
         const f = normForja(inst && inst.forja ? inst.forja : inst);
@@ -8189,7 +8189,7 @@
     }
     /* v2.25.2 — COMPRAR O QUE FALTA: fragmentos no Mercado para o plano escolhido (o FORJAR em si continua sem comprar nada). */
     const FJ_COMPRA_TETO = 1.5;
-    /* v2.67.6 — o que sai DO BOLSO para gastar `porGema` ({gema: quantidade, média}) com o estoque da conta (dono, 28/11. */
+    /* v2.67.6 — o que sai DO BOLSO para gastar porGema (gema: quantidade, média) com o estoque da conta (dono, 28/11. */
     function fjCustoBolso(porGema, estoque, custos) {
         const gemas = (estoque && estoque.gemas) || {}, frags = (estoque && estoque.fragmentos) || {};
         let bolso = 0, cheio = 0, usadasG = 0, usadosF = 0;
@@ -8255,7 +8255,7 @@
         const nome = dcNorm(hunt.title || hunt.name);
         return (lista || SETUPS_DISCORD).filter(s => (s.huntId != null && hunt.id != null) ? Number(s.huntId) === Number(hunt.id) : !!(nome && dcNorm(s.hunt) === nome));
     }
-    /* o battle config de uma vocação a partir do setup: parte da config ATUAL (o que o post não diz fica), valida cada magia no catálogo (nome, vocação e nível) e devolve {cfg, avisos}. */
+    /* o battle config de uma vocação a partir do setup: parte da config ATUAL (o que o post não diz fica), valida cada magia no catálogo (nome, vocação e nível) e devolve cfg, avisos. */
     function dcConfigDe(setup, voc, atual, ctx) {
         ctx = ctx || {}; const avisos = [];
         const ch = setup && setup.chars && setup.chars[voc];
@@ -8754,7 +8754,7 @@
     }
     /* o conteúdo de um preset (barras + formação), para saber se mudou desde que o helper gravou */
     const presetMarca = (p) => JSON.stringify([(p && p.kits) || null, (p && p.formation) || null]);
-    /* a lista para devolver a foto: o preset que estava ativo e os outros que o helper mexeu (`tocados` = {índice. */
+    /* a lista para devolver a foto: o preset que estava ativo e os outros que o helper mexeu (tocados = índice. */
     function presetsDevolver(atual, foto, tocados) {
         if (!atual || !Array.isArray(atual.list) || !foto || !Array.isArray(foto.list)) return null;
         const i = foto.active >= 0 && foto.active < foto.list.length ? foto.active : 0;
@@ -11242,7 +11242,7 @@
     /* @@CASCA-INICIO — geometria e contas puras da casca (sem DOM); testes/casca.test.js roda este trecho no node. */
     const CEL_MAX = 640, MARGEM = 8;
     const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
-    /* 2.9 → 2.10: a 2.9 guardava {right, top} sempre, mesmo sem arrastar, e right 8/top 84 era o padrão (colado na barra de atalhos). */
+    /* 2.9 → 2.10: a 2.9 guardava right, top sempre, mesmo sem arrastar, e right 8/top 84 era o padrão (colado na barra de atalhos). */
     function migrarUI(s, padrao, agora) {
         s = s || {};
         const u = Object.assign({}, padrao, s);
@@ -12517,7 +12517,7 @@
             EQUIP.aviso = null;
         } finally { if (MK.ocupado === 'equip') { MK.ocupado = null; MK.parar = false; } }
     }
-    /* v2.14.9 — DESMANCHE pelo socket: forge_salvage_batch {requestId, alvos:[{iid, origem:'bag'|'depot'}]} → forge_salvage_batch_result {requestId, iids, …} (o cliente do jogo manda em lotes. */
+    /* v2.14.9 — DESMANCHE pelo socket: forge_salvage_batch requestId, alvos:[iid, origem:'bag'|'depot'] → forge_salvage_batch_result requestId, iids, … (o cliente do jogo manda em lotes. */
     const DESM_LOTE = 10;
     async function desmancharSobras() {
         const FD = filtroDesmanche(); // v2.26.2 — mesmo critério da tela (veredito por peça)
@@ -13129,7 +13129,7 @@
     }
 
     /* ---- 1. CHAVES E ELITES ------------------------------------------------ */
-    /* keyBag: o cliente trata como {nome: n} (Object.entries, n > 0). */
+    /* keyBag: o cliente trata como nome: n (Object.entries, n > 0). */
     function pgLerChaves(src, anterior, regras) {
         if (!src || typeof src !== 'object') return null;
         const temBag = src.keyBag != null && typeof src.keyBag === 'object';
@@ -13183,7 +13183,7 @@
     }
 
     /* ---- 2. BESTIÁRIO ------------------------------------------------------ */
-    /* contadores {huntId: abates}; o maior vence (o progresso nunca regride — wiki /bestiario. */
+    /* contadores huntId: abates; o maior vence (o progresso nunca regride — wiki /bestiario. */
     function pgMesclarBestiario(a, b) {
         const r = Object.assign({}, a || {});
         const por = (k, v) => { const n = pgNum(v); if (k == null || k === '' || !(n >= 0)) return; const c = String(k); if (!(r[c] >= n)) r[c] = n; };
@@ -13230,7 +13230,7 @@
     }
 
     /* ---- 3. CAÇADA COM O JOGO FECHADO --------------------------------------- */
-    /* amostras [{t, ouro, oz, tot}] a cada 30 s da caçada atual → taxas na janela. */
+    /* amostras [t, ouro, oz, tot] a cada 30 s da caçada atual → taxas na janela. */
     function pgTaxas(amostras, janelaMs) {
         const a = (amostras || []).filter(x => x && x.t > 0);
         if (a.length < 2) return null;
@@ -13244,7 +13244,7 @@
         return { horas: h, ouroH: ini.ouro != null && fim.ouro != null ? (fim.ouro - ini.ouro) / h : null, ozH: sobe / h,
                  ozLiqH: ini.oz != null && fim.oz != null ? (fim.oz - ini.oz) / h : null };
     }
-    /* O que para a caçada primeiro se o jogo for fechado agora. x = {ouro, margem, autoExit, autoExitCap, supH, taxas, ozLivre, autoSell, sessaoMs, xpH, xpFalta} - ouro. */
+    /* O que para a caçada primeiro se o jogo for fechado agora. x = ouro, margem, autoExit, autoExitCap, supH, taxas, ozLivre, autoSell, sessaoMs, xpH, xpFalta - ouro. */
     function pgPlanoOffline(x) {
         x = x || {};
         const r = {};
@@ -13392,7 +13392,7 @@
     }
 
     /* ---- 5. FORJA E IMBUEMENT ----------------------------------------------- */
-    /* Refino esperado de `de` até `ate`. C[k] = custo esperado (em gemas) de k → k+1. */
+    /* Refino esperado de de até ate. C[k] = custo esperado (em gemas) de k → k+1. */
     function pgRefino(de, ate, modo) {
         de = Math.max(0, Math.min(10, Math.floor(pgNum(de) || 0)));
         ate = Math.max(de, Math.min(10, Math.floor(pgNum(ate) || 0)));
@@ -13453,7 +13453,7 @@
                             armor: 'armor', attack: 'attack', melee: 'corpo_a_corpo', distance: 'distancia', shielding: 'escudo', magicLevel: 'nivel_magico' };
     /* v2.11.11 — e o ganho tem que ser de verdade: Dwarf Bridge (+9 vida máx ≈ 0,2 pt) e Cyclops (0,3 pt) passavam no limiar por serem rápidos, mas mudam nada. */
     const PG_ABATES_POR_LURE = 280, PG_BEST_LIMIAR = 0.5, PG_BEST_MIN_PT = 1;
-    /* → linhas [{hunt, id, bonus, atual, k, conhecido, abatesH, estimado, alvo {kills, value, falta, horas, ganhoPt} | null, ultimo {…o marco final…} | null, ptH, vale}], as que valem primeiro (mais pt por… */
+    /* → linhas [hunt, id, bonus, atual, k, conhecido, abatesH, estimado, alvo kills, value, falta, horas, ganhoPt | null, ultimo …o marco final… | null, ptH, vale], as que valem primeiro (mais pt por… */
     function pgPlanoBestiario(hunts, contadores, medidos, nivel, pesos, o) {
         o = o || {};
         const limiar = o.limiar != null ? o.limiar : PG_BEST_LIMIAR;
@@ -13490,7 +13490,7 @@
         }
         return out.sort((a, b) => (b.vale - a.vale) || (b.ptH - a.ptH));
     }
-    /* v2.40.0 — ordem (array de ids, na ordem em que o dono marcou) → fila [{id, kills, value, bonus}] nessa ordem, cada um até o ÚLTIMO marco (bestiário completo). */
+    /* v2.40.0 — ordem (array de ids, na ordem em que o dono marcou) → fila [id, kills, value, bonus] nessa ordem, cada um até o ÚLTIMO marco (bestiário completo). */
     function pgFilaBestiario(linhas, ordem) {
         const porId = new Map((linhas || []).map(l => [l.id, l]));
         const ids = Array.isArray(ordem) ? ordem : (linhas || []).map(l => l.id).filter(id => ordem && ordem.has(id));
@@ -13835,7 +13835,7 @@
         }
         return { set, r, troca, K, pontos: INV_VOCS.reduce((a, v) => a + r[v] * peso(v), 0) };
     }
-    /* o que pinar: {VOC: {slot: {iid, nome, de, ganho}}}. pecas = candidatosEquip. */
+    /* o que pinar: VOC: slot: iid, nome, de, ganho. pecas = candidatosEquip. */
     function invEquipDano(pecas, c, pode, imb, presos, ocupadas) { return invDistribui(pecas, c, pode, imb, presos, ocupadas).troca; }
     /* 24/12 — VALE VESTIR NA JANELA? Plasma (empilhável, sem iid: não dá para pinar, só vestir) e recarregável. */
     function invValeVestir(o) {
@@ -13848,7 +13848,7 @@
         }
         return out.sort((a, b) => b.pts - a.pts);
     }
-    /* as fatias do dano no boss DE HOJE, da barra simulada: porSkill {nome. */
+    /* as fatias do dano no boss DE HOJE, da barra simulada: porSkill nome. */
     function invFatiaDoSim(voc, porSkill, elemDe, formaDe) {
         let tot = 0, golpe = 0, magiaFis = 0; const elem = {}, L = [];
         for (const [n, x] of Object.entries(porSkill || {})) {
@@ -13944,7 +13944,7 @@
     const INV_IMB = { Strike: { cat: 3, attr: 'critical hit', custo: 1450000 }, Epiphany: { cat: 16, attr: 'skillboost magic level', custo: 610000 }, Precision: { cat: 15, attr: 'skillboost distance', custo: 700000 } };
     /* 2.88.2 — material de cada imbuement nível 3 (/assets/v327/imbuements.json) + altar 200 mil + proteção 50 mil */
     const INV_IMB_MAT = { Strike: { 'protective charm': 20, sabretooth: 25, 'vexclaw talon': 5 }, Precision: { 'elven scouting glass': 25, 'elven hoof': 20, 'metal spike': 10 }, Epiphany: { 'elvish talisman': 25, 'broken shamanic staff': 15, 'strand of medusa hair': 15 } };
-    /* livros = {material: [{side, unitPrice, quantityRemaining}]}; → {imbuement. */
+    /* livros = material: [side, unitPrice, quantityRemaining]; → imbuement. */
     function invImbCustos(livros) {
         const out = {};
         for (const n of Object.keys(INV_IMB_MAT)) {
@@ -13966,7 +13966,7 @@
         return { nomes: (INV_IMB_VOC[voc] || []).filter(n => Number(a[INV_IMB[n].attr]) > 0 && !tem.some(i => Number(i.category) === INV_IMB[n].cat)), livres: Math.max(0, (Number(a.imbuementslot) || 0) - tem.length) };
     }
     function invImbFalta(p, voc) { const x = invImbCabe(p, voc); return x.nomes.slice(0, x.livres); }
-    /* o = {pecas (candidatosEquip), copias [{orderId, preco, cat, nome, slot, attrs, forja, imbuements, duasMaos}], ctx [{c, total. */
+    /* o = pecas (candidatosEquip), copias [orderId, preco, cat, nome, slot, attrs, forja, imbuements, duasMaos], ctx [c, total. */
     function invMaximo(o) {
         const resta0 = Math.max(0, (Number(o.ouro) || 0) - (Number(o.reserva) || 0)), fechados = new Set(), passos = [], N = Math.max(1, o.ctx.length);
         const custoImb = (n) => o.custos && n in o.custos ? o.custos[n] : INV_IMB[n].custo; // 2.88.2 — preço lido do Mercado
@@ -14099,7 +14099,7 @@
     function invJanelasAbertas(m, agora) {
         return (m && Array.isArray(m.janelas) ? m.janelas : []).filter(j => j && !j.cancelada && Number(j.startAtMs) > agora).map(j => j.idx);
     }
-    /* o = { precos, pacote, buffs, buffsPorJanela, abertas: [idx], ouro, reserva } → null (servidor antigo. */
+    /* o =  precos, pacote, buffs, buffsPorJanela, abertas: [idx], ouro, reserva  → null (servidor antigo. */
     /* 2.87.1 — o dia já está pago pelos "7 dias de Invasão"? O jogo entra sozinho (inscrição + buffs). */
     function invDiaPago(p, date, dataP) {
         if (!p) return false;
@@ -14171,7 +14171,7 @@
         { t: 'Otherworld Zao', n: 50000, b: 'nivel_magico', porHora: 1745 }, { t: 'Hellgorak Seal', n: 50000, b: 'ataque', porHora: 1386 }, { t: 'Throne of Apocalypse', n: 50000, b: 'ataque', porHora: 1560 },
         { t: 'Warzone III - Crystal Caves', n: 50000, b: 'nivel_magico', porHora: 1480 }, { t: 'Madareth Seal', n: 50000, b: 'distancia', porHora: 1990 }];
     const INV_MARCO_NOME = { nivel_magico: '+1 nível mágico', ataque: '+1 ataque', distancia: '+1 distância' };
-    /* pontos por janela de uma mudança: {media (semana), hoje}. m = {refino. */
+    /* pontos por janela de uma mudança: media (semana), hoje. m = refino. */
     function invPontosDe(planos, m, boss, so) {
         const g = planos.map(({ D, total }) => (so ? [so.voc] : INV_VOCS).reduce((a, v) => {
             const w = D.set[v] && D.set[v].weapon, set = Object.assign({}, D.set[v]), f = (w && w.forja) || {};
@@ -14299,7 +14299,7 @@
         INVSIM_VE.set(k, { path, x: pos.x, y: pos.y, ve });
         return ve;
     }
-    /* uma janela: o = { path:[{x,y}], ms, pos:{x,y}, kit:[{nome, cd (ms), alcance, dano}], ataque:{alcance, dano, fase} | null, log } → { dano, casts {nome. */
+    /* uma janela: o =  path:[x,y], ms, pos:x,y, kit:[nome, cd (ms), alcance, dano], ataque:alcance, dano, fase | null, log  →  dano, casts nome. */
     function invsimJanela(o) {
         const path = o.path || [], ms = Number(o.ms) || 1887, n = path.length, fim = n * ms, kit = (o.kit || []).filter(k => k && k.nome);
         const pronto = kit.map(() => 0), casts = {}, porSkill = {}, grupo2 = {}, lista = o.log ? [] : null;
@@ -14464,7 +14464,7 @@
         }
         return { total: Math.round(total), v, ms };
     }
-    /* 2.99.17 — as casas que já estão no preset ({VOC:{x,y}}) rendem quase o mesmo que as do plano? A = INV.sim.aval. */
+    /* 2.99.17 — as casas que já estão no preset (VOC:x,y) rendem quase o mesmo que as do plano? A = INV.sim.aval. */
     function invsimCasasAtuais(A, casas, treinoLim, validas) {
         const vs = Object.keys((A && A.v) || {}), ok = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
         if (!vs.length || !casas || !vs.every(v => ok(casas[v])) || new Set(vs.map(v => casas[v].x + ',' + casas[v].y)).size < vs.length) return null;
@@ -14478,7 +14478,7 @@
         }
         return plano > 0 ? tem / plano : null;
     }
-    /* 2.83.4 — real × previsto de uma janela: proj = {total, v:{VOC. */
+    /* 2.83.4 — real × previsto de uma janela: proj = total, v:VOC. */
     function invsimComparar(proj, meu) {
         if (!proj || !meu || !(Number(proj.total) > 0)) return null;
         const porVoc = {};
@@ -14524,7 +14524,7 @@
             if (tipo === 'resume' && d.offline && typeof d.offline === 'object') PROG.offline = Object.assign({ t: Date.now() }, d.offline);
         } else if (tipo === 'ended') {
             const sm = d.summary && typeof d.summary === 'object' ? d.summary : {};
-            /* 2.11.1 — ao vivo: summary.title vem como {key, params} (texto traduzível), não string. */
+            /* 2.11.1 — ao vivo: summary.title vem como key, params (texto traduzível), não string. */
             const tituloFim = typeof sm.title === 'string' ? sm.title : ((CAT.hunts || []).find(x => x && x.id === pgNum(sm.huntId)) || {}).title || (sm.title && sm.title.params && (sm.title.params.title || sm.title.params.name)) || null;
             PROG.fim = { t: Date.now(), motivo: sm.reason || null, titulo: tituloFim, seg: pgNum(sm.elapsedSec) };
             PROG.huntId = null; PROG.amostras = []; PROG.an = null; PROG.estado = null; PROG.autoSell = null;
@@ -16371,7 +16371,7 @@
         const est = invEstadoJanelas(INV.meta, invAgora());
         if ((est !== 'inscrito' && est !== 'abertas') || invProximaIdx(INV.meta, invAgora()) !== Number(idx)) { invPasso('buffs', jan + ': a janela mudou enquanto eu lia — toque de novo', 'info'); return; }
         tent[chave] = (tent[chave] || 0) + 1; guardar('inv_buff_tent', tent);
-        /* 2.90.1 — sem inscrição, o botão do jogo é "Inscrever + buff do dia" = invasion_join {comBuff. */
+        /* 2.90.1 — sem inscrição, o botão do jogo é "Inscrever + buff do dia" = invasion_join comBuff. */
         if (est === 'abertas') { INV.joinT = Date.now(); enviarWS({ type: 'invasion_join', data: { requestId: mkRid(), comBuff: true } }); }
         else enviarWS({ type: 'invasion_buff_buy', data: { buffId: INV_PACOTE_ID, requestId: mkRid() } });
         await dorme(900);
@@ -16569,7 +16569,7 @@
         if (npc == null) return null;
         return preco * qtd - t <= (Number(npc) || 0) * qtd;
     }
-    /* Regra do dono. ref = {outros:[preços de OUTROS vendedores], meus:[meus preços do mesmo item], media. */
+    /* Regra do dono. ref = outros:[preços de OUTROS vendedores], meus:[meus preços do mesmo item], media. */
     /* v2.94.0 — LOTE MINÚSCULO NÃO FAZ O PREÇO (dono, 25/12: "nossa automação não pode errar nisso"). */
     const MKD_SALTO = 1.1, MKD_UN = 50, MKD_FRACAO = 0.05, MKD_PAREDE = 100, MKD_MAX = 2;
     function mkDegrau(ordens) {
@@ -16847,7 +16847,7 @@
     }
     const MKJ_ROTULO = { rar: 'raridade', rar3: 'épico+', ref: 'refino', elite: 'elite', boss: 'boss', pot: 'potência', pot400: 'potência ≥ 400', outras: 'linhas comuns', vOutras: 'valor das linhas comuns', semLinha: 'sem linha',
                          regen_mana: 'regen. de mana', regen_vida: 'regen. de vida', nivel_magico: 'nível mágico', distancia: 'distância', corpo_a_corpo: 'corpo a corpo', dano_fisico: 'dano físico', dano_magico: 'dano mágico', chance_de_loot: 'chance de loot' };
-    /* x {nome, forja}; doItem = cópias do MESMO item de outros vendedores [{p, f}]. */
+    /* x nome, forja; doItem = cópias do MESMO item de outros vendedores [p, f]. */
     function mkJustoMedido(x, prep, doItem, vendas, ctx) {
         if (!prep || !x) return null;
         const f = x.forja || {}, n = mkMin(x.nome), xc = mkjCopiaFeat(f, prep.tip);
@@ -17127,7 +17127,7 @@
         return Object.assign(b, { sug, preco, origem, nota, faixa, encaixe: r.encaixe || null, compra: r.compra != null ? r.compra : null, taxa, liquido, npc, npcTotal: npc != null ? npc * b.qtd : null,
                                   abaixoNpc: abaixo, bloqueio, marcado: !bloqueio && marcados.has(b.chave) });
     }
-    /* A LISTA. e = {bag {nome: qtd}, bagInst [{iid,name,forja,wear,imbuements}], depot [{itemName,count,iid?,forja?,wear?,imbuements?}], tradeable, npc, taxa, catalogo {nome. */
+    /* A LISTA. e = bag nome: qtd, bagInst [iid,name,forja,wear,imbuements], depot [itemName,count,iid?,forja?,wear?,imbuements?], tradeable, npc, taxa, catalogo nome. */
     function mkMontar(e) {
         e = e || {};
         const trad = e.tradeable || null;
@@ -17444,7 +17444,7 @@
             await dorme(Math.min(w, 1000));
         }
     }
-    /* UM pedido de cada vez, no ritmo; devolve {ok, data} ou {erro. */
+    /* UM pedido de cada vez, no ritmo; devolve ok, data ou erro. */
     /* fila: dois chamadores ao mesmo tempo (ciclo de venda × Equip, Mercado × treinador) dividiam o MK.pend. */
     let _mkFila = Promise.resolve();
     function mkPedir(tipo, data) {
@@ -17485,7 +17485,7 @@
         MK.restErro = faltam.length ? faltam.join(' · ') : null;
         if (faltam.length) log('mercado: não carregou ' + MK.restErro, 'erro');
     }
-    /* mochila: a tela do jogo (fibra) é o estado corrente; o `bag` do socket vale quando é mais novo que 3 s (resposta de um depot_withdraw) ou quando a fibra não está à mão. */
+    /* mochila: a tela do jogo (fibra) é o estado corrente; o bag do socket vale quando é mais novo que 3 s (resposta de um depot_withdraw) ou quando a fibra não está à mão. */
     function mkBagAtual() {
         const sh = lerShellFibra();
         const daTela = sh && sh.bag && typeof sh.bag === 'object' && Array.isArray(sh.roster) && sh.roster.length
@@ -17749,7 +17749,7 @@
         avisar('mercado', `mercado: ${res.ok} anunciado(s) · taxa paga ${mkFmt(res.taxa)}` + (res.falha ? ` · ${res.falha} não anunciado(s) (ver Log)` : '') + (res.parou ? ` · fila parada: ${res.parou}` : '') + (res.naMochila ? ` · ⚠ ${res.naMochila} item(ns) ficaram na mochila sem anúncio — guarde antes de caçar` : ''),
                res.falha || res.parou ? 'erro' : 'ok');
     }
-    /* v2.14.12 — SUAS VENDAS dos últimos 30 dias: market_history {page, type:'sell', period:'30d'}, página a página (pageSize vem na resposta. */
+    /* v2.14.12 — SUAS VENDAS dos últimos 30 dias: market_history page, type:'sell', period:'30d', página a página (pageSize vem na resposta. */
     const MK_HIST_PAGINAS = 10;
     async function mkLerVendas() {
         const entries = [];
@@ -18166,7 +18166,7 @@
         return w ? { hp: hp / w, xp: xp / w } : { hp: 0, xp: 0 };
     }
 
-    /* Loot esperado por abate. tabela = /hunt/lootTable; precoDe(nome, item) → {npc, mercado} (opcional. */
+    /* Loot esperado por abate. tabela = /hunt/lootTable; precoDe(nome, item) → npc, mercado (opcional. */
     function tpLootAbate(tabela, precoDe, o) {
         o = o || {};
         const nerf = o.dropNerf && Number(o.dropNerf.factor) > 1 ? o.dropNerf : null;
@@ -18266,7 +18266,7 @@
         return { nivel: pts >= 4 ? 'alto' : pts >= 2 ? 'médio' : 'baixo', pts, motivos, tomadoEst: tomado, novo };
     }
 
-    /* O NÚCLEO: um mapa. ent = {hunt, nivel, premium, motor, loot, ritmo:{E}, calib, medido, extras:{municaoH, vidaH}, fatorPrey, taxaXp, mortes,… */
+    /* O NÚCLEO: um mapa. ent = hunt, nivel, premium, motor, loot, ritmo:E, calib, medido, extras:municaoH, vidaH, fatorPrey, taxaXp, mortes,… */
     function tpEstimar(ent) {
         const h = ent.hunt || {}, calib = ent.calib || { kAbates: 1, fatorLoot: TP_FATOR_LOOT_PADRAO, n: 0 };
         const L = tpLure(h), { hp, xp } = tpHpXpMedio(h);
@@ -18381,7 +18381,7 @@
         }).map(x => x.l);
     }
 
-    /* Delta do analisador entre dois frames. prev = {huntId, an}. Reset (delta zero e base nova). */
+    /* Delta do analisador entre dois frames. prev = huntId, an. Reset (delta zero e base nova). */
     function tpDeltaAnalisador(prev, an, huntId) {
         const base = { huntId: huntId == null ? null : huntId, an: { elapsedMs: +an.elapsedMs || 0, xp: +an.xp || 0, xpRaw: +an.xpRaw || 0, kills: +an.kills || 0,
                                                                     loot: +an.lootGold || 0, sup: +an.suppliesGold || 0, drops: Object.assign({}, an.drops || {}) } };
@@ -18417,8 +18417,8 @@
         return la != null && valorUnit >= 20 * la;
     }
 
-    /* Alerta de preço. item = {nome, modo:'vender'|'comprar', pct (acima/abaixo da média 30 d. */
-    /* v2.13.2 — opc = {meus: [preços dos SEUS anúncios abertos deste item], npc. */
+    /* Alerta de preço. item = nome, modo:'vender'|'comprar', pct (acima/abaixo da média 30 d. */
+    /* v2.13.2 — opc = meus: [preços dos SEUS anúncios abertos deste item], npc. */
     function tpAvaliarAlerta(item, cat, media, taxa, opc) {
         opc = opc || {};
         if (!item || !item.nome || !cat) return null;
@@ -18468,7 +18468,7 @@
         const m = dia.mapas[nome] || (dia.mapas[nome] = { seg: 0, xp: 0, loot: 0, sup: 0 });
         m.seg += (Number(delta.seg) || 0) * f; m.xp += (Number(delta.xp) || 0) * f; m.loot += (Number(delta.loot) || 0) * f; m.sup += (Number(delta.sup) || 0) * f;
     }
-    /* ev: {tipo:'delta', huntId, title, delta} | {tipo:'morte'} | {tipo:'ciclo', reg} | {tipo:'npc', ouro} | {tipo:'mercado', id, ouro} | {tipo:'offline', summary, delta?} | {tipo:'raro', nome, n, valor}. */
+    /* ev: tipo:'delta', huntId, title, delta | tipo:'morte' | tipo:'ciclo', reg | tipo:'npc', ouro | tipo:'mercado', id, ouro | tipo:'offline', summary, delta? | tipo:'raro', nome, n, valor. */
     function tpAcumularDia(dias, t, ev) {
         dias = dias || {};
         if (!ev || !ev.tipo) return dias;
@@ -18549,8 +18549,8 @@
         if (dia && dia.offline) L.push(`(${dia.offline} caçada${dia.offline > 1 ? 's' : ''} fechada${dia.offline > 1 ? 's' : ''} fora da página, pelo resumo do jogo)`);
         return L.join('\n');
     }
-    /* O que o resumo da caçada (`ended.summary`) traz além do que já foi contado pelos frames (base). */
-    /* v2.13.1 — o jogo manda `title` como {key, params:{name}} e `kills` como {criatura. */
+    /* O que o resumo da caçada (ended.summary) traz além do que já foi contado pelos frames (base). */
+    /* v2.13.1 — o jogo manda title como key, params:name e kills como criatura. */
     function tpTituloResumo(sm) {
         const x = sm && sm.title;
         if (x && typeof x === 'object') return (x.params && (x.params.name || x.params.title)) || x.text || x.key || null;
@@ -18582,7 +18582,7 @@
     const PCH_PADRAO = { vigiar: false, min: 5, lucroPct: 0.15, lucroMin: 2000, teto: 1000000, negMin: 50, extras: [], fora: [] };
     const PCH_TAXA = 0.05; // taxa de criação do anúncio de revenda (wiki /mercado); vender para uma compra aberta não paga
     const pchMin = (s) => String(s == null ? '' : s).toLowerCase().trim();
-    /* bosses = /bosses/select (Elites `kind: mini` com keyItem; bosses com access.items), ilhas = /islands (access.items), nomeDeId(itemId) → nome → [{n, nome,… */
+    /* bosses = /bosses/select (Elites kind: mini com keyItem; bosses com access.items), ilhas = /islands (access.items), nomeDeId(itemId) → nome → [n, nome,… */
     function pchItensVigiaveis(bosses, ilhas, nomeDeId) {
         const por = new Map();
         const add = (nome, uso) => { if (!nome) return; const n = pchMin(nome); const x = por.get(n) || { n, nome: String(nome), usos: [] }; if (!x.usos.includes(uso)) x.usos.push(uso); por.set(n, x); };
@@ -18618,7 +18618,7 @@
         return { menor: m ? { id: m.id, preco: Number(m.unitPrice), qtd: Number(m.quantityRemaining) } : null, segundo: s ? Number(s.unitPrice) : null,
                  compra: c ? { id: c.id, preco: Number(c.unitPrice), qtd: Number(c.quantityRemaining) } : null };
     }
-    /* x = {preco, qtd (no menor anúncio), media {avg,…}, segundo, compra {id,preco,qtd}, cfg, ouro} → {ok, tipo 'arbitragem'|'revenda', revenda, lucroUn, lucroTot, qtd, desconto,… */
+    /* x = preco, qtd (no menor anúncio), media avg,…, segundo, compra id,preco,qtd, cfg, ouro → ok, tipo 'arbitragem'|'revenda', revenda, lucroUn, lucroTot, qtd, desconto,… */
     function pchAvaliar(x) {
         const cfg = x.cfg, preco = Number(x.preco), avg = Number(x.media && x.media.avg) || null;
         const r = { ok: false, tipo: null, revenda: null, lucroUn: null, lucroTot: null, qtd: 0, desconto: avg ? 1 - preco / avg : null, motivo: null };
@@ -20613,7 +20613,7 @@
         const lim = $('#tb-limpar-sessoes');
         if (lim) ligarDoisToques(lim, 'limpar-sessoes', 'apagar?', () => { guardar('sessoes', []); TR.ultimo = null; avisar('treinador', 'histórico de sessões apagado', 'ok'); renderizar(); });
     }
-    /* Uma ação do jogo pelo socket, esperando a resposta (8 s): { ok, type, data, enviado } | { erro. */
+    /* Uma ação do jogo pelo socket, esperando a resposta (8 s):  ok, type, data, enviado  |  erro. */
     async function trPedir(tipo, data, espera, opc) {
         if (!socketAberto()) return { erro: 'sem_socket' };
         if (TR.pend) return { erro: 'ocupado' };
@@ -21835,7 +21835,7 @@
     }
 
 
-    /* ⚠ O CORPO INTEIRO VAI NUM try. Motivo real (30/08): eu escrevi `$('[data-usar-palpite]').forEach` — um cifrão em vez de dois. */
+    /* ⚠ O CORPO INTEIRO VAI NUM try. Motivo real (30/08): eu escrevi $('[data-usar-palpite]').forEach — um cifrão em vez de dois. */
     /* v2.11 — RENDER AGENDADO. renderizar() era síncrono e era chamado de dentro do evento do socket (welcome, hunt_started, depot_state) e em rajada (um log + um render por passo). */
     /* v2.11.2 — TELA LENTA VAI PARA O LOG. Em 29/09 o navegador do dono congelou duas vezes mexendo na Magia e nada reproduziu offline (70 mapas × 5 modelos × 4 vocações < 50 ms) nem ao vivo com um vigia do DevTools. */
     let _renderAgendado = false;
